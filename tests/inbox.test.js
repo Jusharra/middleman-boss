@@ -135,6 +135,30 @@ test('the inbox actions need a sign-in and refuse bad input', async () => {
   }
 })
 
+test('a Gmail inbox can be connected by signing in with Google', async (t) => {
+  const { default: callback } = await import('../netlify/functions/google.js')
+  const ask = (more) => post(inboxApi, { action: 'google', mailbox: 'new@gmail.com', clientId: '1-a.apps.googleusercontent.com', clientSecret: 'shh', service: 'Main business', show: ['site'], ...more })
+  assert.equal((await ask({ clientId: 'nope' })).status, 400)
+  const res = await ask()
+  const to = new URL((await res.json()).url)
+  assert.deepEqual([to.host, to.searchParams.get('redirect_uri'), to.searchParams.get('access_type')], ['accounts.google.com', 'https://hq.example/api/google/callback', 'offline'])
+  const added = air.tables.Inboxes[1]
+  assert.ok(!added.fields.On && !JSON.stringify(added).includes('shh'))
+  const visit = (query, state = res.headers.get('set-cookie').split(';')[0]) => callback(new Request('https://hq.example/api/google/callback?' + query, { headers: { cookie: `${sessionCookie({ id: 1, login: 'boss' }).split(';')[0]}; ${state}` } }))
+  assert.equal((await visit('code=x&state=wrong')).headers.get('location'), '/outreach')
+  let answer = { error: 'invalid_client' }
+  globalThis.fetch = (url, o) => (String(url).includes('oauth2.googleapis') ? Promise.resolve(Response.json(answer, { status: answer.error ? 401 : 200 })) : air.handler(url, o))
+  const good = `code=x&state=${to.searchParams.get('state')}`
+  await visit(good)
+  assert.match(added.fields.Problem, /client ID and secret/)
+  answer = { access_token: 'a', refresh_token: 'r', scope: 'openid' }
+  await visit(good)
+  assert.match(added.fields.Problem, /tick the Gmail box/)
+  assert.ok(!added.fields.On)
+  assert.equal((await ask()).status, 200)
+  assert.equal(air.tables.Inboxes.length, 2)
+})
+
 test('removing an inbox also removes the emails HQ kept', async () => {
   assert.equal((await post(inboxApi, { action: 'remove', id: box().id })).status, 200)
   assert.deepEqual([air.tables.Inboxes.length, air.tables.Emails.length], [0, 0])

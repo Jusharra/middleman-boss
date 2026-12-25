@@ -13,9 +13,20 @@ export const KINDS = {
 
 // Where each kind of inbox lives, and how to get the password HQ needs.
 export const PROVIDERS = {
-  Gmail: { hint: 'you@gmail.com', secret: 'App password', where: 'https://myaccount.google.com/apppasswords', steps: ['Turn on 2-Step Verification in your Google account.', 'Open App passwords and make one called "HQ".', 'Paste the 16 letters below.'] },
+  Gmail: { hint: 'you@gmail.com', secret: 'App password', where: 'https://myaccount.google.com/apppasswords', steps: ['Open App passwords and make one called "HQ".', 'Paste the 16 letters below.'] },
   Yahoo: { hint: 'you@yahoo.com', secret: 'App password', where: 'https://login.yahoo.com/account/security', steps: ['Open Account Security in Yahoo.', 'Click Create app password and call it "HQ".', 'Paste the password it gives you below.'] },
   Hostinger: { hint: 'partners@yourdomain.com', secret: 'Mailbox password', where: 'https://hpanel.hostinger.com/', steps: ['Use the password of that mailbox, not your Hostinger login.', 'If you forgot it, reset it in hPanel under Emails.'] },
+}
+
+// Some Google accounts have no app passwords. Google's Personal mode lets one person sign in to their own Gmail instead.
+export const googleSteps = (mailbox) => {
+  const who = mailbox.includes('@') ? `?authuser=${encodeURIComponent(mailbox)}` : ''
+  return [
+    ['Open the Google setup page', `https://console.cloud.google.com/auth/overview/personal${who}`, 'Check the picture at the top right: it must be this Gmail account.'],
+    ['', '', 'Choose Web application. Under Authorized redirect URIs, add this address:'],
+    ['', '', 'Accept the terms and click Continue. Copy the client ID and client secret into the boxes below. Google shows the secret only once.'],
+    ['Open the Gmail API page', `https://console.cloud.google.com/apis/library/gmail.googleapis.com${who}`, 'and click Enable.'],
+  ]
 }
 
 export const MAIN = 'Main business'

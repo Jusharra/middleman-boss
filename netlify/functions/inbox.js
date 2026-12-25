@@ -1,16 +1,18 @@
 // The Outreach page's inboxes. Refuses every request unless it carries a valid GitHub sign-in.
-//   POST /api/inbox  { action: add | edit | remove | check | send | draft, ... }
+//   POST /api/inbox  { action: add | google | edit | remove | check | send | draft, ... }
 // A password goes in once, is encrypted, and is never sent back.
-import { getUser } from '../lib/session.js'
+import { randomBytes } from 'node:crypto'
+import { GOOGLE_STATE, cookie, getUser } from '../lib/session.js'
 import { AirtableError, configured, create, list, remove, removeAll, update } from '../lib/airtable.js'
-import { checkInbox, loader, loginOf } from '../lib/inboxes.js'
+import { signInUrl } from '../lib/google.js'
+import { checkInbox, loader, lockGoogle, loginOf } from '../lib/inboxes.js'
 import { MailError, SERVERS, saveDraft, sendMail, testLogin } from '../lib/mail.js'
 import { seal } from '../lib/secret.js'
 import { COLORS, KINDS } from '../../src/lib/inbox.js'
 
 export const config = { path: '/api/inbox' }
 
-const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 const text = (v, max = 200) => String(v ?? '').trim().slice(0, max)
 const isEmail = (v) => /^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/.test(v)
 const row = async (table, id) => (await list(table)).find((r) => r.id === id)
@@ -21,6 +23,8 @@ const settings = (r) => ({
 })
 const missing = (f) => (!f.Service ? 'Say what this inbox is for' : !f.Show && !f['Always Show'] ? 'Pick at least one kind of email to show' : '')
 const clean = (provider, password) => (provider === 'Hostinger' ? String(password ?? '') : String(password ?? '').replace(/\s/g, '')).slice(0, 200)
+
+const freeColor = (all) => COLORS.find((c) => !all.some((i) => i.fields.Color === c)) || COLORS[all.length % COLORS.length]
 
 const actions = {
   async add({ provider, mailbox, password, ...r }) {
@@ -34,9 +38,29 @@ const actions = {
     const all = await list('Inboxes')
     if (all.some((i) => i.fields.Mailbox?.toLowerCase() === address)) return 'That inbox is already connected'
     await testLogin({ provider, mailbox: address, password: pass })
-    const used = all.map((i) => i.fields.Color)
-    const [id] = await create('Inboxes', [{ ...fields, Mailbox: address, Provider: provider, Password: seal(pass, address), On: true, Color: COLORS.find((c) => !used.includes(c)) || COLORS[all.length % COLORS.length] }])
+    const [id] = await create('Inboxes', [{ ...fields, Mailbox: address, Provider: provider, Password: seal(pass, address), On: true, Color: freeColor(all) }])
     return { id }
+  },
+
+  // Saves the inbox switched off, then sends you to Google. The google function switches it on once you are back.
+  async google({ id, mailbox, clientId, clientSecret, ...r }, origin) {
+    const all = await list('Inboxes')
+    const address = text(mailbox).toLowerCase()
+    const old = all.find((i) => (id ? i.id === id : i.fields.Mailbox?.toLowerCase() === address))
+    if (id && !old) return 'That inbox is no longer connected'
+    if (!id && !isEmail(address)) return 'That email address does not look right'
+    if (!id && old?.fields.On) return 'That inbox is already connected'
+    const box = old?.fields.Mailbox || address
+    const fields = settings(r)
+    if (missing(fields)) return missing(fields)
+    let client = { id: text(clientId), secret: text(clientSecret) }
+    if (!client.id && !client.secret && old) client = loginOf(old).google || client
+    if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(client.id)) return 'The client ID ends in .apps.googleusercontent.com. Copy it again from Google'
+    if (!client.secret) return 'Paste the client secret from Google'
+    const row = { ...fields, Provider: 'Gmail', Password: lockGoogle(client, box), Problem: 'Sign in with Google to finish connecting this inbox', ...(old && { 'Read Up To': '' }) }
+    const saved = old ? (await update('Inboxes', old.id, row), old.id) : (await create('Inboxes', [{ ...row, Mailbox: box, Color: freeColor(all) }]))[0]
+    const state = randomBytes(24).toString('hex')
+    return { url: signInUrl(client, box, origin + '/api/google/callback', state), cookie: cookie(GOOGLE_STATE, `${state}.${saved}`, 1800) }
   },
 
   // A new password is optional here. Different rules make the next check look back over the last 30 days again.
@@ -102,8 +126,10 @@ export default async (req) => {
   const body = await req.json().catch(() => null)
   if (!body || !Object.hasOwn(actions, body.action)) return json({ error: 'Unknown change' }, 400)
   try {
-    const out = await actions[body.action](body)
-    return typeof out === 'string' ? json({ error: out }, 400) : json({ ok: true, ...out })
+    const out = await actions[body.action](body, new URL(req.url).origin)
+    if (typeof out === 'string') return json({ error: out }, 400)
+    const { cookie: set, ...rest } = out || {}
+    return json({ ok: true, ...rest }, 200, set ? { 'Set-Cookie': set } : {})
   } catch (e) {
     if (e instanceof MailError || e instanceof AirtableError) return json({ error: e.message }, 502)
     throw e

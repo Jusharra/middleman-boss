@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const NAME = '__Host-hq_session'
 const DAYS = 30
+export const GOOGLE_STATE = '__Host-hq_google'
 
 export const configured = () =>
   Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && process.env.ADMIN_GITHUB_USERS && process.env.SESSION_SECRET?.length >= 32)

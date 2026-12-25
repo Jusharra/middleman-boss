@@ -3,6 +3,10 @@ import { ImapFlow } from 'imapflow'
 import { simpleParser } from 'mailparser'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer/index.js'
+import { MailError } from './errors.js'
+import { accessToken } from './google.js'
+
+export { MailError }
 
 export const SERVERS = {
   Gmail: { imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
@@ -21,23 +25,25 @@ const HELP = {
   Yahoo: "Yahoo didn't accept that password. It has to be an app password, not your normal Yahoo password",
   Hostinger: "Hostinger didn't accept that password. Use the password of the mailbox itself, not your Hostinger login",
 }
-export class MailError extends Error {}
-const explain = (e, provider) => {
+const explain = (e, { provider, google }) => {
   if (e instanceof MailError) return e
-  if (e.authenticationFailed || e.code === 'EAUTH') return new MailError(HELP[provider])
+  if (e.authenticationFailed || e.code === 'EAUTH') return new MailError(google ? "Google didn't open this mailbox. Sign in again and pick the same address you typed here" : HELP[provider])
   // The server's own words can hold the address, so only the kind of failure is logged.
   console.error('mail', provider, e.code || e.name, e.responseCode || '')
   return new MailError(`${provider} didn't answer properly. Try again in a few minutes`)
 }
 
+const authOf = async (login) => (login.google ? { type: 'OAuth2', user: login.mailbox, accessToken: await accessToken(login.google) } : { user: login.mailbox, pass: login.password })
+
 async function withMailbox(login, work) {
-  const client = new ImapFlow({ ...SERVERS[login.provider].imap, secure: true, auth: { user: login.mailbox, pass: login.password }, logger: false, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 })
+  const auth = await authOf(login)
+  const client = new ImapFlow({ ...SERVERS[login.provider].imap, secure: true, auth, logger: false, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 20000 })
   client.on('error', () => {})
   try {
     await client.connect()
     return await work(client)
   } catch (e) {
-    throw explain(e, login.provider)
+    throw explain(e, login)
   } finally {
     client.close()
   }
@@ -100,12 +106,12 @@ export const saveDraft = async (login, mail) => put(login, '\\Drafts', ['drafts'
 
 export async function sendMail(login, mail) {
   const server = SERVERS[login.provider]
-  const post = nodemailer.createTransport({ ...server.smtp, secure: true, auth: { user: login.mailbox, pass: login.password }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 15000 })
+  const post = nodemailer.createTransport({ ...server.smtp, secure: true, auth: await authOf(login), connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 15000 })
   const message = compose(login, mail)
   try {
     await post.sendMail(message)
   } catch (e) {
-    throw explain(e, login.provider)
+    throw explain(e, login)
   } finally {
     post.close()
   }

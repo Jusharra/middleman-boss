@@ -210,7 +210,7 @@ export function shape(raw, now = new Date()) {
   // The password stays on the server. The page only learns whether the inbox works.
   const inboxes = raw.Inboxes.filter((r) => r.fields.Password).map(({ id, fields: f }) => ({
     id, mailbox: f.Mailbox || '', provider: f.Provider || '', service: f.Service || '', color: /^#[0-9a-f]{6}$/i.test(f.Color) ? f.Color : '#888888', on: Boolean(f.On),
-    checked: f['Last Checked'] || '', sign: f['Sign As'] || '', offer: f.Style || '', show: (f.Show || '').split(',').filter((k) => KINDS[k]), also: f['Always Show'] || '', problem: f.Problem || '',
+    checked: f['Last Checked'] || '', sign: f['Sign As'] || '', offer: f.Style || '', show: (f.Show || '').split(',').filter((k) => KINDS[k]), also: f['Always Show'] || '', problem: f.Problem || '', google: f.Password.startsWith('google:'),
   }))
   const emails = raw.Emails.filter(({ fields: f }) => inboxes.some((i) => i.mailbox === f.Mailbox)).map(({ id, createdTime, fields: f }) => {
     const kind = KINDS[f.Kind] ? f.Kind : 'partner'

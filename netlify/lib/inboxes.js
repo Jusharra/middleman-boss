@@ -1,17 +1,21 @@
 // Reads the connected inboxes and keeps the business emails in Airtable: one row per conversation, and one per website request.
 import { create, list, update } from './airtable.js'
+import { MARK } from './google.js'
 import { MailError, readNew } from './mail.js'
-import { unseal } from './secret.js'
+import { seal, unseal } from './secret.js'
 import { kindOf, partnerOf, request, searchWords } from './sort.js'
 
 const MAX_EMAILS = 1000
 export const topic = (s = '') => s.replace(/^\s*((re|fwd?|aw)\s*:\s*)+/i, '').trim().toLowerCase()
 const short = (s) => s.replace(/\s+/g, ' ').trim().slice(0, 300)
 
+export const lockGoogle = (client, mailbox) => MARK + seal(JSON.stringify(client), mailbox)
+
 export const loginOf = ({ fields: f }) => {
-  const password = unseal(f.Password, f.Mailbox)
+  const google = f.Password?.startsWith(MARK)
+  const password = unseal(google ? f.Password.slice(MARK.length) : f.Password, f.Mailbox)
   if (!password) throw new MailError('HQ needs the password for this inbox again')
-  return { provider: f.Provider, mailbox: f.Mailbox, password, sign: f['Sign As'] || '' }
+  return { provider: f.Provider, mailbox: f.Mailbox, sign: f['Sign As'] || '', ...(google ? { google: JSON.parse(password) } : { password }) }
 }
 
 export async function saveMails(inbox, mails, { rows, partners, sites }) {

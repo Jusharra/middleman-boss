@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check, ExternalLink, Pencil, Phone, Plus, RefreshCw, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { useData } from '../lib/data'
-import { COLORS, EMAIL_STATUSES, KINDS, MAIN, PROVIDERS, TAB_NAMES, byStatus, noAddress, summaryOf } from '../lib/inbox'
+import { COLORS, EMAIL_STATUSES, KINDS, MAIN, PROVIDERS, TAB_NAMES, byStatus, googleSteps, noAddress, summaryOf } from '../lib/inbox'
 import { Badge, Modal, Tabs } from './ui'
 
 const when = (d) => new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -99,18 +99,26 @@ export function EmailCard({ e, showPartner = true }) {
   )
 }
 
-const BLANK = { provider: 'Gmail', mailbox: '', password: '', service: '', show: Object.keys(KINDS), also: '', sign: '', offer: '' }
+const BLANK = { provider: 'Gmail', mailbox: '', password: '', clientId: '', clientSecret: '', service: '', show: Object.keys(KINDS), also: '', sign: '', offer: '' }
 
 function InboxForm({ inbox, onClose }) {
   const { niches, inboxes, live } = useData()
   const { run, busy, err } = useMail()
   const [sure, setSure] = useState(false)
+  const [google, setGoogle] = useState(Boolean(inbox?.google))
+  const redirect = `${window.location.origin}/api/google/callback`
+  const signIn = async () => {
+    const out = await run({ ...form, action: 'google' })
+    if (out?.url) window.location.assign(out.url)
+  }
   const [form, setForm] = useState({ ...BLANK, ...inbox })
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const toggle = (k) => setForm({ ...form, show: form.show.includes(k) ? form.show.filter((x) => x !== k) : [...form.show, k] })
+  const viaGoogle = google && form.provider === 'Gmail'
   const how = PROVIDERS[form.provider]
   const save = async (e) => {
     e.preventDefault()
+    if (viaGoogle && live && (!inbox || form.clientId || form.clientSecret)) return signIn()
     const { password: _, ...shown } = form
     const done = await run({ ...form, action: inbox ? 'edit' : 'add' }, (d) => ({
       inboxes: inbox ? d.inboxes.map((i) => (i.id === inbox.id ? { ...i, ...shown } : i))
@@ -122,13 +130,20 @@ function InboxForm({ inbox, onClose }) {
     if (await run({ action: 'remove', id: inbox.id }, (d) => ({ inboxes: d.inboxes.filter((i) => i.id !== inbox.id), emails: d.emails.filter((e) => e.inboxId !== inbox.id) }))) onClose()
   }
   const secret = <label>{how.secret}<input type="password" autoComplete="off" required={live && !inbox} disabled={!live} placeholder={!live ? 'Turned off in this preview' : inbox ? 'Only if it changed' : ''} value={form.password} onChange={set('password')} />{live && <small>HQ encrypts it before saving and never shows it again.</small>}</label>
+  const setup = <div className="msg"><b>Set this up once for this Gmail</b><ol className="steps">{googleSteps(form.mailbox).map(([name, href, what], i) => <li key={what}>{href && <><a className="link" href={href} target="_blank" rel="noreferrer">{name} <ExternalLink size={13} /></a>{' '}</>}{what}{i === 1 && <input readOnly aria-label="Redirect address" value={redirect} onFocus={(e) => e.target.select()} />}</li>)}</ol></div>
+  const keys = <>
+    <label>Client ID<input autoComplete="off" required={live && !inbox} disabled={!live} placeholder="…apps.googleusercontent.com" value={form.clientId} onChange={set('clientId')} /></label>
+    <label>Client secret<input type="password" autoComplete="off" required={live && !inbox} disabled={!live} value={form.clientSecret} onChange={set('clientSecret')} />{live && <small>HQ encrypts it before saving and never shows it again.</small>}</label>
+  </>
   return (
     <form className="form" onSubmit={save}>
       {!inbox && <>
         <div className="chips">{Object.keys(PROVIDERS).map((p) => <button type="button" key={p} aria-pressed={form.provider === p} className={'chip' + (form.provider === p ? ' on' : '')} onClick={() => setForm({ ...form, provider: p })}>{p === 'Hostinger' ? 'My domain (Hostinger)' : p}</button>)}</div>
         <label>Email address<input required type="email" placeholder={how.hint} value={form.mailbox} onChange={set('mailbox')} /></label>
-        <div className="msg"><b>Get the password</b><ol className="steps">{how.steps.map((s) => <li key={s}>{s}</li>)}</ol><a className="link" href={how.where} target="_blank" rel="noreferrer">Open that page <ExternalLink size={13} /></a></div>
-        {secret}
+        {form.provider === 'Gmail' && <div className="chips">{[[false, 'App password'], [true, 'Sign in with Google']].map(([v, name]) => <button type="button" key={name} aria-pressed={google === v} className={'chip' + (google === v ? ' on' : '')} onClick={() => setGoogle(v)}>{name}</button>)}</div>}
+        {viaGoogle ? <>{setup}{keys}</> : <>
+        <div className="msg"><b>Get the password</b><ol className="steps">{how.steps.map((s) => <li key={s}>{s}</li>)}</ol><a className="link" href={how.where} target="_blank" rel="noreferrer">Open that page <ExternalLink size={13} /></a>{form.provider === 'Gmail' && <p>Google says it isn't available? <button type="button" className="textlink" onClick={() => setGoogle(true)}>Sign in with Google instead</button></p>}</div>
+        {secret}</>}
       </>}
       <label>What is this inbox for?<input required list="mail-services" placeholder="Roadside Assistance" value={form.service} onChange={set('service')} /></label>
       <datalist id="mail-services"><option value={MAIN} />{niches.map((n) => <option key={n.id} value={n.name} />)}</datalist>
@@ -139,13 +154,13 @@ function InboxForm({ inbox, onClose }) {
       <label>Always show emails that mention<input placeholder="Your LLC name, a website, a person" value={form.also} onChange={set('also')} /></label>
       <label>Sign emails as<input placeholder="Your name, business name" value={form.sign} onChange={set('sign')} /></label>
       <label>How should outreach sound for this service?<textarea rows="4" placeholder="What you offer them, what matters in this industry, anything to never say" value={form.offer} onChange={set('offer')} /></label>
-      {inbox && secret}
+      {inbox && (inbox.google ? <>{live && <div><button type="button" className="btn ghost" disabled={Boolean(busy)} onClick={signIn}>Sign in with Google again</button></div>}<details><summary>Replace the client ID and secret</summary>{setup}{keys}</details></> : secret)}
       {err && <div className="err">{err}</div>}
       {sure ? <div className="row">
         <span>Remove {inbox.mailbox} and its emails from HQ? Your mailbox itself stays as it is.</span>
         <button type="button" className="btn" disabled={Boolean(busy)} onClick={remove}>{busy ? 'Removing…' : 'Yes, remove it'}</button><button type="button" className="btn ghost" disabled={Boolean(busy)} onClick={() => setSure(false)}>Go back</button>
       </div> : <div className="row">
-        <button type="button" className="btn ghost" disabled={Boolean(busy)} onClick={() => onClose()}>Go back</button><button className="btn" disabled={Boolean(busy) || (!form.show.length && !form.also.trim())}>{busy ? (form.password ? 'Checking the password…' : 'Saving…') : inbox ? 'Save' : 'Connect inbox'}</button>
+        <button type="button" className="btn ghost" disabled={Boolean(busy)} onClick={() => onClose()}>Go back</button><button className="btn" disabled={Boolean(busy) || (!form.show.length && !form.also.trim())}>{busy ? (form.password ? 'Checking the password…' : 'Saving…') : inbox ? 'Save' : viaGoogle ? 'Continue to Google' : 'Connect inbox'}</button>
         {inbox && <><span className="grow" /><button type="button" className="btn ghost" onClick={() => setSure(true)}><Trash2 size={15} /> Remove</button></>}
       </div>}
     </form>
@@ -168,6 +183,14 @@ export default function Inbox() {
   const waiting = (id) => visible.filter((e) => e.status === 'Needs Reply' && (!id || e.inboxId === id)).length
   const boxes = inboxes.filter((i) => !chosen || i.id === chosen.id)
   const closeForm = (id) => { setForm(null); if (live && id) run({ action: 'check', id }) }
+  // Google sends you back with the new inbox's id, so its email is read right away.
+  const [query, setQuery] = useSearchParams()
+  const connected = query.get('connected')
+  useEffect(() => {
+    if (!connected || !live) return
+    setQuery({}, { replace: true })
+    run({ action: 'check', id: connected })
+  }, [connected, live]) // eslint-disable-line react-hooks/exhaustive-deps
   const Pick = ({ id, color, title, sub }) => (
     <button type="button" className={'mailbox' + (only === id ? ' on' : '')} aria-pressed={only === id} onClick={() => { setOnly(id); setKind(''); setTab('') }}>
       <i style={{ background: color }} /><span><b>{title}</b><small>{sub}</small></span>{!!waiting(id) && <em>{waiting(id)}</em>}
