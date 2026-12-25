@@ -79,16 +79,38 @@ test('an import is saved in batches of ten and its city survives', async () => {
 })
 
 test('adding a website, inside and outside the 10', async () => {
-  const add = (x) => ask({ action: 'addSite', name: 'Lux', url: 'lux.com/', status: 'Live', counts: false, ...x })
+  const add = (x) => ask({ action: 'saveSite', name: 'Lux', url: 'lux.com/', status: 'Live', counts: false, ...x })
   assert.equal((await add()).status, 200)
-  assert.deepEqual(fake.writes[0].records[0].fields, { 'Site Name': 'Lux', 'Custom Domain': 'https://lux.com', Status: 'Live', 'Outside The 10': true })
+  assert.deepEqual(fake.writes[0].records[0].fields, { 'Site Name': 'Lux', 'Custom Domain': 'https://lux.com', 'GitHub Repo': null, Status: 'Live', Notes: '', 'Outside The 10': true })
   assert.equal((await add({ name: 'Two', url: 'two.netlify.app', counts: true, repo: 'github.com/a/two' })).status, 200)
   assert.equal(fake.writes[1].records[0].fields['Netlify URL'], 'https://two.netlify.app')
   assert.deepEqual(shape(fake.tables, now).websites.map((w) => w.counts), [true, false, true])
-  for (const bad of [{}, { name: 'New' }, { name: ' ' }, { name: 'X', url: 'javascript:alert(1)' }, { name: 'X', url: 'nope' }, { name: 'X', url: 'x.com', status: 'Nope' }, { name: 'X', url: 'x.com', repo: 'a b' }]) {
+  for (const bad of [{}, { name: 'New' }, { name: ' ' }, { name: 'X', url: 'javascript:alert(1)' }, { name: 'X', url: 'nope' }, { name: 'X', url: 'x.com', status: 'Nope' }, { name: 'X', url: 'x.com', status: 'Not set' }, { name: 'X', url: 'x.com', repo: 'a b' }]) {
     assert.equal((await add(bad)).status, 400)
   }
   assert.equal(fake.writes.length, 2)
+})
+
+test('editing a website', async () => {
+  const site = fake.tables.Sites[0].fields
+  Object.assign(site, { 'Custom Domain': 'https://hero.com', 'Netlify URL': 'https://hero.netlify.app' })
+  const edit = (x) => ask({ action: 'saveSite', id: ids.site, name: 'Heros', url: 'https://hero.com', status: 'Live', counts: true, ...x })
+  assert.equal((await edit({ note: 'Hi' })).status, 200)
+  assert.deepEqual([site['Site Name'], site.Status, site.Notes, site['Custom Domain'], site['Netlify URL']], ['Heros', 'Live', 'Hi', 'https://hero.com', 'https://hero.netlify.app'])
+  await edit({ url: 'new.com', status: 'Not set' })
+  assert.deepEqual([site['Custom Domain'], site['Netlify URL'], site.Status], ['https://new.com', 'https://hero.netlify.app', 'Live'])
+  await edit({ url: 'other.netlify.app' })
+  assert.equal(shape(fake.tables, now).websites[0].url, 'https://other.netlify.app')
+  await edit({ url: '' })
+  assert.equal(shape(fake.tables, now).websites[0].url, '')
+  assert.equal((await edit({ id: ids.lead })).status, 400)
+})
+
+test('deleting a website removes only that one', async () => {
+  assert.equal((await ask({ action: 'deleteSite', id: 'x' })).status, 400)
+  assert.equal((await ask({ action: 'deleteSite', id: ids.site })).status, 200)
+  assert.deepEqual(fake.writes, [{ method: 'DELETE', table: 'Sites', id: ids.site }])
+  assert.equal(shape(fake.tables, now).territories[0].site, '')
 })
 
 test('assigning and clearing a number', async () => {

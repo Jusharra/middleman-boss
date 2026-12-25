@@ -33,6 +33,12 @@ export function fakeAirtable(tables = base()) {
     const url = new URL(input)
     const table = decodeURIComponent(url.pathname.split('/').pop())
     if (method === 'GET') return Response.json({ records: tables[table] })
+    if (method === 'DELETE') {
+      const id = url.searchParams.get('records[]')
+      writes.push({ method, table, id })
+      tables[table] = tables[table].filter((r) => r.id !== id)
+      return Response.json({ records: [{ id, deleted: true }] })
+    }
     const sent = JSON.parse(body)
     writes.push({ method, table, records: sent.records })
     for (const r of sent.records) {

@@ -1,9 +1,9 @@
 // The site's only door to Airtable. The token stays here and never reaches the browser.
 // Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
 //   GET  /api/data  -> everything the pages show
-//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'addSite', ... }
+//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'saveSite' | 'deleteSite', ... }
 import { getUser } from '../lib/session.js'
-import { AirtableError, configured, create, list, update } from '../lib/airtable.js'
+import { AirtableError, configured, create, list, remove, update } from '../lib/airtable.js'
 import { shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
 import { webAddress } from '../../src/lib/url.js'
@@ -45,24 +45,42 @@ const actions = {
     }))
   },
 
-  async addSite({ name, url, repo, status, note, counts }) {
+  // Adds a website, or edits the one with this id.
+  async saveSite({ id, name, url, repo, status, note, counts }) {
     const site = text(name)
     const address = webAddress(url)
     const code = webAddress(repo)
+    if (id && !isId(id)) return 'Unknown website'
     if (!site) return 'Give the website a name'
-    if (!address) return 'That web address does not look right'
+    if (text(url) && !address) return 'That web address does not look right'
     if (text(repo) && !code) return 'That GitHub link does not look right'
-    if (!SITE_STATUSES.includes(status)) return 'Unknown status'
-    const same = (f) => f['Site Name']?.trim().toLowerCase() === site.toLowerCase() || [f['Custom Domain'], f['Netlify URL']].some((u) => u && webAddress(u) === address)
-    if ((await list('Sites')).some((r) => same(r.fields))) return 'That website is already on the list'
-    await create('Sites', [{
+    if (!SITE_STATUSES.includes(status) && !(id && status === 'Not set')) return 'Unknown status'
+
+    const sites = await list('Sites')
+    const now = sites.find((r) => r.id === id)?.fields
+    if (id && !now) return 'That website is no longer on the list'
+    const same = (f) => f['Site Name']?.trim().toLowerCase() === site.toLowerCase() || (address && [f['Custom Domain'], f['Netlify URL']].some((u) => u && webAddress(u) === address))
+    if (sites.some((r) => r.id !== id && same(r.fields))) return 'That website is already on the list'
+
+    const fields = {
       'Site Name': site,
-      [new URL(address).hostname.endsWith('.netlify.app') ? 'Netlify URL' : 'Custom Domain']: address,
-      ...(code && { 'GitHub Repo': code }),
-      Status: status,
-      ...(text(note, 1000) && { Notes: text(note, 1000) }),
+      'GitHub Repo': code || null,
+      ...(status !== 'Not set' && { Status: status }),
+      Notes: text(note, 5000),
       'Outside The 10': counts === false,
-    }])
+    }
+    // The pages show the custom domain first, so a new Netlify address has to replace it. An unchanged address is left alone.
+    if (address !== webAddress(now?.['Custom Domain'] || now?.['Netlify URL'])) {
+      const netlify = address && new URL(address).hostname.endsWith('.netlify.app')
+      fields['Custom Domain'] = netlify ? null : address || null
+      if (netlify || !address) fields['Netlify URL'] = address || null
+    }
+    await (id ? update('Sites', id, fields) : create('Sites', [fields]))
+  },
+
+  async deleteSite({ id }) {
+    if (!isId(id)) return 'Unknown website'
+    await remove('Sites', id)
   },
 
   async assignNumber({ id, partnerId, forwardTo, whisper, status }) {

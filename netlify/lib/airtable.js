@@ -53,6 +53,8 @@ export async function list(table, { sort, max = Infinity } = {}) {
 
 export const update = (table, id, fields) => call(table, { method: 'PATCH', body: { records: [{ id, fields }] } })
 
+export const remove = (table, id) => call(table, { method: 'DELETE', query: [['records[]', id]] })
+
 export async function create(table, rows) {
   let made = 0
   try {
