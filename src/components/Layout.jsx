@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { local } from '../lib/store'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import gsap from 'gsap'
-import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass, Calculator, Mail } from 'lucide-react'
+import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass, Calculator, Mail, MapPin } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { findAll } from '../lib/search'
 import { Tour } from './ui'
 
 const nav = [
-  { group: 'Overview', items: [['/', 'Dashboard', LayoutDashboard], ['/calls', 'Calls', PhoneCall], ['/leads', 'Leads', UserPlus], ['/websites', 'Websites', Globe]] },
+  { group: 'Overview', items: [['/', 'Dashboard', LayoutDashboard], ['/calls', 'Calls', PhoneCall], ['/leads', 'Leads', UserPlus], ['/websites', 'Websites', Globe], ['/listings', 'Google Listings', MapPin]] },
   { group: 'Phone Numbers', items: [['/numbers', 'Active Numbers', Phone], ['/buy', 'Buy a Number', PhoneOutgoing]] },
   { group: 'Manage', items: [['/campaigns', 'Campaigns', Target], ['/clients', 'Clients', Users], ['/partners', 'Partners', Handshake], ['/outreach', 'Outreach', Mail], ['/calculator', 'Lead Value', Calculator], ['/assistants', 'Assistants', Bot]] },
 ]

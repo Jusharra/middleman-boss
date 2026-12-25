@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import api from '../netlify/functions/airtable.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { shape } from '../netlify/lib/shape.js'
+import { byAccount, onGoogle } from '../src/lib/listings.js'
 import { base, fakeAirtable, ids } from './fixtures.js'
 
 const now = new Date('2026-12-25T08:00:00Z')
@@ -137,4 +138,22 @@ test('a refused token is explained, and no token means not connected', async () 
   assert.match((await res.json()).error, /refused the token/)
   delete process.env.AIRTABLE_TOKEN
   assert.equal((await ask()).status, 501)
+})
+
+test('Google listings: add, edit, group by account and remove', async () => {
+  const save = (x) => ask({ action: 'saveListing', name: 'Tire Pros', url: '', account: '', status: 'Pending', note: '', ...x })
+  assert.equal((await save()).status, 200)
+  assert.deepEqual(fake.writes[0].records[0].fields, { 'Listing Name': 'Tire Pros', 'Listing URL': null, 'Google Account': '', Notes: '', Verification: 'Pending' })
+  const groups = byAccount(shape(fake.tables, now).listings)
+  assert.deepEqual(groups.map((g) => [g.account, g.listings[0].name]), [['me@example.com', 'Roadside Pros'], ['', 'Tire Pros']])
+  assert.deepEqual(groups.map((g) => onGoogle(g.listings[0])), ['https://maps.app.goo.gl/abc', 'https://www.google.com/maps/search/?api=1&query=Tire%20Pros'])
+
+  assert.equal((await save({ id: ids.listing, name: 'Roadside Pros 2', url: 'maps.app.goo.gl/new', status: 'Not set' })).status, 200)
+  const kept = shape(fake.tables, now).listings[0]
+  assert.deepEqual([kept.name, kept.url, kept.status], ['Roadside Pros 2', 'https://maps.app.goo.gl/new', 'Verified'])
+  for (const bad of [{ name: ' ' }, { url: 'javascript:alert(1)' }, { status: 'Nope' }, { status: 'Not set' }, { id: 'x' }]) assert.equal((await save(bad)).status, 400)
+
+  assert.equal((await ask({ action: 'deleteListing', id: 'x' })).status, 400)
+  assert.equal((await ask({ action: 'deleteListing', id: ids.listing })).status, 200)
+  assert.deepEqual(shape(fake.tables, now).listings.map((l) => l.name), ['Tire Pros'])
 })

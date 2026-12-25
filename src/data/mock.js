@@ -23,6 +23,11 @@ export const niches = [
   { id: 'n9', name: 'Roadside Assistance', industry: 'Automotive', category: 'Towing / Roadside', urgency: 'High', season: 'Year round', status: 'Active' },
 ]
 
+export const listings = [
+  { id: 'g1', name: 'Demo Roadside Repair', url: '', account: 'demo.roadside@example.com', status: 'Verified', note: '' },
+  { id: 'g2', name: 'Demo Water Heaters', url: '', account: '', status: 'Pending', note: 'Sample listing' },
+]
+
 export const websites = [
   { id: 'w1', name: 'Appliance Heros', repo: 'Jusharra/applianceheros', status: 'Building', cities: 3, territories: 3, url: '', note: 'Water heater city pages', counts: true },
   { id: 'w2', name: 'Curbside Auto', repo: 'Jusharra/curbside-auto', status: 'Live', cities: 3, territories: 0, url: '', note: 'About 169 calls in roughly two months (your report)', counts: true },

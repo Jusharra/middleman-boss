@@ -2,7 +2,7 @@
 const rec = (n) => 'rec' + String(n).padStart(14, '0')
 const row = (id, fields, createdTime = '2026-12-20T18:00:00.000Z') => ({ id, createdTime, fields })
 
-export const ids = { site: rec(1), niche: rec(2), city: rec(3), terr: rec(4), partner: rec(5), number: rec(6), lead: rec(7), job: rec(8), repeat: rec(9), deal: rec(10) }
+export const ids = { site: rec(1), niche: rec(2), city: rec(3), terr: rec(4), partner: rec(5), number: rec(6), lead: rec(7), job: rec(8), repeat: rec(9), deal: rec(10), listing: rec(11) }
 
 export const base = () => ({
   Niches: [row(ids.niche, { Niche: 'Water Heater', Industry: 'Home Services', Category: 'Plumbing', Urgency: 'Urgent', Status: 'Active' }), row(rec(20), { Niche: 'Porta Potty', Industry: 'Events / Rentals', Category: 'Portable Toilets' })],
@@ -22,6 +22,7 @@ export const base = () => ({
     row(rec(40), { 'Call Time': '2026-12-19T17:00:00.000Z', Duration: 95, 'Caller Number': '(701) 555-0111', Answered: true, Outcome: 'Booked', Territory: [ids.terr], 'Tracking Number': [ids.number] }),
     row(rec(41), { 'Call Time': '2026-12-20T17:00:00.000Z', 'Caller Number': '(701) 555-0112', Territory: [ids.terr], 'Tracking Number': [ids.number] }),
   ],
+  'Google Listings': [row(ids.listing, { 'Listing Name': 'Roadside Pros', 'Listing URL': 'https://maps.app.goo.gl/abc', 'Google Account': 'me@example.com', Verification: 'Verified' })],
   Emails: [row(rec(70), { Subject: 'Re: free calls', 'From Name': 'Pat', 'From Email': 'pat@north.example', Mailbox: 'me@example.com', Status: 'Needs Reply', 'Last Message At': '2026-12-20T16:00:00.000Z', Summary: 'Pat wants to know the price.', 'Suggested Reply': 'Hi Pat', Kind: 'partner', 'Thread ID': '<one@north.example>' })],
   Inboxes: [row(rec(71), { Mailbox: 'me@example.com', On: true, Provider: 'Gmail', Service: 'Roadside Assistance', Password: 'v1.locked', Show: 'site,partner,business', 'Last Checked': '2026-12-20T17:00:00.000Z' })],
   Activities: [row(rec(50), { Activity: 'Call Ann back', Type: 'Task' })],
