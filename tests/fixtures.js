@@ -41,11 +41,13 @@ export function fakeAirtable(tables = base()) {
     }
     const sent = JSON.parse(body)
     writes.push({ method, table, records: sent.records })
-    for (const r of sent.records) {
-      if (method === 'PATCH') Object.assign(tables[table].find((x) => x.id === r.id).fields, r.fields)
-      else tables[table].push(row(rec(1000 + writes.length * 10 + tables[table].length), r.fields))
-    }
-    return Response.json({ records: [] })
+    const done = sent.records.map((r) => {
+      if (method === 'PATCH') return Object.assign(tables[table].find((x) => x.id === r.id).fields, r.fields) && r
+      const made = row(rec(1000 + writes.length * 10 + tables[table].length), r.fields)
+      tables[table].push(made)
+      return made
+    })
+    return Response.json({ records: done })
   }
   return { handler, writes, tables }
 }

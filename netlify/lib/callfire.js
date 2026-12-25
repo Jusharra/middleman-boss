@@ -98,7 +98,7 @@ export const toNumber = (lease, config) => {
   }
 }
 
-const toCall = (c) => {
+export const toCall = (c) => {
   const records = c.records || []
   const result = c.finalCallResult || records.at(-1)?.result || ''
   const recording = records.flatMap((r) => r.recordings || []).find((r) => r.state !== 'ERROR')

@@ -32,7 +32,7 @@ export const websites = [
 export const territories = [
   { id: 't1', nicheId: 'n1', niche: 'Water Heater', city: 'Savannah', state: 'GA', site: 'Appliance Heros', stage: 'Building', trend: 62, freeAllowed: 3, freeUsed: 0, partner: null },
   { id: 't2', nicheId: 'n1', niche: 'Water Heater', city: 'Fargo', state: 'ND', site: 'Appliance Heros', stage: 'Building', trend: 71, freeAllowed: 3, freeUsed: 0, partner: null },
-  { id: 't3', nicheId: 'n1', niche: 'Water Heater', city: 'Columbia', state: 'SC', site: 'Appliance Heros', stage: 'Building', trend: 58, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't3', nicheId: 'n1', niche: 'Water Heater', city: 'Columbia', state: 'SC', site: 'Appliance Heros', stage: 'Live - Free Trial', trend: 58, freeAllowed: 3, freeUsed: 3, sent: 3, given: 3, name: 'Water Heater - Columbia, SC', partnerId: 'p2', partner: 'Demo Plumbing Pros' },
   { id: 't4', nicheId: 'n2', niche: 'Sewer Line', city: 'Dayton', state: 'OH', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
   { id: 't5', nicheId: 'n2', niche: 'Sewer Line', city: 'Peoria', state: 'IL', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
   { id: 't6', nicheId: 'n2', niche: 'Sewer Line', city: 'Beaumont', state: 'TX', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
@@ -43,7 +43,7 @@ export const territories = [
 
 export const partners = [
   { id: 'p1', company: 'Demo Roofing Co', contact: 'Sample Contact', stage: 'Paying', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
-  { id: 'p2', company: 'Demo Plumbing Pros', contact: 'Sample Contact', stage: 'Free Trial', freeAllowed: 3, freeUsed: 3, calls: 3, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
+  { id: 'p2', company: 'Demo Plumbing Pros', contact: 'Sample Contact', email: 'demo@example.com', phone: '', stage: 'Free Trial', freeAllowed: 3, freeUsed: 3, calls: 3, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
   { id: 'p3', company: 'Demo Drain Masters', contact: 'Sample Contact', stage: 'Exclusive', calls: 41, jobs: 17, jobValue: 36400, commissionPct: 0, unpaid: 0, paid: 600 },
   { id: 'p4', company: 'Demo Heating & Air', contact: 'Sample Contact', stage: 'Prospect', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
 ]
@@ -102,9 +102,11 @@ export const availableNumbers = [
   { number: '(937) 555-0164', city: 'Dayton', state: 'OH', zip: '', tollFree: false },
 ]
 
+export const outreach = []
+
 export const notifications = [
   { id: 'n1', tone: 'gold', title: 'Free trial ends in 3 days', body: 'Demo Plumbing Pros: prepare the commission pitch', time: '8:00 AM' },
-  { id: 'n2', tone: 'red', title: 'Free calls used up', body: 'Stop forwarding and reach out to the partner', time: 'Yesterday' },
+  { id: 'n2', tone: 'red', title: 'Free leads used up', body: 'Demo Plumbing Pros: your email is ready to send', time: 'Yesterday', to: '/outreach' },
   { id: 'n3', tone: 'gold', title: 'New customer lead', body: 'Demo Customer G, water heater replacement, Columbia SC', time: 'Yesterday' },
   { id: 'n4', tone: 'gray', title: 'Invoice overdue', body: 'Follow up with Demo Roofing Co', time: 'Mon' },
 ]

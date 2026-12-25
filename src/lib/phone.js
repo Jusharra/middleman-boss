@@ -3,10 +3,13 @@ export const digits = (n) => String(n || '').replace(/\D/g, '').slice(-10)
 
 export function withPhone(data, phone) {
   if (!phone?.numbers) return data
+  // Calls already saved in Airtable (during a free trial) stay as the Airtable copy.
+  const logged = new Set(data.calls.map((c) => c.callId).filter(Boolean))
+  const fresh = phone.calls.filter((c) => !logged.has(c.id))
   const line = Object.fromEntries(phone.numbers.map((n) => [digits(n.number), n]))
   const known = Object.fromEntries(data.numbers.map((n) => [digits(n.number), n]))
   const count = {}
-  for (const c of phone.calls) count[digits(c.tracking)] = (count[digits(c.tracking)] || 0) + 1
+  for (const c of fresh) count[digits(c.tracking)] = (count[digits(c.tracking)] || 0) + 1
 
   const numbers = [
     ...data.numbers.map((n) => {
@@ -28,7 +31,7 @@ export function withPhone(data, phone) {
       callfire: n,
     })),
   ]
-  const calls = phone.calls.map((c) => {
+  const calls = fresh.map((c) => {
     const n = known[digits(c.tracking)]
     return { ...c, site: n?.site || '', city: n?.city || line[digits(c.tracking)]?.city || '', outcome: '', job: false, numberId: n?.id, partnerId: n?.partnerId }
   })

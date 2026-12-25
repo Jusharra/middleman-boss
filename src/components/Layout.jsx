@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { local } from '../lib/store'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import gsap from 'gsap'
-import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass, Calculator } from 'lucide-react'
+import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass, Calculator, Mail } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { findAll } from '../lib/search'
@@ -11,7 +11,7 @@ import { Tour } from './ui'
 const nav = [
   { group: 'Overview', items: [['/', 'Dashboard', LayoutDashboard], ['/calls', 'Calls', PhoneCall], ['/leads', 'Leads', UserPlus], ['/websites', 'Websites', Globe]] },
   { group: 'Phone Numbers', items: [['/numbers', 'Active Numbers', Phone], ['/buy', 'Buy a Number', PhoneOutgoing]] },
-  { group: 'Manage', items: [['/campaigns', 'Campaigns', Target], ['/clients', 'Clients', Users], ['/partners', 'Partners', Handshake], ['/calculator', 'Lead Value', Calculator], ['/assistants', 'Assistants', Bot]] },
+  { group: 'Manage', items: [['/campaigns', 'Campaigns', Target], ['/clients', 'Clients', Users], ['/partners', 'Partners', Handshake], ['/outreach', 'Outreach', Mail], ['/calculator', 'Lead Value', Calculator], ['/assistants', 'Assistants', Bot]] },
 ]
 
 const tourSteps = [
@@ -136,7 +136,7 @@ export default function Layout() {
                 <h4>Notifications</h4>
                 {!notifications.length && <p className="muted">Nothing needs you right now.</p>}
                 {notifications.map((n) => (
-                  <div key={n.id} className="notif">
+                  <div key={n.id} className={`notif ${n.to ? 'click' : ''}`} {...(n.to && { role: 'button', tabIndex: 0, onClick: () => { setBell(false); go(n.to) }, onKeyDown: (e) => { if (e.key === 'Enter') { setBell(false); go(n.to) } } })}>
                     <i className={`pip ${n.tone}`} />
                     <div>
                       <b>{n.title}</b>

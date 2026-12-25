@@ -57,10 +57,13 @@ export const remove = (table, id) => call(table, { method: 'DELETE', query: [['r
 
 export async function create(table, rows) {
   let made = 0
+  const ids = []
   try {
     for (; made < rows.length; made += 10) {
-      await call(table, { method: 'POST', body: { records: rows.slice(made, made + 10).map((fields) => ({ fields })) } })
+      const page = await call(table, { method: 'POST', body: { records: rows.slice(made, made + 10).map((fields) => ({ fields })) } })
+      ids.push(...page.records.map((r) => r.id))
     }
+    return ids
   } catch (e) {
     e.made = made
     throw e

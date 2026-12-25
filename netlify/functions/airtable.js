@@ -1,11 +1,12 @@
 // The site's only door to Airtable. The token stays here and never reaches the browser.
 // Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
 //   GET  /api/data  -> everything the pages show
-//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'saveSite' | 'deleteSite', ... }
+//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'saveSite' | 'deleteSite' | 'startTrial' | 'logOutreach' | 'savePartnerContact', ... }
 import { getUser } from '../lib/session.js'
 import { AirtableError, configured, create, list, remove, update } from '../lib/airtable.js'
-import { shape } from '../lib/shape.js'
+import { day, shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
+import { USED_UP } from '../../src/lib/outreach.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
 
@@ -19,7 +20,71 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { 'C
 const isId = (v) => /^rec[A-Za-z0-9]{14}$/.test(v)
 const text = (v, max = 200) => String(v ?? '').trim().slice(0, max)
 
+const email = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(v)) ? text(v) : '')
+
+// Updates a number's Airtable record, or makes one for a number that only CallFire knows.
+async function saveNumber(phone, fields, numbers) {
+  const there = (numbers || (await list('Phone Numbers'))).find((r) => e164(r.fields['Tracking Number']) === phone)
+  await (there ? update('Phone Numbers', there.id, fields) : create('Phone Numbers', [{ 'Tracking Number': pretty(phone), Provider: 'CallFire', ...fields }]))
+}
+
 const actions = {
+  // Puts a partner on free leads: from now on, answered calls to this number count toward their free ones.
+  async startTrial({ number, territoryId, territoryName, partnerId, company, contact, partnerEmail, partnerPhone, free }) {
+    const phone = e164(number)
+    const name = text(territoryName)
+    const firm = text(company)
+    const mail = email(partnerEmail)
+    const count = Number(free)
+    if (!phone) return 'Pick a phone number'
+    if (territoryId ? !isId(territoryId) : !name) return 'Pick the service and city'
+    if (partnerId ? !isId(partnerId) : !firm) return 'Pick a partner or type the company name'
+    if (text(partnerEmail) && !mail) return 'That email does not look right'
+    if (text(partnerPhone) && !e164(partnerPhone)) return 'That partner phone needs 10 digits'
+    if (!Number.isInteger(count) || count < 1 || count > 50) return 'Give between 1 and 50 free leads'
+
+    const [territories, partners, numbers] = await Promise.all(['Territories', 'Partners', 'Phone Numbers'].map((t) => list(t)))
+    const live = (r) => r?.fields.Stage?.startsWith('Live')
+    const territory = territories.find((r) => (territoryId ? r.id === territoryId : r.fields.Territory?.trim().toLowerCase() === name.toLowerCase()))
+    const line = numbers.find((r) => e164(r.fields['Tracking Number']) === phone)
+    if (territoryId && !territory) return 'That service and city is no longer on the list'
+    if (live(territory)) return 'That service and city already has a partner'
+    if (territories.some((r) => live(r) && line?.fields.Territory?.includes(r.id))) return 'That number is already sending leads to a partner'
+
+    const known = partners.find((r) => (partnerId ? r.id === partnerId : r.fields.Company?.trim().toLowerCase() === firm.toLowerCase()))
+    if (partnerId && !known) return 'That partner is no longer on the list'
+    const details = { ...(text(contact) && { 'Contact Name': text(contact) }), ...(mail && { Email: mail }), ...(text(partnerPhone) && { Phone: pretty(partnerPhone) }), Stage: 'Free Trial' }
+    if (known) await update('Partners', known.id, details)
+    const partner = known?.id || (await create('Partners', [{ Company: firm, ...details }]))[0]
+
+    const now = new Date()
+    const plan = {
+      Stage: 'Live - Free Trial', 'Current Partner': [partner], 'Trial Start': day(now), 'Count Calls From': now.toISOString(),
+      'Free Calls Allowed': (territory?.fields['Free Calls Used'] || 0) + count, 'Trial Used Up': false,
+    }
+    const site = line?.fields.Site
+    if (territory) await update('Territories', territory.id, plan)
+    const area = territory?.id || (await create('Territories', [{ Territory: name, ...(site && { Site: site }), ...plan }]))[0]
+    await saveNumber(phone, { Territory: [area], Partner: [partner], Status: 'Assigned - Trial', 'Assigned On': day(now) }, numbers)
+  },
+
+  async savePartnerContact({ id, partnerEmail, partnerPhone }) {
+    if (!isId(id)) return 'Unknown partner'
+    if (text(partnerEmail) && !email(partnerEmail)) return 'That email does not look right'
+    if (text(partnerPhone) && !e164(partnerPhone)) return 'That phone needs 10 digits'
+    await update('Partners', id, { Email: email(partnerEmail) || null, Phone: text(partnerPhone) ? pretty(partnerPhone) : null })
+  },
+
+  // Keeps a record that Jusharra wrote to or called a partner, and closes the reminder.
+  async logOutreach({ partnerId, territoryId, type, subject }) {
+    if (!isId(partnerId) || !isId(territoryId) || !['Email', 'Call'].includes(type)) return 'Unknown partner'
+    const [territories, tasks] = await Promise.all([list('Territories'), list('Activities')])
+    const area = territories.find((r) => r.id === territoryId)?.fields.Territory || ''
+    await create('Activities', [{ Activity: type === 'Email' ? `Emailed: ${text(subject)}` : `Called about ${area}`, Type: type, Date: new Date().toISOString(), Partner: [partnerId], Done: true }])
+    await update('Partners', partnerId, { Stage: 'Pitched' })
+    for (const t of tasks.filter((r) => !r.fields.Done && r.fields.Activity === `${USED_UP}: ${area}`)) await update('Activities', t.id, { Done: true })
+  },
+
   async moveLead({ id, stage }) {
     if (!isId(id) || !LEAD_STAGES.includes(stage)) return 'Unknown lead or stage'
     await update('Opportunities', id, { Stage: stage })
@@ -98,8 +163,7 @@ const actions = {
       ...(whisper !== undefined && { 'Whisper Message': text(whisper, 500) }),
     }
     if (id) return void (await update('Phone Numbers', id, fields))
-    const there = (await list('Phone Numbers')).find((r) => e164(r.fields['Tracking Number']) === phone)
-    await (there ? update('Phone Numbers', there.id, fields) : create('Phone Numbers', [{ 'Tracking Number': pretty(phone), Provider: 'CallFire', ...fields }]))
+    await saveNumber(phone, fields)
   },
 }
 

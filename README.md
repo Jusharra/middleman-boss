@@ -21,3 +21,7 @@ npm test
 3. **CallFire:** add `CALLFIRE_LOGIN` and `CALLFIRE_PASSWORD` in Netlify only. The site reads your numbers, their call settings and 180 days of inbound calls straight from CallFire, and searches numbers for sale. Each number's page can change its forwarding, keypad menu, greeting, whisper, screening, recording, voicemail and renewal, always after a confirmation. Buy a Number orders one number at a time with your CallFire credit, after a confirmation.
 
 Never put the Airtable token or CallFire login in the front end or in chat.
+
+## Free trials and outreach
+
+Start a free trial on the Outreach page. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.

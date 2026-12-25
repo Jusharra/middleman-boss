@@ -1,6 +1,8 @@
+import { toPitch, USED_UP } from '../../src/lib/outreach.js'
+
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
 const TZ = 'America/Los_Angeles'
-const day = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d)
+export const day = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d)
 const sum = (rows, f) => rows.reduce((s, x) => s + (f(x) || 0), 0)
 const pct = (v) => Math.round((v || 0) * 10000) / 100
 
@@ -11,6 +13,13 @@ export function shape(raw, now = new Date()) {
   const byId = Object.fromEntries(Object.values(raw).flat().map((r) => [r.id, r.fields]))
   const first = (ids) => byId[ids?.[0]]
 
+  // Free Calls Used counts every trial a territory ever had, so this trial's own share is worked out from its start time.
+  const trial = (id, f) => {
+    const from = f['Count Calls From']
+    const used = f['Free Calls Used'] || 0
+    const mine = from ? raw.Calls.filter(({ fields: c }) => c.Answered && c.Territory?.includes(id) && c['Call Time'] >= from).length : used
+    return { sent: mine, given: Math.max(0, (f['Free Calls Allowed'] || 0) - (used - mine)), started: from || '' }
+  }
   const territories = raw.Territories.map(({ id, fields: f }) => {
     const city = first(f.City)
     return {
@@ -27,6 +36,7 @@ export function shape(raw, now = new Date()) {
       partner: first(f['Current Partner'])?.Company || '',
       freeAllowed: f['Free Calls Allowed'] || 0,
       freeUsed: f['Free Calls Used'] || 0,
+      ...trial(id, f),
     }
   })
   const terr = Object.fromEntries(territories.map((t) => [t.id, t]))
@@ -55,6 +65,7 @@ export function shape(raw, now = new Date()) {
     const number = first(f['Tracking Number'])
     return {
       id,
+      callId: f['Call ID'] || '',
       date: f['Call Time'] || createdTime,
       caller: f['Caller Number'] || 'Unknown caller',
       site: t?.site || first(number?.Site)?.['Site Name'] || '',
@@ -107,6 +118,8 @@ export function shape(raw, now = new Date()) {
       id,
       company: f.Company || 'Unnamed partner',
       contact: f['Contact Name'] || '',
+      email: f.Email || '',
+      phone: f.Phone || '',
       stage: f.Stage || 'Prospect',
       calls: calls.filter((c) => c.partnerId === id && c.status === 'Answered').length,
       jobs: mine.filter((j) => j.status === 'Done').length,
@@ -172,15 +185,20 @@ export function shape(raw, now = new Date()) {
   })
 
   const notifications = [
-    ...territories.filter((t) => t.stage === 'Live - Free Trial' && t.freeAllowed && t.freeUsed >= t.freeAllowed)
-      .map((t) => ({ id: 'trial' + t.id, tone: 'red', title: 'Free calls used up', body: `${t.partner || 'Partner'}, ${t.name}: stop forwarding and pitch the deal`, time: '' })),
+    ...toPitch({ territories, partners }).map(({ t, p }) => ({
+      id: 'trial' + t.id, tone: 'red', title: 'Free leads used up', body: `${p.company}, ${t.name}: ${p.email ? 'your email is ready to send' : 'give them a call'}`, time: '', to: '/outreach',
+    })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
     ...leads.filter((l) => l.stage === 'New Lead')
       .map((l) => ({ id: 'lead' + l.id, tone: 'gold', title: 'New customer lead', body: [l.name, l.service, l.city].filter(Boolean).join(', '), time: l.date })),
-    ...raw.Activities.filter(({ fields: f }) => f.Type === 'Task' && !f.Done)
+    ...raw.Activities.filter(({ fields: f }) => f.Type === 'Task' && !f.Done && !f.Activity?.startsWith(USED_UP))
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
-  return { niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
+  const outreach = raw.Activities.filter(({ fields: f }) => f.Partner?.length && ['Email', 'Call', 'Text'].includes(f.Type)).map(({ id, createdTime, fields: f }) => ({
+    id, type: f.Type, what: f.Activity || '', partner: partnerName(f), partnerId: f.Partner[0], date: f.Date || createdTime,
+  })).sort((a, b) => b.date.localeCompare(a.date))
+
+  return { outreach, niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
 }
