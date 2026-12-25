@@ -1,55 +1,45 @@
 import { useState } from 'react'
 import { availableNumbers } from '../data/mock'
 import { useData } from '../lib/data'
-import { Badge, PageHead } from '../components/ui'
+import { PageHead } from '../components/ui'
 
 export default function BuyNumber() {
   const { live } = useData()
-  const [area, setArea] = useState('')
-  const [bought, setBought] = useState([])
-  const [msg, setMsg] = useState('')
-  const results = availableNumbers.filter((n) => !area || n.area.startsWith(area))
+  const [near, setNear] = useState('')
+  const [results, setResults] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const buy = async (n) => {
-    setMsg('')
+  const search = async (e) => {
+    e.preventDefault()
+    setErr('')
+    if (!live) return setResults(availableNumbers.filter((n) => !near || n.area === near))
+    setBusy(true)
     try {
-      const res = await fetch('/.netlify/functions/callfire', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'lease', number: n.number }),
-      })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(j.error || 'CallFire is not connected yet')
-      setBought([...bought, n.number])
+      const res = await fetch(`/api/callfire?near=${near}`)
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error || 'Could not reach the server')
+      setResults(body.numbers)
     } catch (e) {
-      setMsg(e.message + '. Nothing was purchased.')
+      setResults(null)
+      setErr(`${e.message}.`)
+    } finally {
+      setBusy(false)
     }
-  }
-
-  if (live) {
-    return (
-      <>
-        <PageHead title="Buy a Number" sub="Lease a CallFire tracking number for a new territory" />
-        <div className="card muted">CallFire is not connected yet. Once it is, you can search and lease numbers here.</div>
-      </>
-    )
   }
 
   return (
     <>
-      <PageHead title="Buy a Number" sub="Lease a CallFire tracking number for a new territory" />
+      <PageHead title="Buy a Number" sub="Find a CallFire tracking number for a new territory" />
       <div className="card reveal">
-        <div className="filters">
-          <input placeholder="Area code (e.g. 912)" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-        </div>
-        {msg && <div className="err">{msg}</div>}
-        {results.map((n) => (
-          <div key={n.number} className="rowline">
-            <div><b>{n.number}</b><small>{n.city}</small></div>
-            {bought.includes(n.number) ? <Badge tone="green">Leased</Badge> : <button className="btn" onClick={() => buy(n)}>Lease number</button>}
-          </div>
-        ))}
-        <p className="muted">These are sample numbers. Live search and leasing turn on once your CallFire login is added to the server settings.</p>
+        <form className="filters" onSubmit={search}>
+          <input aria-label="Area code or ZIP" inputMode="numeric" placeholder="Area code or ZIP" value={near} onChange={(e) => setNear(e.target.value.replace(/\D/g, '').slice(0, 5))} />
+          <button className="btn" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+        </form>
+        {err && <div className="err">{err}</div>}
+        {results && !results.length && <p className="muted">No numbers there right now. Try a nearby area code or ZIP.</p>}
+        {results?.map((n) => <div key={n.number} className="rowline"><div><b>{n.number}</b><small>{n.city}</small></div></div>)}
+        <p className="muted">{live ? 'Search only. Nothing can be bought from this page yet.' : 'These are sample numbers.'}</p>
       </div>
     </>
   )

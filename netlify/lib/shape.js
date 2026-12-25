@@ -46,6 +46,7 @@ export function shape(raw, now = new Date()) {
       cities: new Set(mine.map((t) => t.place).filter(Boolean)).size,
       territories: mine.length,
       note: f.Notes || '',
+      counts: !f['Outside The 10'],
     }
   })
 

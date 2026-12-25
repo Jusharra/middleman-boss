@@ -1,11 +1,12 @@
 // The site's only door to Airtable. The token stays here and never reaches the browser.
 // Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
 //   GET  /api/data  -> everything the pages show
-//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber', ... }
+//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'addSite', ... }
 import { getUser } from '../lib/session.js'
 import { AirtableError, configured, create, list, update } from '../lib/airtable.js'
 import { shape } from '../lib/shape.js'
-import { LEAD_STAGES } from '../../src/lib/stages.js'
+import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
+import { webAddress } from '../../src/lib/url.js'
 
 export const config = { path: '/api/data' }
 
@@ -42,6 +43,26 @@ const actions = {
         ...(text(r.city) && { Notes: `City: ${text(r.city).replace(/\s+/g, ' ')}` }),
       }
     }))
+  },
+
+  async addSite({ name, url, repo, status, note, counts }) {
+    const site = text(name)
+    const address = webAddress(url)
+    const code = webAddress(repo)
+    if (!site) return 'Give the website a name'
+    if (!address) return 'That web address does not look right'
+    if (text(repo) && !code) return 'That GitHub link does not look right'
+    if (!SITE_STATUSES.includes(status)) return 'Unknown status'
+    const same = (f) => f['Site Name']?.trim().toLowerCase() === site.toLowerCase() || [f['Custom Domain'], f['Netlify URL']].some((u) => u && webAddress(u) === address)
+    if ((await list('Sites')).some((r) => same(r.fields))) return 'That website is already on the list'
+    await create('Sites', [{
+      'Site Name': site,
+      [new URL(address).hostname.endsWith('.netlify.app') ? 'Netlify URL' : 'Custom Domain']: address,
+      ...(code && { 'GitHub Repo': code }),
+      Status: status,
+      ...(text(note, 1000) && { Notes: text(note, 1000) }),
+      'Outside The 10': counts === false,
+    }])
   },
 
   async assignNumber({ id, partnerId, forwardTo, whisper, status }) {

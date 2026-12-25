@@ -78,6 +78,19 @@ test('an import is saved in batches of ten and its city survives', async () => {
   assert.equal(shape(fake.tables, now).leads.find((l) => l.name === 'P3').city, 'Bend OR')
 })
 
+test('adding a website, inside and outside the 10', async () => {
+  const add = (x) => ask({ action: 'addSite', name: 'Lux', url: 'lux.com/', status: 'Live', counts: false, ...x })
+  assert.equal((await add()).status, 200)
+  assert.deepEqual(fake.writes[0].records[0].fields, { 'Site Name': 'Lux', 'Custom Domain': 'https://lux.com', Status: 'Live', 'Outside The 10': true })
+  assert.equal((await add({ name: 'Two', url: 'two.netlify.app', counts: true, repo: 'github.com/a/two' })).status, 200)
+  assert.equal(fake.writes[1].records[0].fields['Netlify URL'], 'https://two.netlify.app')
+  assert.deepEqual(shape(fake.tables, now).websites.map((w) => w.counts), [true, false, true])
+  for (const bad of [{}, { name: 'New' }, { name: ' ' }, { name: 'X', url: 'javascript:alert(1)' }, { name: 'X', url: 'nope' }, { name: 'X', url: 'x.com', status: 'Nope' }, { name: 'X', url: 'x.com', repo: 'a b' }]) {
+    assert.equal((await add(bad)).status, 400)
+  }
+  assert.equal(fake.writes.length, 2)
+})
+
 test('assigning and clearing a number', async () => {
   await ask({ action: 'assignNumber', id: ids.number, partnerId: '', forwardTo: '', whisper: '', status: 'Assigned - Trial' })
   assert.deepEqual(fake.writes[0].records[0].fields, { Partner: [], 'Forwards To': '', 'Whisper Message': '', Status: 'Available' })

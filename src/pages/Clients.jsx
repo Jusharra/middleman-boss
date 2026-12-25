@@ -58,7 +58,7 @@ export default function Clients() {
             </div>
             <h4 className="sect">Follow-up message</h4>
             <p className="msg">Hi, thanks for booking with us. How did your {open.service.toLowerCase()} go? If you were happy with it, a Google review would mean a lot.{open.discount && ' Mention this message for 10% off your next service.'} Reply STOP to opt out.</p>
-            <p className="muted">Preview only. Messages send once CallFire and Make are connected. Finish an activity linked to this job in Airtable to mark it followed up.</p>
+            <p className="muted">Preview only. Messages send once CallFire is connected. Finish an activity linked to this job in Airtable to mark it followed up.</p>
           </>
         )}
       </Drawer>
