@@ -98,11 +98,6 @@ export const availableNumbers = [
 ]
 
 export const outreach = []
-export const inboxes = [{ id: 'i1', mailbox: 'you@example.com', on: true, checked: new Date().toISOString(), summary: 'One potential partner wrote back and is asking about price. One hasn\'t answered in 4 days.' }]
-export const emails = [
-  { id: 'e1', subject: 'Re: Plumbing calls in Fresno', mailbox: 'you@example.com', name: 'Sample Contact', email: 'contact@example.com', partnerId: '', partner: '', status: 'Needs Reply', date: new Date(Date.now() - 7_200_000).toISOString(), summary: 'They want to try the free calls and asked what it costs after that.', next: 'Tell them the two ways to pay', reply: 'Hi,\n\nGlad you want to try it. The first calls are free. After that it is a commission on jobs you close, or a flat monthly rate.\n\nWhich one works better for you?\n\nThanks', drafted: true, url: 'https://mail.google.com/' },
-  { id: 'e2', subject: 'Drain calls in Clovis', mailbox: 'you@example.com', name: 'Another Sample', email: 'hello@example.com', partnerId: '', partner: '', status: 'Follow Up', date: new Date(Date.now() - 4 * 86_400_000).toISOString(), summary: 'You offered free calls 4 days ago. No answer yet.', next: 'Send a short follow-up', reply: '', drafted: false, url: '' },
-]
 export const activity = []
 
 export const notifications = [

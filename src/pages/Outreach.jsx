@@ -5,7 +5,6 @@ import { useData } from '../lib/data'
 import { gmailLink, mailLink, pitch, running, toPitch, waiting } from '../lib/outreach'
 import { digits } from '../lib/phone'
 import { local } from '../lib/store'
-import Inbox from '../components/Inbox'
 import { Badge, Modal, PageHead } from '../components/ui'
 
 const when = (d) => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' })
@@ -137,14 +136,12 @@ export default function Outreach() {
 
   return (
     <>
-      <PageHead title="Outreach" sub="Partner emails, free trials and offers">
+      <PageHead title="Outreach" sub="Turn free leads into paying partners">
         <button className="btn add" onClick={() => setOpen(true)}><Plus size={16} /> Start a free trial</button>
       </PageHead>
       {started && <div className="okay bought" role="status"><span>The free trial is on. Make sure {started} forwards to your partner.</span><Link className="btn" to={`/numbers/${digits(started)}?tab=Voice+Settings`}>Check forwarding</Link></div>}
 
-      <Inbox />
-
-      <div className="rowline gap"><h2>Free leads used up</h2>{!!ready.length && <label className="signas">Sign emails as <input value={from} placeholder="Your name" maxLength="60" onChange={(e) => { setFrom(e.target.value); local.set('sign-as', e.target.value) }} /></label>}</div>
+      <div className="rowline"><h2>Ready for you</h2>{!!ready.length && <label className="signas">Sign emails as <input value={from} placeholder="Your name" maxLength="60" onChange={(e) => { setFrom(e.target.value); local.set('sign-as', e.target.value) }} /></label>}</div>
       {!ready.length && <div className="card muted">Nobody to pitch right now. When a partner uses up their free leads, their email shows up here for you to check and send.</div>}
       <div className="pitches">{ready.map((x) => <Pitch key={x.t.id} item={x} from={from} />)}</div>
 

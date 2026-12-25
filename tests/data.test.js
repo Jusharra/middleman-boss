@@ -43,7 +43,7 @@ test('partner deals stay out of clients, and repeat customers are one client', (
 })
 
 test('alerts come from real records', () => {
-  assert.deepEqual(shape(base(), now).notifications.map((n) => n.title), ['Free leads used up', 'Email needs your reply', 'Commission unpaid', 'New client', 'Call Ann back'])
+  assert.deepEqual(shape(base(), now).notifications.map((n) => n.title), ['Free leads used up', 'Commission unpaid', 'New client', 'Call Ann back'])
 })
 
 test('an empty base gives empty pages, not a crash', () => {

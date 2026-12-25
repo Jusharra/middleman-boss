@@ -1,4 +1,3 @@
-import { EMAIL_STATUSES } from '../../src/lib/inbox.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
@@ -206,33 +205,12 @@ export function shape(raw, now = new Date()) {
   const outreach = activity.filter((a) => ['Email', 'Call', 'Text'].includes(a.type))
   const clock = (d) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(d))
 
-  const emails = raw.Emails.map(({ id, createdTime, fields: f }) => ({
-    id,
-    subject: f.Subject || '(no subject)',
-    mailbox: f.Mailbox || '',
-    name: f['From Name'] || '',
-    email: f['From Email'] || '',
-    partnerId: f.Partner?.[0] || '',
-    partner: partnerName(f),
-    status: EMAIL_STATUSES.includes(f.Status) ? f.Status : 'Waiting',
-    date: f['Last Message At'] || createdTime,
-    summary: f.Summary || '',
-    next: f['Next Step'] || '',
-    reply: f['Suggested Reply'] || '',
-    drafted: Boolean(f['Draft ID']),
-    // Only ever a link into Gmail, whatever the record says.
-    url: f['Gmail Link']?.startsWith('https://mail.google.com/') ? f['Gmail Link'] : '',
-  })).sort((a, b) => b.date.localeCompare(a.date))
-  const inboxes = raw.Inboxes.filter((r) => r.fields.Mailbox).map(({ id, fields: f }) => ({ id, mailbox: f.Mailbox, checked: f['Last Checked'] || '', summary: f.Summary || '', on: Boolean(f.On) }))
-
   const notifications = [
     ...activity.filter((a) => a.type === 'Meeting' && a.date >= now.toISOString() && day(new Date(a.date)) === today)
       .map((a) => ({ id: 'meet' + a.id, tone: 'gold', title: 'Meeting today', body: `${a.partner}, ${clock(a.date)}`, time: '', to: `/partners/${a.partnerId}` })),
     ...toPitch({ territories, partners }).map(({ t, p }) => ({
       id: 'trial' + t.id, tone: 'red', title: 'Free leads used up', body: `${p.company}, ${t.name}: ${p.email ? 'your email is ready to send' : 'give them a call'}`, time: '', to: '/outreach',
     })),
-    ...emails.filter((e) => e.status === 'Needs Reply')
-      .map((e) => ({ id: 'mail' + e.id, tone: 'red', title: 'Email needs your reply', body: `${e.partner || e.name || e.email}: ${e.subject}`, time: day(new Date(e.date)), to: '/outreach' })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
     ...clients.filter((c) => c.stage === 'New Lead')
@@ -242,5 +220,5 @@ export function shape(raw, now = new Date()) {
   ].slice(0, 20)
 
 
-  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes }
+  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications }
 }

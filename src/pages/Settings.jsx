@@ -1,12 +1,11 @@
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
-import { lastCheck } from '../lib/inbox'
 import { Badge, PageHead } from '../components/ui'
 
 export default function Settings() {
   const { user, demoMode, signOut } = useAuth()
-  const { live, error, phone, inboxes } = useData()
-  const connections = [['Airtable', 'Data', live && !error], ['CallFire', phone.error || 'Numbers and calls', phone.connected], ['Gmail', inboxes.filter((i) => i.on).map((i) => i.mailbox).join(', ') || 'Partner emails', live && Boolean(lastCheck(inboxes))], ['GitHub', 'Login', !demoMode]]
+  const { live, error, phone } = useData()
+  const connections = [['Airtable', 'Data', live && !error], ['CallFire', phone.error || 'Numbers and calls', phone.connected], ['GitHub', 'Login', !demoMode]]
 
   return (
     <>
