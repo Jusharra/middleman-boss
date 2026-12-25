@@ -2,38 +2,74 @@ import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import api from '../netlify/functions/callfire.js'
 import { sessionCookie } from '../netlify/lib/session.js'
+import { shape } from '../netlify/lib/shape.js'
+import { withPhone } from '../src/lib/phone.js'
+import { base, fakeCallfire } from './fixtures.js'
 
-let sent
+let fake
 beforeEach(() => {
   Object.assign(process.env, { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 's', ADMIN_GITHUB_USERS: 'boss', SESSION_SECRET: 'x'.repeat(32), CALLFIRE_LOGIN: 'me', CALLFIRE_PASSWORD: 'pw' })
-  sent = []
-  globalThis.fetch = async (url, options) => {
-    sent.push([url, options.headers.Authorization])
-    return Response.json({ items: [{ number: '19125550141', nationalFormat: '(912) 555-0141', region: { city: 'SAVANNAH', state: 'GA' } }] })
-  }
+  fake = fakeCallfire()
+  globalThis.fetch = fake.handler
 })
 
 const ask = (query = '', cookie = sessionCookie({ id: 1, login: 'boss' }).split(';')[0]) => api(new Request(`https://hq.example/api/callfire${query}`, { headers: { cookie } }))
+const read = async (query) => (await ask(query)).json()
 
 test('CallFire needs a sign-in', async () => {
-  assert.equal((await ask('', '')).status, 401)
-  assert.equal(sent.length, 0)
+  for (const q of ['', '?near=912', '?recording=5']) assert.equal((await ask(q, '')).status, 401)
+  assert.equal(fake.sent.length, 0)
 })
 
 test('searching by area code and ZIP', async () => {
-  assert.deepEqual(await (await ask('?near=912')).json(), { numbers: [{ number: '(912) 555-0141', city: 'SAVANNAH GA' }] })
+  assert.deepEqual(await read('?near=912'), { numbers: [{ number: '(912) 555-0141', city: 'Savannah GA' }] })
   await ask('?near=31401')
-  assert.deepEqual(sent.map(([u]) => u.split('?')[1]), ['limit=20&prefix=1912', 'limit=20&zipcode=31401'])
-  assert.equal(sent[0][1], `Basic ${btoa('me:pw')}`)
+  assert.deepEqual(fake.sent.map((s) => s.url.search), ['?limit=20&prefix=1912', '?limit=20&zipcode=31401'])
+  assert.equal(fake.sent[0].auth, `Basic ${btoa('me:pw')}`)
   assert.equal((await ask('?near=9')).status, 400)
 })
 
-test('status says connected only when CallFire accepts the login', async () => {
-  assert.deepEqual(await (await ask()).json(), { connected: true })
+test('the account gives numbers with their settings, and every page of calls', async () => {
+  const a = await read()
+  assert.equal(a.connected, true)
+  assert.equal(a.error, '')
+  assert.deepEqual(a.numbers.map((n) => [n.number, n.city, n.forwardTo, n.whisper, n.recorded, n.voicemail]), [
+    ['(559) 555-0110', 'Fresno CA', ['(559) 555-0199'], true, true, false],
+    ['(701) 555-0199', 'Fargo ND', [], false, false, false],
+  ])
+  assert.deepEqual([a.calls.length, a.callTotal], [250, 250])
+  const answered = a.calls.find((c) => c.id === 'cf1000')
+  assert.deepEqual([answered.status, answered.duration, answered.recording, answered.caller], ['Answered', 65, '/api/callfire?recording=77', '(559) 555-0123'])
+  assert.equal(a.calls.find((c) => c.id === 'cf1001').status, 'Missed')
+})
+
+test('a broken call log still shows the numbers', async () => {
+  globalThis.fetch = async (url, o) => (new URL(url).pathname.endsWith('/calls') ? Response.json({}, { status: 400 }) : fake.handler(url, o))
+  const a = await read()
+  assert.equal(a.numbers.length, 2)
+  assert.match(a.error, /calls, code 400/)
+})
+
+test('a refused login is explained, and no login means not connected', async () => {
   globalThis.fetch = async () => Response.json({}, { status: 401 })
-  const refused = await (await ask()).json()
+  const refused = await read()
   assert.equal(refused.connected, false)
-  assert.match(refused.error, /refused the login/)
+  assert.equal(refused.error.match(/refused the login/g).length, 1)
   delete process.env.CALLFIRE_LOGIN
-  assert.deepEqual(await (await ask()).json(), { connected: false })
+  assert.deepEqual(await read(), { connected: false })
+})
+
+test('recordings play through the site', async () => {
+  const res = await ask('?recording=77')
+  assert.equal(res.headers.get('content-type'), 'audio/mpeg')
+  assert.equal(await res.text(), 'mp3')
+  assert.equal((await ask('?recording=../me')).status, 400)
+})
+
+test('a number in both places is one number, with its site on its calls', async () => {
+  const d = withPhone(shape(base()), await read())
+  assert.deepEqual(d.numbers.map((n) => [n.number, n.status, n.calls]), [['(701) 555-0199', 'Assigned - Trial', 127], ['(559) 555-0110', 'In CallFire', 125]])
+  assert.equal(d.calls.length, 252)
+  assert.equal(d.calls.find((c) => c.id === 'cf1001').site, 'Appliance Heros')
+  assert.equal(d.calls.find((c) => c.id === 'cf1000').city, 'Fresno CA')
 })

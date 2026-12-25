@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { Badge, Info, Modal, PageHead } from '../components/ui'
+import PhoneNote from '../components/PhoneNote'
 
-const tone = { 'Assigned - Paid': 'green', 'Assigned - Trial': 'gold', Retired: 'red' }
+const tone = { 'Assigned - Paid': 'green', 'Assigned - Trial': 'gold', Retired: 'red', 'In CallFire': 'green' }
 
 export default function Numbers() {
   const { numbers: rows, partners, live, change } = useData()
@@ -32,7 +33,8 @@ export default function Numbers() {
       <PageHead title="Active Numbers" sub={`${rows.length} tracking numbers`}>
         <Link to="/buy" className="btn">Buy a number</Link>
       </PageHead>
-      {!rows.length && <div className="card muted">No tracking numbers yet. Add them in Airtable under Phone Numbers and they show up here.</div>}
+      <PhoneNote />
+      {!rows.length && <div className="card muted">No tracking numbers yet. Numbers in your CallFire account show up here.</div>}
       <div className="grid3">
         {rows.map((n) => (
           <div key={n.id} className="card reveal">
@@ -40,11 +42,17 @@ export default function Numbers() {
             <p className="muted">{[n.site, n.city].filter(Boolean).join(' · ') || 'No territory yet'}</p>
             <div className="kv">
               <span>Partner</span><b>{n.partner || 'Not assigned'}</b>
-              <span>Forwards to</span><b>{n.forwardTo || '—'}</b>
-              <span>Whisper <Info text="A short message the partner hears before the call connects, so they know it came from your site." /></span><b>{n.whisper ? 'Set' : 'None'}</b>
+              <span>Forwards to</span><b>{(n.callfire ? n.callfire.forwardTo.join(', ') : n.forwardTo) || 'Not set'}</b>
+              <span>Whisper <Info text="A short message the partner hears before the call connects, so they know it came from your site." /></span><b>{(n.callfire ? n.callfire.whisper : n.whisper) ? 'On' : 'Off'}</b>
+              {n.callfire && <>
+                <span>Greeting</span><b>{n.callfire.greeting ? 'On' : 'Off'}</b>
+                <span>Recording</span><b>{n.callfire.recorded ? 'On' : 'Off'}</b>
+                <span>Voicemail</span><b>{n.callfire.voicemail ? 'On' : 'Off'}</b>
+                {n.callfire.type === 'IVR' && <><span>Setup</span><b>Phone menu (IVR)</b></>}
+              </>}
               <span>Calls</span><b>{n.calls}</b>
             </div>
-            <button className="btn ghost" onClick={() => { setErr(''); setEdit({ ...n }) }}>Assign / forward</button>
+            {!n.id.startsWith('cf-') && <button className="btn ghost" onClick={() => { setErr(''); setEdit({ ...n }) }}>Assign / forward</button>}
           </div>
         ))}
       </div>
@@ -63,7 +71,7 @@ export default function Numbers() {
             <label>Whisper message
               <input value={edit.whisper} onChange={(e) => setEdit({ ...edit, whisper: e.target.value })} placeholder="New lead from your website" />
             </label>
-            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'} Calls are not rerouted until CallFire is connected.</p>
+            <p className="muted">{live ? 'Saves to Airtable only. It does not change CallFire yet.' : 'Sample data, so nothing is saved.'}</p>
             {err && <div className="err">{err}</div>}
             <button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
           </div>

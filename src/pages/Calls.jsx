@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { useData } from '../lib/data'
 import { Badge, PageHead, Modal, downloadCsv } from '../components/ui'
+import PhoneNote from '../components/PhoneNote'
 
 const fmt = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '—')
 
@@ -21,8 +22,9 @@ export default function Calls() {
   return (
     <>
       <PageHead title="Calls" sub={`${rows.length} calls`}>
-        <button className="btn ghost" onClick={() => downloadCsv('calls.csv', rows.map(({ id, numberId, partnerId, ...r }) => r))}>Export CSV</button>
+        <button className="btn ghost" onClick={() => downloadCsv('calls.csv', rows.map(({ id, numberId, partnerId, recording, ...r }) => r))}>Export CSV</button>
       </PageHead>
+      <PhoneNote />
       <div className="filters reveal">
         <input placeholder="Search caller or city" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -32,7 +34,7 @@ export default function Calls() {
           {sites.map((s) => <option key={s} value={s}>{s === 'All' ? 'All websites' : s}</option>)}
         </select>
       </div>
-      {!rows.length && <div className="card muted">{calls.length ? 'No calls match.' : 'No calls yet. They show up here once they are logged in Airtable.'}</div>}
+      {!rows.length && <div className="card muted">{calls.length ? 'No calls match.' : 'No calls yet. Calls to your CallFire numbers show up here.'}</div>}
       {!!rows.length && <div className="card tablecard reveal">
         <table>
           <thead>
@@ -63,8 +65,9 @@ export default function Calls() {
             <span>City</span><b>{sel.city || '—'}</b>
             <span>Tracking number</span><b>{sel.tracking || '—'}</b>
             <span>Status</span><b>{sel.status}</b>
+            {sel.result && <><span>CallFire result</span><b>{sel.result}</b></>}
             <span>Duration</span><b>{fmt(sel.duration)}</b>
-            <span>Recording</span><b>{sel.recording ? <a className="goldtxt" href={sel.recording} target="_blank" rel="noreferrer">Listen</a> : 'None'}</b>
+            <span>Recording</span><b>{sel.recording ? <audio controls preload="none" src={sel.recording} /> : 'None'}</b>
           </div>
         )}
       </Modal>

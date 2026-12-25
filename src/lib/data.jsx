@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as mock from '../data/mock'
 import { useAuth } from './auth'
+import { withPhone } from './phone'
 
 const Ctx = createContext(null)
 export const useData = () => useContext(Ctx)
@@ -21,6 +22,7 @@ export function DataProvider({ children }) {
   const [data, setData] = useState(demoMode ? mock : null)
   const [live, setLive] = useState(false)
   const [error, setError] = useState('')
+  const [phone, setPhone] = useState({ loading: !demoMode })
   const loaded = useRef(0)
 
   const load = useCallback(async () => {
@@ -36,12 +38,29 @@ export function DataProvider({ children }) {
     }
   }, [demoMode])
 
+  // CallFire loads on its own so the pages never wait for it. An old copy stays up if a refresh fails.
+  const loadPhone = useCallback(async () => {
+    if (demoMode) return
+    try {
+      const res = await fetch('/api/callfire')
+      const body = await res.json()
+      setPhone((old) => (body.numbers || !old.numbers ? body : { ...old, error: body.error }))
+    } catch {
+      setPhone((old) => ({ ...old, loading: false, error: 'Could not reach CallFire' }))
+    }
+  }, [demoMode])
+
   useEffect(() => {
     load()
-    const back = () => document.visibilityState === 'visible' && Date.now() - loaded.current > STALE && load()
+    loadPhone()
+    const back = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - loaded.current < STALE) return
+      load()
+      loadPhone()
+    }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-  }, [load])
+  }, [load, loadPhone])
 
   // Shows the change right away, saves it when live, then reloads so the page always matches Airtable.
   const change = async (patch, body) => {
@@ -54,6 +73,8 @@ export function DataProvider({ children }) {
     }
   }
 
+  const shown = useMemo(() => (data && live ? withPhone(data, phone) : data), [data, live, phone])
+
   if (!data) {
     return (
       <div className="boot">
@@ -61,5 +82,5 @@ export function DataProvider({ children }) {
       </div>
     )
   }
-  return <Ctx.Provider value={{ ...data, live, error, load, change }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ ...shown, live, error, load, change, phone }}>{children}</Ctx.Provider>
 }

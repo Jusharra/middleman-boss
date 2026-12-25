@@ -1,15 +1,10 @@
-import { useEffect, useState } from 'react'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { Badge, PageHead } from '../components/ui'
 
 export default function Settings() {
   const { user, demoMode, signOut } = useAuth()
-  const { live, error } = useData()
-  const [phone, setPhone] = useState({})
-  useEffect(() => {
-    if (!demoMode) fetch('/api/callfire').then((r) => r.json()).then(setPhone).catch(() => setPhone({ error: 'Could not check CallFire' }))
-  }, [demoMode])
+  const { live, error, phone } = useData()
   const connections = [['Airtable', 'Data', live && !error], ['CallFire', phone.error || 'Numbers and calls', phone.connected], ['GitHub', 'Login', !demoMode]]
 
   return (

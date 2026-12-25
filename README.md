@@ -18,6 +18,6 @@ npm test
 ## Go live (in this order)
 1. **Login (GitHub, no database):** create a GitHub OAuth app with callback URL `https://YOUR-SITE/api/auth/callback`. In Netlify add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADMIN_GITHUB_USERS` (who is allowed in) and `SESSION_SECRET` (random, 32+ characters). Until all four are set, the site stays in demo mode. Changing `SESSION_SECRET` signs everyone out.
 2. **Airtable:** create a personal access token at https://airtable.com/create/tokens with the scopes `data.records:read` and `data.records:write`, limited to the Middleman Mafia HQ base. Add it in Netlify as `AIRTABLE_TOKEN`, set `AIRTABLE_BASE_ID`, and redeploy. Until then the pages show sample data. `netlify/functions/airtable.js` is the only code that talks to Airtable, and `netlify/lib/shape.js` maps tables to pages. Lead moves, CSV imports and number assignments save back to Airtable.
-3. **CallFire:** add `CALLFIRE_LOGIN` and `CALLFIRE_PASSWORD` in Netlify only. Settings shows whether the login works, and Buy a Number searches real numbers. Leasing, forwarding and the call log are not built yet.
+3. **CallFire:** add `CALLFIRE_LOGIN` and `CALLFIRE_PASSWORD` in Netlify only. The site reads your numbers, their call settings and 180 days of inbound calls straight from CallFire, and searches numbers for sale. It cannot buy numbers or change forwarding yet.
 
 Never put the Airtable token or CallFire login in the front end or in chat.

@@ -43,3 +43,37 @@ export function fakeAirtable(tables = base()) {
   }
   return { handler, writes, tables }
 }
+
+// Answers like api.callfire.com/v2, following its published API description.
+export function fakeCallfire() {
+  const sent = []
+  const leases = [
+    { number: '15595550110', status: 'ACTIVE', region: { city: 'FRESNO', state: 'CA' } },
+    { number: '17015550199', status: 'ACTIVE', region: { city: 'FARGO', state: 'ND' } },
+  ]
+  const calls = Array.from({ length: 250 }, (_, i) => ({
+    id: 1000 + i,
+    fromNumber: '15595550123',
+    toNumber: leases[i % 2].number,
+    inbound: true,
+    created: Date.UTC(2026, 11, 20) - i * 3_600_000,
+    finalCallResult: i % 2 ? 'NO_ANS' : 'XFER',
+    records: i % 2 ? [] : [{ originateTime: Date.UTC(2026, 11, 20) - i * 3_600_000, duration: 65, result: 'XFER', recordings: [{ id: 77, state: 'READY' }] }],
+  }))
+  const lists = {
+    '/v2/numbers/leases': leases,
+    '/v2/numbers/leases/configs': [{ number: '15595550110', configType: 'TRACKING', callTrackingConfig: { transferNumbers: ['15595550199'], whisperSoundId: 9, recorded: true } }, { number: '17015550199' }],
+    '/v2/calls': calls,
+    '/v2/numbers/local': [{ number: '19125550141', region: { city: 'SAVANNAH', state: 'GA' } }],
+  }
+  const handler = async (input, options) => {
+    const url = new URL(input)
+    sent.push({ url, auth: options.headers.Authorization })
+    if (url.pathname === '/v2/calls/recordings/77.mp3') return new Response('mp3')
+    const all = lists[url.pathname]
+    if (!all) return Response.json({}, { status: 404 })
+    const at = Number(url.searchParams.get('offset') || 0)
+    return Response.json({ items: all.slice(at, at + Number(url.searchParams.get('limit'))), totalCount: all.length })
+  }
+  return { handler, sent }
+}
