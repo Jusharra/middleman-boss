@@ -151,7 +151,7 @@ function InboxForm({ inbox, onClose }) {
         {Object.entries(KINDS).map(([k, { name, what }]) => <label key={k}><input type="checkbox" checked={form.show.includes(k)} onChange={() => toggle(k)} /><span><b>{name}</b><small>{what}</small></span></label>)}
         <small>Everything else stays in your mailbox. HQ doesn't show it or save it.</small>
       </fieldset>
-      <label>Always show emails that mention<input placeholder="Your LLC name, a website, a person" value={form.also} onChange={set('also')} /></label>
+      <label>Always show emails that mention<input placeholder="Your LLC name, a website, a person" value={form.also} onChange={set('also')} /><small>Optional. Put commas between names. Website form emails already come in with Site requests ticked.</small></label>
       <label>Sign emails as<input placeholder="Your name, business name" value={form.sign} onChange={set('sign')} /></label>
       <label>How should outreach sound for this service?<textarea rows="4" placeholder="What you offer them, what matters in this industry, anything to never say" value={form.offer} onChange={set('offer')} /></label>
       {inbox && (inbox.google ? <>{live && <div><button type="button" className="btn ghost" disabled={Boolean(busy)} onClick={signIn}>Sign in with Google again</button></div>}<details><summary>Replace the client ID and secret</summary>{setup}{keys}</details></> : secret)}
