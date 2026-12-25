@@ -35,9 +35,22 @@ const badIds = (ids) => !Array.isArray(ids) || !ids.length || ids.length > MAX_I
 
 const partnerFields = (r) => ({
   Company: text(r.company), 'Contact Name': text(r.contact), Phone: phoneText(r.phone) || null, Email: email(r.email) || null,
-  Industry: text(r.industry, 80), City: text(r.city, 100), 'Deal Value': Math.max(0, Number(r.value) || 0),
+  Industry: text(r.industry, 60), Trade: text(r.trade, 60) ? [text(r.trade, 60)] : [], Services: Array.isArray(r.serviceIds) ? r.serviceIds.filter(isId).slice(0, 20) : [], City: text(r.city, 100), 'Deal Value': Math.max(0, Number(r.value) || 0),
   Source: SOURCES.includes(r.source) ? r.source : null, Notes: text(r.notes, 5000),
 })
+
+// Finds a service in the Niches table, or adds it with its industry and trade.
+async function serviceRow({ industry, trade, name }) {
+  const [i, t, n] = [text(industry, 60), text(trade, 60), text(name, 80)]
+  if (!i || !t || !n) return null
+  const like = (a, b) => a?.trim().toLowerCase() === b.toLowerCase()
+  const all = await list('Niches')
+  // Keeps the spelling that is already in use, so "plumbing" and "Plumbing" stay one trade.
+  const known = (field, v) => all.find((r) => like(r.fields[field], v))?.fields[field] || v
+  const labels = { industry: known('Industry', i), trade: known('Category', t), service: known('Niche', n) }
+  const there = all.find((r) => like(r.fields.Niche, n) && like(r.fields.Category, t))
+  return { ...labels, id: there?.id || (await create('Niches', [{ Niche: labels.service, Industry: labels.industry, Category: labels.trade }], true))[0] }
+}
 
 // Once someone pays, their free trial is over: their area and phone number become paid ones.
 async function endTrials(ids) {
@@ -49,16 +62,21 @@ async function endTrials(ids) {
 
 const actions = {
   // Adds a partner, or edits the one with this id.
-  async savePartner({ id, stage, siteId, ...r }) {
+  async savePartner({ id, stage, siteId, fresh, ...r }) {
     if (id && !isId(id)) return 'Unknown partner'
     if (siteId && !isId(siteId)) return 'Unknown website'
     if (!text(r.company)) return 'Type the business name'
     if (text(r.email) && !email(r.email)) return 'That email does not look right'
     if (text(r.phone) && !e164(r.phone)) return 'That phone needs 10 digits'
     if (!DEAL_STAGES.includes(stage)) return 'Unknown stage'
+    if (fresh) {
+      const made = await serviceRow(fresh)
+      if (!made) return 'Fill in the industry, trade and service'
+      Object.assign(r, { industry: made.industry, trade: made.trade, serviceIds: [made.id] })
+    }
     const fields = { ...partnerFields(r), Stage: stage, ...(siteId !== undefined && { Site: siteId ? [siteId] : [] }) }
-    if (!id) return void (await create('Partners', [{ ...fields, 'Stage Entered': day(new Date()) }]))
-    await update('Partners', id, fields)
+    if (!id) return void (await create('Partners', [{ ...fields, 'Stage Entered': day(new Date()) }], true))
+    await update('Partners', id, fields, true)
     if (WON.includes(stage)) await endTrials([id])
   },
 
@@ -67,7 +85,7 @@ const actions = {
     if (rows.length > MAX_IDS) return `Import up to ${MAX_IDS} at a time`
     if (rows.some((r) => !text(r?.company))) return 'Every row needs a business name'
     const today = day(new Date())
-    await create('Partners', rows.map((r) => ({ ...partnerFields(r), Stage: DEAL_STAGES.includes(r.stage) ? r.stage : 'Prospect', 'Stage Entered': today })))
+    await create('Partners', rows.map((r) => ({ ...partnerFields(r), Stage: DEAL_STAGES.includes(r.stage) ? r.stage : 'Prospect', 'Stage Entered': today })), true)
   },
 
   async movePartners({ ids, stage }) {
@@ -103,14 +121,14 @@ const actions = {
   },
 
   // A city, or an area in a city, worth looking at.
-  async addArea({ service, place, target, note }) {
-    const [what, where] = [text(service, 80), text(place, 100)]
-    if (!what || !where) return 'Type the service and the city or area'
-    const [territories, niches] = await Promise.all([list('Territories'), list('Niches')])
-    const name = `${what} - ${where}`
-    if (territories.some((r) => r.fields.Territory?.trim().toLowerCase() === name.toLowerCase())) return 'That area is already on the list'
-    const niche = niches.find((r) => r.fields.Niche?.trim().toLowerCase() === what.toLowerCase())
-    await create('Territories', [{ Territory: name, Stage: 'Research', ...(niche && { Niche: [niche.id] }), ...(Number(target) > 0 && { 'Target Monthly Revenue': Number(target) }), ...(text(note) && { Notes: text(note, 2000) }) }])
+  async addArea({ service, fresh, place, target, note }) {
+    const where = text(place, 100)
+    if (!where) return 'Type the city or area'
+    const niche = fresh ? await serviceRow(fresh) : isId(service) && (await list('Niches')).filter((r) => r.id === service).map((r) => ({ id: r.id, service: r.fields.Niche }))[0]
+    if (!niche) return fresh ? 'Fill in the industry, trade and service' : 'Pick the service'
+    const name = `${niche.service} - ${where}`
+    if ((await list('Territories')).some((r) => r.fields.Territory?.trim().toLowerCase() === name.toLowerCase())) return 'That area is already on the list'
+    await create('Territories', [{ Territory: name, Stage: 'Research', Niche: [niche.id], ...(Number(target) > 0 && { 'Target Monthly Revenue': Number(target) }), ...(text(note) && { Notes: text(note, 2000) }) }])
   },
 
   async deleteArea({ id }) {

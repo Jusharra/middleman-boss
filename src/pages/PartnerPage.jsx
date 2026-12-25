@@ -5,6 +5,7 @@ import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, usePartn
 import { Badge, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
+import { labelOf } from '../lib/services'
 import { digits } from '../lib/phone'
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -91,14 +92,14 @@ export default function PartnerPage() {
   if (!p) return <div className="card"><p>This business isn't on your list any more.</p><Link className="link" to="/partners">See all partners</Link></div>
   const rows = jobs.filter((j) => j.partnerId === p.id)
   const close = () => setOpen('')
-  const facts = [['Contact name', p.contact], ['Contact number', p.phone && <a href={`tel:+1${digits(p.phone)}`}>{p.phone}</a>], ['Email', p.email], ['Industry', p.industry], ['City', p.city], ['Value a month', p.value ? money(p.value) : ''], ['How you found them', p.source], ['Added', when(p.created)]]
+  const facts = [['Contact name', p.contact], ['Contact number', p.phone && <a href={`tel:+1${digits(p.phone)}`}>{p.phone}</a>], ['Email', p.email], ['Industry', p.industry], ['Trade', p.trade], ['Services', p.services.join(', ')], ['City', p.city], ['Value a month', p.value ? money(p.value) : ''], ['How you found them', p.source], ['Added', when(p.created)]]
 
   return (
     <>
       <Link className="back" to={homeOf(p)}><ArrowLeft size={16} /> {isLead(p) ? 'Leads' : 'Partners'}</Link>
       <div className="pagehead profile">
         <Face p={p} big />
-        <div className="grow"><h1>{p.company}</h1><p>{[p.industry, p.city].filter(Boolean).join(', ')} <Badge tone={stageTone[p.stage]}>{stageName(p.stage)}</Badge> {p.archived && <Badge>Archived</Badge>}</p></div>
+        <div className="grow"><h1>{p.company}</h1><p>{[labelOf(p), p.city].filter(Boolean).join(', ')} <Badge tone={stageTone[p.stage]}>{stageName(p.stage)}</Badge> {p.archived && <Badge>Archived</Badge>}</p></div>
         <div className="actions">
           {p.phone && <a className="btn" href={`tel:+1${digits(p.phone)}`}><Phone size={15} /> Call</a>}
           <button className="btn ghost" onClick={() => setOpen('message')}><MessageSquare size={15} /> Message</button>

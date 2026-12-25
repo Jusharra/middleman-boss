@@ -29,3 +29,5 @@ Start a free trial on the Outreach page. Every 10 minutes the `log-calls` functi
 ## Leads and partners
 
 Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.
+
+Every business has three labels: industry (Home Services), trade (Plumbing) and services (Water Heater). The list is the Airtable Niches table, one row per service, where Category holds the trade. Add or rename a label there and the menus follow. "Add one that isn't listed" in HQ adds a row there too.

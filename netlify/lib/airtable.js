@@ -51,7 +51,8 @@ export async function list(table, { sort, max = Infinity } = {}) {
   return records.slice(0, max)
 }
 
-export const update = (table, id, fields) => call(table, { method: 'PATCH', body: { records: [{ id, fields }] } })
+// With typecast, Airtable makes a new menu choice when a label is new.
+export const update = (table, id, fields, typecast = false) => call(table, { method: 'PATCH', body: { records: [{ id, fields }], ...(typecast && { typecast }) } })
 
 export const remove = (table, id) => call(table, { method: 'DELETE', query: [['records[]', id]] })
 
@@ -65,12 +66,12 @@ export async function removeAll(table, ids) {
   for (const group of tens(ids)) await call(table, { method: 'DELETE', query: group.map((id) => ['records[]', id]) })
 }
 
-export async function create(table, rows) {
+export async function create(table, rows, typecast = false) {
   let made = 0
   const ids = []
   try {
     for (; made < rows.length; made += 10) {
-      const page = await call(table, { method: 'POST', body: { records: rows.slice(made, made + 10).map((fields) => ({ fields })) } })
+      const page = await call(table, { method: 'POST', body: { records: rows.slice(made, made + 10).map((fields) => ({ fields })), ...(typecast && { typecast }) } })
       ids.push(...page.records.map((r) => r.id))
     }
     return ids

@@ -63,7 +63,7 @@ test('messages and meetings land in the history, and a meeting today rings the b
 })
 
 test('cities to look at can be added, and only unused ones removed', async () => {
-  const area = { action: 'addArea', service: 'Water Heater', place: 'North Fresno, CA', target: 2000 }
+  const area = { action: 'addArea', service: ids.niche, place: 'North Fresno, CA', target: 2000 }
   await ok(area)
   const t = shape(air.tables).territories.at(-1)
   assert.deepEqual([t.name, t.niche, t.place, t.target, t.stage], ['Water Heater - North Fresno, CA', 'Water Heater', 'North Fresno, CA', 2000, 'Research'])
@@ -86,8 +86,9 @@ test('a GoHighLevel style file is understood and repeats are left out', () => {
 
 test('filters, letters and calendar links', () => {
   const [p] = shape(base()).partners
-  const list = [{ ...p, industry: 'Plumbing', value: 5 }, { ...p, id: 'b', company: 'Zed', industry: 'plumbing', value: 9 }, { ...p, id: 'c', archived: true }]
-  assert.deepEqual(pick(list, { ...NO_FILTERS, industry: 'Plumbing' }, 'value').map((x) => x.value), [9, 5])
+  const list = [{ ...p, industry: 'Home Services', trade: 'Plumbing', services: ['Water Heater'], value: 5 }, { ...p, id: 'b', company: 'Zed', industry: 'home services', trade: 'Plumbing', services: ['Sewer Line'], value: 9 }, { ...p, id: 'c', archived: true }]
+  assert.deepEqual(pick(list, { ...NO_FILTERS, trade: 'Plumbing' }, 'value').map((x) => x.value), [9, 5])
+  assert.deepEqual(pick(list, { ...NO_FILTERS, trade: 'Plumbing', service: 'Water Heater' }, 'value').map((x) => x.value), [5])
   assert.equal(pick(list, { ...NO_FILTERS, archived: true })[0].id, 'c')
   assert.match(letter({ ...p, contact: 'Nora Berg', value: 900 }, 'ballpark', 'Jay').body, /^Hi Nora,[\s\S]*about \$900 a month[\s\S]*Thanks,\nJay$/)
   assert.equal(new URL(calendarLink({ title: 'x', start: '2026-12-26T18:00:00Z', minutes: 30 })).searchParams.get('dates'), '20261226T180000Z/20261226T183000Z')

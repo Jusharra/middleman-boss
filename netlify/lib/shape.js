@@ -31,6 +31,8 @@ export function shape(raw, now = new Date()) {
       siteId: f.Site?.[0],
       partnerId: f['Current Partner']?.[0],
       niche: first(f.Niche)?.Niche || '',
+      industry: first(f.Niche)?.Industry || '',
+      trade: first(f.Niche)?.Category || '',
       city: city?.City || '',
       place: city ? [city.City, city.State].filter(Boolean).join(' ') : named(f.Territory),
       population: city?.Population || 0,
@@ -49,7 +51,7 @@ export function shape(raw, now = new Date()) {
   const terr = Object.fromEntries(territories.map((t) => [t.id, t]))
 
   const niches = raw.Niches.map(({ id, fields: f }) => ({
-    id, name: f.Niche || '', category: f.Category || '', urgency: f.Urgency || '', season: f['Peak Season'] || '', status: f.Status || 'Not set',
+    id, name: f.Niche || '', category: f.Category || '', industry: f.Industry || '', urgency: f.Urgency || '', season: f['Peak Season'] || '', status: f.Status || 'Not set',
   }))
 
   const websites = raw.Sites.map(({ id, fields: f }) => {
@@ -117,7 +119,10 @@ export function shape(raw, now = new Date()) {
       phone: f.Phone || '',
       stage: f.Stage || 'Prospect',
       since: f['Stage Entered'] || '',
-      industry: f.Industry || f.Trade?.[0] || '',
+      industry: f.Industry || first(f.Services)?.Industry || '',
+      trade: f.Trade?.[0] || first(f.Services)?.Category || '',
+      serviceIds: f.Services || [],
+      services: (f.Services || []).map((s) => byId[s]?.Niche).filter(Boolean),
       city: f.City || trials[0]?.place || '',
       value: f['Deal Value'] || 0,
       source: f.Source || '',

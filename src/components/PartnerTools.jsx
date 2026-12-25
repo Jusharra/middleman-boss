@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Mail } from 'lucide-react'
 import { useData } from '../lib/data'
-import { DEAL_STAGES, LEAD_SIDE, SOURCES, TEMPLATES, calendarLink, industryIdeas, letter, stageName, templateFor } from '../lib/partners'
+import { DEAL_STAGES, LEAD_SIDE, SOURCES, TEMPLATES, calendarLink, letter, stageName, templateFor } from '../lib/partners'
 import { gmailLink, mailLink } from '../lib/outreach'
 import { local } from '../lib/store'
+import { BusinessLabels } from './Services'
 import { Modal } from './ui'
 
 const initials = (name) => name.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).slice(0, 2).map((w) => w.match(/[a-z0-9]/i)[0].toUpperCase()).join('') || '?'
@@ -45,11 +46,10 @@ export function usePartners() {
 
 export const Toast = ({ msg, onClose }) => msg && <button className="toast" role="status" onClick={onClose}>{msg}</button>
 
-const BLANK = { company: '', contact: '', phone: '', email: '', industry: '', city: '', value: '', source: '', siteId: '', notes: '' }
+const BLANK = { company: '', contact: '', phone: '', email: '', industry: '', trade: '', serviceIds: [], city: '', value: '', source: '', siteId: '', notes: '' }
 
 export function PartnerForm({ partner, start, onClose, onDone }) {
-  const data = useData()
-  const { change, websites, live } = data
+  const { change, websites, live, niches } = useData()
   const [form, setForm] = useState(() => ({ ...BLANK, stage: 'Prospect', ...start, ...partner, value: partner?.value || '' }))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -60,11 +60,12 @@ export function PartnerForm({ partner, start, onClose, onDone }) {
     setErr('')
     const part = Object.fromEntries([...Object.keys(BLANK), 'stage'].map((k) => [k, form[k]]))
     part.value = Number(form.value) || 0
-    const shown = { ...part, site: websites.find((w) => w.id === part.siteId)?.name || '' }
+    const fits = form.fresh ? { industry: form.fresh.industry, trade: form.fresh.trade, services: [form.fresh.name] } : { services: niches.filter((n) => form.serviceIds.includes(n.id)).map((n) => n.name) }
+    const shown = { ...part, ...fits, site: websites.find((w) => w.id === part.siteId)?.name || '' }
     const fresh = { archived: false, created: new Date().toISOString(), since: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, paid: 0, unpaid: 0, freeAllowed: 0, freeUsed: 0 }
     // An untouched website may come from their free trial area, so it is only sent when it was changed.
     const { siteId, ...rest } = part
-    const body = { action: 'savePartner', ...rest, ...(partner && { id: partner.id }), ...(siteId !== (partner?.siteId || '') && { siteId }) }
+    const body = { action: 'savePartner', ...rest, ...(form.fresh && { fresh: form.fresh }), ...(partner && { id: partner.id }), ...(siteId !== (partner?.siteId || '') && { siteId }) }
     try {
       await change((d) => ({ partners: partner ? d.partners.map((p) => (p.id === partner.id ? { ...p, ...shown } : p)) : [{ ...fresh, id: `new${Date.now()}`, ...shown }, ...d.partners] }), body)
       onDone(`${form.company} ${partner ? 'saved' : `added to ${stageName(form.stage)}`}.${live ? '' : ' Sample data, so nothing is saved.'}`)
@@ -78,8 +79,8 @@ export function PartnerForm({ partner, start, onClose, onDone }) {
     <Modal open onClose={onClose} title={partner ? `Edit ${partner.company}` : 'Add an opportunity'} wide>
       <form className="form" onSubmit={save}>
         <label>Business name<input required maxLength="100" value={form.company} onChange={set('company')} autoFocus /></label>
+        <BusinessLabels value={form} onChange={(part) => setForm({ ...form, ...part })} />
         <div className="pair">
-          <label>Industry<input list="industries" maxLength="80" value={form.industry} onChange={set('industry')} placeholder="Pick one or type your own" /></label>
           <label>City or area<input maxLength="100" value={form.city} onChange={set('city')} placeholder="Fresno, CA" /></label>
           <label>Contact name<input maxLength="100" value={form.contact} onChange={set('contact')} /></label>
           <label>Contact number<input type="tel" value={form.phone} onChange={set('phone')} /></label>
@@ -90,7 +91,6 @@ export function PartnerForm({ partner, start, onClose, onDone }) {
           <label>How you found them<select value={form.source} onChange={set('source')}><option value="">Not set</option>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select></label>
         </div>
         <label>Notes<textarea rows="3" maxLength="5000" value={form.notes} onChange={set('notes')} /></label>
-        <datalist id="industries">{industryIdeas(data).map((i) => <option key={i} value={i} />)}</datalist>
         {err && <div className="err">{err}</div>}
         <div className="row"><button type="button" className="btn ghost" disabled={busy} onClick={onClose}>Go back</button><button className="btn" disabled={busy}>{busy ? 'Saving…' : partner ? 'Save changes' : 'Add'}</button></div>
       </form>

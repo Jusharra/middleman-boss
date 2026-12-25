@@ -5,7 +5,7 @@ const row = (id, fields, createdTime = '2026-12-20T18:00:00.000Z') => ({ id, cre
 export const ids = { site: rec(1), niche: rec(2), city: rec(3), terr: rec(4), partner: rec(5), number: rec(6), lead: rec(7), job: rec(8), repeat: rec(9), deal: rec(10) }
 
 export const base = () => ({
-  Niches: [row(ids.niche, { Niche: 'Water Heater', Category: 'Plumbing', Urgency: 'Urgent', Status: 'Active' }), row(rec(20), { Niche: 'Porta Potty' })],
+  Niches: [row(ids.niche, { Niche: 'Water Heater', Industry: 'Home Services', Category: 'Plumbing', Urgency: 'Urgent', Status: 'Active' }), row(rec(20), { Niche: 'Porta Potty', Industry: 'Events / Rentals', Category: 'Portable Toilets' })],
   Cities: [row(ids.city, { City: 'Fargo', State: 'ND' })],
   Sites: [row(ids.site, { 'Site Name': 'Appliance Heros', 'GitHub Repo': 'https://github.com/Jusharra/applianceheros', Status: 'Building' })],
   Territories: [row(ids.terr, { Territory: 'Water Heater - Fargo, ND', Niche: [ids.niche], City: [ids.city], Site: [ids.site], 'Current Partner': [ids.partner], Stage: 'Live - Free Trial', 'Free Calls Allowed': 1, 'Free Calls Used': 1 })],

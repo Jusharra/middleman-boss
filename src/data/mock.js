@@ -12,14 +12,15 @@ const r = rng(42)
 const pick = (arr) => arr[Math.floor(r() * arr.length)]
 
 export const niches = [
-  { id: 'n1', name: 'Water Heater', category: 'Plumbing', urgency: 'High', season: 'Winter', status: 'Active' },
-  { id: 'n2', name: 'Sewer Line', category: 'Plumbing', urgency: 'High', season: 'Year round', status: 'Active' },
-  { id: 'n3', name: 'Electric Gate', category: 'Gates', urgency: 'Medium', season: 'Year round', status: 'Researching' },
-  { id: 'n4', name: 'Chimney', category: 'Home', urgency: 'Medium', season: 'Fall', status: 'Researching' },
-  { id: 'n5', name: 'Epoxy Flooring', category: 'Home', urgency: 'Low', season: 'Spring', status: 'Idea' },
-  { id: 'n6', name: 'Cabinets', category: 'Home', urgency: 'Low', season: 'Year round', status: 'Idea' },
-  { id: 'n7', name: 'Sandblasting', category: 'Industrial', urgency: 'Low', season: 'Year round', status: 'Idea' },
-  { id: 'n8', name: 'Porta Potty', category: 'Events', urgency: 'Medium', season: 'Summer', status: 'Active' },
+  { id: 'n1', name: 'Water Heater', industry: 'Home Services', category: 'Plumbing', urgency: 'High', season: 'Winter', status: 'Active' },
+  { id: 'n2', name: 'Sewer Line', industry: 'Home Services', category: 'Plumbing', urgency: 'High', season: 'Year round', status: 'Active' },
+  { id: 'n3', name: 'Electric Gate', industry: 'Home Services', category: 'Gates / Fence / Metal', urgency: 'Medium', season: 'Year round', status: 'Researching' },
+  { id: 'n4', name: 'Chimney', industry: 'Construction', category: 'Chimney / Masonry', urgency: 'Medium', season: 'Fall', status: 'Researching' },
+  { id: 'n5', name: 'Epoxy Flooring', industry: 'Construction', category: 'Flooring', urgency: 'Low', season: 'Spring', status: 'Idea' },
+  { id: 'n6', name: 'Cabinet Installation', industry: 'Construction', category: 'Cabinets', urgency: 'Low', season: 'Year round', status: 'Idea' },
+  { id: 'n7', name: 'Sandblasting', industry: 'Construction', category: 'Sandblasting', urgency: 'Low', season: 'Year round', status: 'Idea' },
+  { id: 'n8', name: 'Porta Potty', industry: 'Events / Rentals', category: 'Portable Toilets', urgency: 'Medium', season: 'Summer', status: 'Active' },
+  { id: 'n9', name: 'Roadside Assistance', industry: 'Automotive', category: 'Towing / Roadside', urgency: 'High', season: 'Year round', status: 'Active' },
 ]
 
 export const websites = [
@@ -30,27 +31,27 @@ export const websites = [
 ]
 
 export const territories = [
-  { id: 't1', nicheId: 'n1', niche: 'Water Heater', city: 'Savannah', state: 'GA', site: 'Appliance Heros', stage: 'Building', trend: 62, freeAllowed: 3, freeUsed: 0, partner: null },
-  { id: 't2', nicheId: 'n1', niche: 'Water Heater', city: 'Fargo', state: 'ND', site: 'Appliance Heros', stage: 'Building', trend: 71, freeAllowed: 3, freeUsed: 0, partner: null },
-  { id: 't3', nicheId: 'n1', niche: 'Water Heater', city: 'Columbia', state: 'SC', site: 'Appliance Heros', stage: 'Live - Free Trial', trend: 58, freeAllowed: 3, freeUsed: 3, sent: 3, given: 3, name: 'Water Heater - Columbia, SC', partnerId: 'p2', partner: 'Demo Plumbing Pros' },
-  { id: 't4', nicheId: 'n2', niche: 'Sewer Line', city: 'Dayton', state: 'OH', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
-  { id: 't5', nicheId: 'n2', niche: 'Sewer Line', city: 'Peoria', state: 'IL', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
-  { id: 't6', nicheId: 'n2', niche: 'Sewer Line', city: 'Beaumont', state: 'TX', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
-  { id: 't7', nicheId: 'n2', niche: 'Sewer Line', city: 'Colorado Springs', state: 'CO', site: '', stage: 'Research', trend: 29, freeAllowed: 5, freeUsed: 0, partner: null },
-  { id: 't8', nicheId: 'n2', niche: 'Sewer Line', city: 'Salt Lake City', state: 'UT', site: '', stage: 'Research', trend: 25, freeAllowed: 5, freeUsed: 0, partner: null },
-  { id: 't9', nicheId: 'n2', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't1', nicheId: 'n1', industry: 'Home Services', trade: 'Plumbing', niche: 'Water Heater', city: 'Savannah', state: 'GA', site: 'Appliance Heros', stage: 'Building', trend: 62, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't2', nicheId: 'n1', industry: 'Home Services', trade: 'Plumbing', niche: 'Water Heater', city: 'Fargo', state: 'ND', site: 'Appliance Heros', stage: 'Building', trend: 71, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't3', nicheId: 'n1', industry: 'Home Services', trade: 'Plumbing', niche: 'Water Heater', city: 'Columbia', state: 'SC', site: 'Appliance Heros', stage: 'Live - Free Trial', trend: 58, freeAllowed: 3, freeUsed: 3, sent: 3, given: 3, name: 'Water Heater - Columbia, SC', partnerId: 'p2', partner: 'Demo Plumbing Pros' },
+  { id: 't4', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Dayton', state: 'OH', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't5', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Peoria', state: 'IL', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't6', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Beaumont', state: 'TX', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't7', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Colorado Springs', state: 'CO', site: '', stage: 'Research', trend: 29, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't8', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Salt Lake City', state: 'UT', site: '', stage: 'Research', trend: 25, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't9', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
 ]
 
-const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
+const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', trade: '', serviceIds: [], services: [], city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
 export const partners = [
-  { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
-  { id: 'p2', company: 'Demo Plumbing Pros', stage: 'Free Trial', email: 'demo@example.com', industry: 'Water Heater', city: 'Columbia, SC', value: 600, site: 'Appliance Heros', siteId: 'w1', freeAllowed: 3, freeUsed: 3, calls: 3 },
-  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Sewer / Drain', city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400, paid: 600 },
-  { id: 'p4', company: 'Demo Heating & Air', stage: 'Prospect', industry: 'Heating & Air', city: 'Peoria, IL', value: 500 },
-  { id: 'p5', company: 'Demo Towing', stage: 'Appointment', industry: 'Roadside Assistance', city: 'Fresno, CA', value: 700, phone: '(559) 555-0177', email: 'tow@example.com', source: 'Inbound Call' },
-  { id: 'p6', company: 'Demo Cabinets', stage: 'Ballpark To Send', industry: 'Cabinets', city: 'Clovis, CA', value: 1200, phone: '(559) 555-0133' },
-  { id: 'p7', company: 'Demo Chimney Sweeps', stage: 'Not Ready - Follow Up', industry: 'Chimney / Masonry', city: 'Dayton, OH', value: 300 },
-  { id: 'p8', company: 'Demo Septic', stage: 'In Conversation', industry: 'Sewer / Drain', city: 'Bend, OR', value: 800, phone: '(541) 555-0120' },
+  { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Construction', trade: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
+  { id: 'p2', company: 'Demo Plumbing Pros', stage: 'Free Trial', email: 'demo@example.com', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n1'], services: ['Water Heater'], city: 'Columbia, SC', value: 600, site: 'Appliance Heros', siteId: 'w1', freeAllowed: 3, freeUsed: 3, calls: 3 },
+  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400, paid: 600 },
+  { id: 'p4', company: 'Demo Heating & Air', stage: 'Prospect', industry: 'Home Services', trade: 'Heating & Air', city: 'Peoria, IL', value: 500 },
+  { id: 'p5', company: 'Demo Towing', stage: 'Appointment', industry: 'Automotive', trade: 'Towing / Roadside', serviceIds: ['n9'], services: ['Roadside Assistance'], city: 'Fresno, CA', value: 700, phone: '(559) 555-0177', email: 'tow@example.com', source: 'Inbound Call' },
+  { id: 'p6', company: 'Demo Cabinets', stage: 'Ballpark To Send', industry: 'Construction', trade: 'Cabinets', serviceIds: ['n6'], services: ['Cabinet Installation'], city: 'Clovis, CA', value: 1200, phone: '(559) 555-0133' },
+  { id: 'p7', company: 'Demo Chimney Sweeps', stage: 'Not Ready - Follow Up', industry: 'Construction', trade: 'Chimney / Masonry', serviceIds: ['n4'], services: ['Chimney'], city: 'Dayton, OH', value: 300 },
+  { id: 'p8', company: 'Demo Septic', stage: 'In Conversation', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bend, OR', value: 800, phone: '(541) 555-0120' },
 ].map((p) => ({ ...noPartnerInfo, ...p }))
 
 export const jobs = [

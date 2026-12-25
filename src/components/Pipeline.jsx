@@ -2,9 +2,11 @@ import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, Calendar, ChevronLeft, ChevronRight, MapPin, MessageSquare, Phone, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useData } from '../lib/data'
-import { HINTS, NO_FILTERS, SORTS, SOURCES, forExport, fromCsv, industriesIn, onlyNew, pick, stageName, stageTone, total } from '../lib/partners'
+import { HINTS, NO_FILTERS, SORTS, SOURCES, forExport, fromCsv, onlyNew, pick, stageName, stageTone, total } from '../lib/partners'
+import { labelOf } from '../lib/services'
 import { digits } from '../lib/phone'
 import { Badge, PageHead, ViewToggle, downloadCsv, money, parseCsv } from './ui'
+import { ServiceMenus } from './Services'
 import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, usePartners } from './PartnerTools'
 
 const Icon = ({ label, onClick, children }) => <button type="button" className="mini-icon" aria-label={label} title={label} onClick={onClick}>{children}</button>
@@ -12,7 +14,7 @@ const Icon = ({ label, onClick, children }) => <button type="button" className="
 function Card({ p, act }) {
   return (
     <div className="lead card deal" draggable onDragStart={(e) => { e.dataTransfer.setData('id', p.id); e.dataTransfer.effectAllowed = 'move' }}>
-      <div className="dealtop"><Face p={p} /><div><Link className="cover" to={`/partners/${p.id}`} draggable={false}>{p.company}</Link><small>{p.industry || 'No industry yet'}</small></div></div>
+      <div className="dealtop"><Face p={p} /><div><Link className="cover" to={`/partners/${p.id}`} draggable={false}>{p.company}</Link><small>{labelOf(p) || 'No industry yet'}</small></div></div>
       <small className="spot-line"><MapPin size={13} /> {p.city || 'No city yet'}</small>
       <div className="rowline"><span>{p.phone || <small>No number yet</small>}</span><b className="goldtxt">{money(p.value)}</b></div>
       <div className="dealicons">
@@ -32,12 +34,12 @@ function Table({ rows, chosen, setChosen }) {
   return (
     <div className="card tablecard">
       <table>
-        <thead><tr>{chosen && <th><input type="checkbox" aria-label="Choose everyone shown" checked={all} onChange={() => setChosen(new Set(all ? [] : rows.map((p) => p.id)))} /></th>}<th>Business</th><th>Industry</th><th>City</th><th>Phone</th><th>Email</th><th>Value</th><th>Stage</th></tr></thead>
+        <thead><tr>{chosen && <th><input type="checkbox" aria-label="Choose everyone shown" checked={all} onChange={() => setChosen(new Set(all ? [] : rows.map((p) => p.id)))} /></th>}<th>Business</th><th>Industry</th><th>Trade</th><th>Services</th><th>City</th><th>Phone</th><th>Email</th><th>Value</th><th>Stage</th></tr></thead>
         <tbody>
           {rows.map((p) => (
             <tr key={p.id} className="click" onClick={() => (chosen ? flip(p.id) : go(`/partners/${p.id}`))}>
               {chosen && <td><input type="checkbox" aria-label={`Choose ${p.company}`} checked={chosen.has(p.id)} onClick={(e) => e.stopPropagation()} onChange={() => flip(p.id)} /></td>}
-              <td><Link to={`/partners/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.company}</b></Link></td><td>{p.industry || '—'}</td><td>{p.city || '—'}</td><td>{p.phone || '—'}</td><td>{p.email || '—'}</td><td>{money(p.value)}</td>
+              <td><Link to={`/partners/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.company}</b></Link></td><td>{p.industry || '—'}</td><td>{p.trade || '—'}</td><td>{p.services.join(', ') || '—'}</td><td>{p.city || '—'}</td><td>{p.phone || '—'}</td><td>{p.email || '—'}</td><td>{money(p.value)}</td>
               <td><Badge tone={stageTone[p.stage]}>{stageName(p.stage)}</Badge></td>
             </tr>
           ))}
@@ -49,10 +51,10 @@ function Table({ rows, chosen, setChosen }) {
 
 // The board used by both the Leads page (potential partners) and the Partners page. With `bulk`, it becomes a list with checkboxes.
 export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
-  const { partners, websites } = useData()
+  const { partners, websites, niches } = useData()
   const [params] = useSearchParams()
   const tools = usePartners()
-  const [f, setF] = useState({ ...NO_FILTERS, industry: params.get('industry') || '' })
+  const [f, setF] = useState({ ...NO_FILTERS, industry: params.get('industry') || '', trade: params.get('trade') || '' })
   const [stage, setStage] = useState('')
   const [sort, setSort] = useState('newest')
   const [view, setView] = useState('board')
@@ -69,7 +71,7 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
   const picked = rows.filter((p) => chosen.has(p.id))
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const extra = [f.site, f.source, f.contact, f.archived].filter(Boolean).length
-  const filtered = extra || f.industry || f.q || stage
+  const filtered = extra || f.industry || f.trade || f.service || f.q || stage
 
   const act = (what, p) => (what === 'archive' ? tools.archive([p.id], !p.archived) : setOpen({ what, p }))
   const drop = (e, s) => {
@@ -82,15 +84,16 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
     const chosenFile = e.target.files[0]
     e.target.value = ''
     if (!chosenFile) return
-    const read = fromCsv(parseCsv(await chosenFile.text()), stages[0])
+    const read = fromCsv(parseCsv(await chosenFile.text()), stages[0], niches)
     const add = onlyNew(read, partners)
     const skipped = read.length - add.length
     const also = skipped ? ` ${skipped} already on your list ${skipped === 1 ? 'was' : 'were'} left out.` : ''
     if (!add.length) return tools.setMsg(read.length ? `Nothing new to add.${also}` : 'No businesses found in that file. It needs a column called Business Name.')
     const fresh = { archived: false, created: new Date().toISOString(), since: '', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, paid: 0, unpaid: 0, freeAllowed: 0, freeUsed: 0 }
     const parts = Array.from({ length: Math.ceil(add.length / 100) }, (_, i) => ({ action: 'addPartners', rows: add.slice(i * 100, i * 100 + 100) }))
+    const unknown = add.filter((r) => !r.industry).length
     const elsewhere = add.filter((r) => !stages.includes(r.stage)).length
-    tools.run((d) => ({ partners: [...add.map((r, i) => ({ ...fresh, ...r, id: `new${Date.now()}${i}` })), ...d.partners] }), parts, `${add.length} added.${elsewhere ? ` ${elsewhere} went to the other page because of their stage.` : ''}${also}`)
+    tools.run((d) => ({ partners: [...add.map((r, i) => ({ ...fresh, ...r, id: `new${Date.now()}${i}` })), ...d.partners] }), parts, `${add.length} added.${elsewhere ? ` ${elsewhere} went to the other page because of their stage.` : ''}${unknown ? ` ${unknown} still ${unknown === 1 ? 'needs' : 'need'} an industry.` : ''}${also}`)
   }
 
   return (
@@ -99,11 +102,11 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
         {!bulk && <ViewToggle value={view} onChange={setView} options={['board', 'cards', 'list']} />}
         <button className="btn ghost" onClick={() => file.current.click()}>Import</button>
         <input ref={file} type="file" accept=".csv" hidden onChange={importCsv} />
-        <button className="btn add" onClick={() => setOpen({ what: 'add', start: { stage: stages[0], industry: f.industry } })}><Plus size={16} /> Add opportunity</button>
+        <button className="btn add" onClick={() => setOpen({ what: 'add', start: { stage: stages[0], industry: f.industry, trade: f.trade, serviceIds: niches.filter((n) => f.service && n.name === f.service && n.category === f.trade).map((n) => n.id) } })}><Plus size={16} /> Add opportunity</button>
       </PageHead>
       {tabs}
       <div className="filters">
-        <select aria-label="Industry" value={f.industry} onChange={set('industry')}><option value="">All industries</option>{[...new Set([...industriesIn(here), f.industry])].filter(Boolean).map((i) => <option key={i}>{i}</option>)}</select>
+        <ServiceMenus value={{ industry: f.industry, trade: f.trade, service: f.service }} onChange={(v) => setF({ ...f, ...v })} />
         <input aria-label="Search" placeholder="Search name, city, phone…" value={f.q} onChange={set('q')} />
         <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, [name]]) => <option key={k} value={k}>{name}</option>)}</select>
         <button className={'btn ghost filterbtn' + (more ? ' on' : '')} aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal size={15} /> Filters{extra || stage ? ` (${extra + (stage ? 1 : 0)})` : ''}</button>
