@@ -81,7 +81,7 @@ select option{background:#131314}
 .rowline small{display:block;color:var(--mut)}
 .card>.rowline:first-child{padding-top:0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:10px 0}
-.kv span{color:var(--mut)}.kv b{font-weight:600;text-align:right}
+.kv span{color:var(--mut)}.kv b{font-weight:600;text-align:right}.kv b{min-width:0;overflow-wrap:anywhere}.kv .link{margin:0}
 .link{color:var(--gold);display:inline-block;margin-top:8px}
 .bar{display:grid;grid-template-columns:120px 1fr 30px;gap:10px;align-items:center;margin:9px 0}
 .bar div{height:8px;background:#ffffff10;border-radius:8px;overflow:hidden}

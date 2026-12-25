@@ -6,6 +6,8 @@ import { Badge, Modal, PageHead, ViewToggle } from '../components/ui'
 
 const GOAL = 10
 const tone = (s) => ({ Live: 'green', Building: 'gold' })[s]
+const SiteLink = ({ w }) => (w.url ? <a className="link" href={w.url} target="_blank" rel="noreferrer">{w.url.replace(/^https?:\/\/(www\.)?/, '')}</a> : 'Not added')
+const RepoLink = ({ w }) => (w.repo ? <a className="link" href={`https://github.com/${w.repo}`} target="_blank" rel="noreferrer">{w.repo}</a> : 'Not added')
 const blank = { name: '', url: '', repo: '', status: 'Live', note: '', counts: true }
 
 export default function Websites() {
@@ -49,14 +51,11 @@ export default function Websites() {
               <div className="rowline"><h3>{w.name}</h3><Badge tone={tone(w.status)}>{w.status}</Badge></div>
               <p className="muted">{w.note}</p>
               <div className="kv">
-                <span>Repo</span><b>{w.repo || '—'}</b>
+                <span>Site</span><b><SiteLink w={w} /></b>
+                <span>Repo</span><b><RepoLink w={w} /></b>
                 <span>Cities</span><b>{w.cities}</b>
                 <span>Territories</span><b>{w.territories}</b>
                 <span>One of the {GOAL}</span><b>{w.counts ? 'Yes' : 'No'}</b>
-              </div>
-              <div className="row">
-                {w.url && <a className="link" href={w.url} target="_blank" rel="noreferrer">Open site →</a>}
-                {w.repo && <a className="link" href={`https://github.com/${w.repo}`} target="_blank" rel="noreferrer">Open repo →</a>}
               </div>
             </div>
           ))}
@@ -64,8 +63,8 @@ export default function Websites() {
       ) : (
         <div className="card tablecard reveal">
           <table>
-            <thead><tr><th>Site</th><th>Status</th><th>In the {GOAL}</th><th>Cities</th><th>Repo</th><th>Note</th></tr></thead>
-            <tbody>{websites.map((w) => <tr key={w.id}><td>{w.name}</td><td><Badge tone={tone(w.status)}>{w.status}</Badge></td><td>{w.counts ? 'Yes' : 'No'}</td><td>{w.cities}</td><td>{w.repo}</td><td>{w.note}</td></tr>)}</tbody>
+            <thead><tr><th>Name</th><th>Status</th><th>Site</th><th>Repo</th><th>In the {GOAL}</th><th>Cities</th><th>Note</th></tr></thead>
+            <tbody>{websites.map((w) => <tr key={w.id}><td>{w.name}</td><td><Badge tone={tone(w.status)}>{w.status}</Badge></td><td><SiteLink w={w} /></td><td><RepoLink w={w} /></td><td>{w.counts ? 'Yes' : 'No'}</td><td>{w.cities}</td><td>{w.note}</td></tr>)}</tbody>
           </table>
         </div>
       )}
