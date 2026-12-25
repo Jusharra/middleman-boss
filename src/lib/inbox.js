@@ -14,7 +14,7 @@ export const KINDS = {
 // Where each kind of inbox lives, and how to get the password HQ needs.
 export const PROVIDERS = {
   Gmail: { hint: 'you@gmail.com', secret: 'App password', where: 'https://myaccount.google.com/apppasswords', steps: ['Open App passwords and make one called "HQ".', 'Paste the 16 letters below.'] },
-  Yahoo: { hint: 'you@yahoo.com', secret: 'App password', where: 'https://login.yahoo.com/account/security', steps: ['Open Account Security in Yahoo.', 'Click Create app password and call it "HQ".', 'Paste the password it gives you below.'] },
+  Yahoo: { hint: 'you@yahoo.com', secret: 'App password', where: 'https://login.yahoo.com/account/security', steps: ['Open Account Security in Yahoo and find External connections.', 'Click Create app password and call it "HQ". If you don\'t see it, Yahoo doesn\'t offer it for your account, and HQ can\'t connect to it.', 'Paste the password it gives you below.'] },
   Hostinger: { hint: 'partners@yourdomain.com', secret: 'App password', where: 'https://hpanel.hostinger.com/', steps: ['In Hostinger, open Emails, your domain, then Mailboxes.', 'Click the three dots next to the mailbox and choose Third-party app passwords.', 'Click Generate, call it "HQ", and paste the password below.'] },
 }
 
