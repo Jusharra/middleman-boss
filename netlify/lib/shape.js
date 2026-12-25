@@ -231,7 +231,7 @@ export function shape(raw, now = new Date()) {
       id: 'trial' + t.id, tone: 'red', title: 'Free leads used up', body: `${p.company}, ${t.name}: ${p.email ? 'your email is ready to send' : 'give them a call'}`, time: '', to: '/outreach',
     })),
     ...emails.filter((e) => e.status === 'Needs Reply')
-      .map((e) => ({ id: 'mail' + e.id, tone: 'red', title: e.kind === 'site' ? 'New website request' : e.kind === 'partner' ? 'Email needs your reply' : 'Business email', body: e.kind === 'site' ? [e.name, e.service, e.site].filter(Boolean).join(', ') : `${e.partner || e.name}: ${e.subject}`, time: day(new Date(e.date)), to: '/outreach' })),
+      .map((e) => ({ id: 'mail' + e.id, tone: 'red', title: e.kind === 'site' ? 'New customer request' : e.kind === 'partner' ? 'Email needs your reply' : 'Business email', body: e.kind === 'site' ? [e.name, e.service, e.site].filter(Boolean).join(', ') : `${e.partner || e.name}: ${e.subject}`, time: day(new Date(e.date)), to: '/outreach' })),
     ...inboxes.filter((i) => i.on && i.problem).map((i) => ({ id: 'box' + i.id, tone: 'red', title: 'An inbox stopped working', body: `${i.mailbox}: ${i.problem}`, time: '', to: '/outreach' })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),

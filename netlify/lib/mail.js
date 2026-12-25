@@ -72,7 +72,8 @@ export function readNew(login, { upTo, words }, keep) {
     const box = String(client.mailbox.uidValidity)
     const [oldBox, oldUid] = (upTo || '').split(':')
     const last = oldBox === box ? Number(oldUid) || 0 : 0
-    const range = last ? { uid: `${last + 1}:*` } : { since: new Date(Date.now() - FIRST_DAYS * DAY) }
+    // Everything in a folder was put there on purpose, so its age doesn't matter.
+    const range = last ? { uid: `${last + 1}:*` } : login.folder ? { all: true } : { since: new Date(Date.now() - FIRST_DAYS * DAY) }
     const find = async (query) => ((await client.search({ ...range, ...query }, { uid: true })) || []).filter((uid) => uid > last)
     const uids = (await find({})).sort((a, b) => a - b).slice(-MAX_NEW)
     const next = `${box}:${Math.max(last, client.mailbox.uidNext - 1, ...uids)}`

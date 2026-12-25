@@ -105,6 +105,16 @@ test('a website request is read from the form email', () => {
   assert.deepEqual([r.name, r.phone, r.service, r.site, r.summary], ['Ann Lee', '(555) 010-0100', 'Flat Tire', 'North', 'Flat Tire. Main St'])
 })
 
+const INTAKE = '**Ann Lee** - +15555550100\n\n**Service:** Flat Tire\n\n**Issue:** Left rear is flat\n\n**Vehicle:** 2019 Honda Civic (Gas)\n\n**Where:** Fresno - Shaw and Blackstone\n\n**Safety:** Safe\n\n**Summary:** Ann has a flat.\n\nNext: wait for their location text.'
+test('a roadside intake email from Airtable is a customer request', () => {
+  const mail = from('noreply@airtableemail.com', { subject: 'New roadside call: Flat Tire in Fresno', text: INTAKE })
+  assert.equal(kindOf(mail, inbox, partners), 'site')
+  assert.equal(kindOf({ ...mail, subject: 'Your weekly digest' }, inbox, partners), '')
+  const r = request(mail, [{ fields: { 'Site Name': 'Pest Control' } }, { fields: { 'Site Name': 'Back To Action Roadside Repair' } }])
+  assert.deepEqual([r.name, r.phone, r.service, r.site], ['Ann Lee', '+15555550100', 'Flat Tire', 'Back To Action Roadside Repair'])
+  assert.equal(r.summary, 'Flat Tire. Left rear is flat. 2019 Honda Civic (Gas). Fresno - Shaw and Blackstone. Safe')
+})
+
 test('older messages quoted under a reply are left out', () => {
   assert.equal(newText('Yes please\r\n\r\nOn Mon, Dec 1, 2026 at 9:00 AM Me <me@x.com>\r\nwrote:\r\n> Hi'), 'Yes please')
 })

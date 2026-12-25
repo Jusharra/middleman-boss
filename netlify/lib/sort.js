@@ -9,6 +9,9 @@ const ROBOT = /^(no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|p
 const domain = (email = '') => email.split('@')[1] || ''
 const under = (d, list) => list.some((x) => d === x || d.endsWith('.' + x))
 
+// Netlify's form emails, and the Airtable intake emails such as "New roadside call: Flat Tire in Fresno".
+const isRequest = (mail) => mail.email === FORMS || (under(domain(mail.email), ['airtableemail.com']) && /^new\b.*\b(call|request|quote|intake)\b/i.test(mail.subject || ''))
+
 export const wordsOf = (inbox) => (inbox['Always Show'] || '').split(',').map((w) => w.trim()).filter((w) => w.length > 2)
 // The words the mail server looks for: the ones you asked for, and the service, unless the inbox is for the whole business.
 export const searchWords = (inbox) => (inbox.Folder ? [] : [...new Set([...wordsOf(inbox), ...(inbox.Service && !isMain(inbox.Service) ? [inbox.Service] : [])])])
@@ -24,7 +27,7 @@ export function kindOf(mail, inbox, partners) {
   if (!mail.email || mail.email === inbox.Mailbox?.toLowerCase()) return ''
   const show = (inbox.Show || '').split(',')
   const asked = wordsOf(inbox).some((w) => mail.words.includes(w))
-  const kind = mail.email === FORMS ? 'site'
+  const kind = isRequest(mail) ? 'site'
     : partnerOf(mail.email, partners) ? 'partner'
       : under(domain(mail.email), RUNS_ON) && !mail.bulk ? 'business'
         : inbox.Service && mail.words.includes(inbox.Service) && !mail.bulk && !ROBOT.test(mail.email) ? 'partner'
@@ -54,16 +57,19 @@ const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, '')
 export function siteOf(mail, sites) {
   const all = `${mail.subject}\n${mail.text}`.toLowerCase()
   const names = (f) => [host(f['Custom Domain']), host(f['Netlify URL']), host(f['Netlify URL']).replace(/\.netlify\.app$/, ''), (f['Site Name'] || '').toLowerCase()].filter((n) => n.length > 4)
-  return sites.find((s) => names(s.fields).some((n) => all.includes(n)))?.fields['Site Name'] || ''
+  // An intake email only says "New roadside call", so the site with that word in its name is the one.
+  const hints = (mail.subject.split(':')[0].toLowerCase().match(/[a-z]{6,}/g) || []).filter((w) => !['request', 'intake', 'submission', 'netlify'].includes(w))
+  const site = sites.find((s) => names(s.fields).some((n) => all.includes(n))) || sites.find((s) => hints.some((w) => (s.fields['Site Name'] || '').toLowerCase().includes(w)))
+  return site?.fields['Site Name'] || ''
 }
 
-export const NOT_SHOWN = ['name', 'fullname', 'firstname', 'phone', 'phonenumber', 'email', 'page', 'botfield', 'formname', 'ip', 'useragent', 'referrer', 'sitename', 'siteurl']
+export const NOT_SHOWN = ['name', 'fullname', 'firstname', 'phone', 'phonenumber', 'email', 'page', 'botfield', 'formname', 'ip', 'useragent', 'referrer', 'sitename', 'siteurl', 'service', 'summary', 'next']
 export function request(mail, sites) {
   const f = formFields(mail.text)
-  const phone = f.phone || f.phonenumber || mail.text.match(/\(?\b\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/)?.[0] || ''
+  const phone = f.phone || f.phonenumber || mail.text.match(/(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)/)?.[0] || ''
   const details = Object.entries(f).filter(([k]) => !NOT_SHOWN.includes(k)).map(([, v]) => v)
   return {
-    name: f.name || f.fullname || f.firstname || 'New request', phone, email: /^\S+@\S+\.\S+$/.test(f.email || '') ? f.email.toLowerCase() : '',
-    service: f.service || '', site: siteOf(mail, sites), summary: details.join('. ').slice(0, 400) || mail.subject,
+    name: f.name || f.fullname || f.firstname || mail.text.replace(/\*/g, '').match(/^\s*(\S.{0,60}?) +- +[+(\d]/)?.[1] || 'New request', phone, email: /^\S+@\S+\.\S+$/.test(f.email || '') ? f.email.toLowerCase() : '',
+    service: f.service || '', site: siteOf(mail, sites), summary: [f.service, ...details].filter(Boolean).join('. ').slice(0, 400) || mail.subject,
   }
 }

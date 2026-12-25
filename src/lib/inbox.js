@@ -6,7 +6,7 @@ export const COLORS = ['#c4122f', '#5b8def', '#d6b36a', '#3fbf7f', '#b07cf0', '#
 
 // The only emails HQ keeps. Anything that fits none of these stays in the mailbox and is never saved.
 export const KINDS = {
-  site: { name: 'Site requests', what: 'New requests from the forms on your websites (sent by Netlify)' },
+  site: { name: 'Site requests', what: 'New requests from your website forms and your roadside intake' },
   partner: { name: 'Partners', what: 'Leads and partners for one of your services' },
   business: { name: 'Overall business', what: 'Mail about your LLC, websites, phone numbers and the business itself' },
 }
@@ -32,9 +32,9 @@ export const googleSteps = (mailbox) => {
 // How to send the right emails to the folder HQ reads.
 export const FORM_SENDER = 'formresponses@netlify.com'
 export const folderSteps = (provider, folder) => ({
-  Gmail: ['In Gmail on a computer, click the options icon in the search bar.', `Put ${FORM_SENDER} in From, or words in Subject, then click Create filter.`, `Tick Apply the label and choose ${folder}. To bring in older emails too, tick the box that applies the filter to matching conversations.`],
-  Yahoo: ['In Yahoo Mail, open Settings, More Settings, then Filters.', `Add a filter for the sender ${FORM_SENDER}, or for words in the subject.`, `Choose the folder ${folder} and save.`],
-  Hostinger: ['Open your mailbox in Hostinger webmail and find Filters in its settings.', `Add a filter for the sender ${FORM_SENDER}, or for words in the subject.`, `Have it move those emails to the folder ${folder}.`],
+  Gmail: ['In Gmail on a computer, click the options icon in the search bar.', `Put words from the subject in Subject, like New roadside call, or ${FORM_SENDER} in From for Netlify forms. Then click Create filter.`, `Tick Apply the label and choose ${folder}. To bring in older emails too, tick the box that applies the filter to matching conversations.`],
+  Yahoo: ['In Yahoo Mail, open Settings, More Settings, then Filters.', `Add a filter for words in the subject, like New roadside call, or for the sender ${FORM_SENDER} for Netlify forms.`, `Choose the folder ${folder} and save.`],
+  Hostinger: ['Open your mailbox in Hostinger webmail and find Filters in its settings.', `Add a filter for words in the subject, like New roadside call, or for the sender ${FORM_SENDER} for Netlify forms.`, `Have it move those emails to the folder ${folder}.`],
 }[provider])
 
 export const MAIN = 'Main business'

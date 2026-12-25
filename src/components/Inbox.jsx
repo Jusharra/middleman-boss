@@ -217,7 +217,7 @@ export default function Inbox() {
         <div className="mailmain">
           <div className="card">
             <div className="rowline"><h3>{chosen ? chosen.service : 'Summary'}</h3>{chosen && <button type="button" className="textlink" onClick={() => setForm(chosen)}><Pencil size={13} /> Edit this inbox</button>}</div>
-            {boxes.map((i) => <p key={i.id} className="notes">{!chosen && <Tag i={i} />}{i.problem ? <span className="redtxt">{i.problem}.</span> : !i.checked && busy === 'check' ? 'Reading the last 30 days…' : `${summaryOf(visible.filter((e) => e.inboxId === i.id))}.`}</p>)}
+            {boxes.map((i) => <p key={i.id} className="notes">{!chosen && <Tag i={i} />}{i.problem ? <span className="redtxt">{i.problem}.</span> : !i.checked && busy === 'check' ? 'Reading this inbox for the first time…' : `${summaryOf(visible.filter((e) => e.inboxId === i.id))}.`}</p>)}
             {!chosen && <small className="muted">Only business email shows here. Personal mail, receipts and newsletters stay in your mailbox.</small>}
             {chosen?.checked && <small className="muted">{chosen.folder ? `Reads only ${chosen.folder}. ` : ''}Checked {when(chosen.checked)}</small>}
             {!chosen && !!missing.length && <p className="tipline">{missing.length} businesses have no email address saved, so their messages can't be matched yet.</p>}
