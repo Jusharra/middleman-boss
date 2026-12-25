@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react'
+import { local } from '../lib/store'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import gsap from 'gsap'
+import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass } from 'lucide-react'
+import { useAuth, demoMode } from '../lib/auth'
+import { notifications } from '../data/mock'
+import { findAll } from '../lib/search'
+import { Tour } from './ui'
+
+const nav = [
+  { group: 'Overview', items: [['/', 'Dashboard', LayoutDashboard], ['/calls', 'Calls', PhoneCall], ['/leads', 'Leads', UserPlus], ['/websites', 'Websites', Globe]] },
+  { group: 'Phone Numbers', items: [['/numbers', 'Active Numbers', Phone], ['/buy', 'Buy a Number', PhoneOutgoing]] },
+  { group: 'Manage', items: [['/campaigns', 'Campaigns', Target], ['/clients', 'Clients', Users], ['/partners', 'Partners', Handshake], ['/assistants', 'Assistants', Bot]] },
+]
+
+const tourSteps = [
+  { target: 'sidebar', title: 'Your command center', text: 'Overview shows your calls, leads and sites. Phone Numbers is where CallFire lives. Manage holds campaigns, clients, partners and assistants.' },
+  { target: 'search', title: 'Search', text: 'Find any call, lead, partner or website from one box.' },
+  { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new leads and overdue invoices show up here.' },
+  { target: 'avatar', title: 'Your profile', text: 'Change your password, link your email, or sign out.' },
+]
+
+// 3D tilt that follows the pointer on any .tilt or .click card
+const calm = () => matchMedia('(prefers-reduced-motion: reduce), (hover: none)').matches
+const tilt = (e) => {
+  const c = e.target.closest('.tilt, .card.click')
+  if (!c || calm()) return
+  const b = c.getBoundingClientRect()
+  gsap.to(c, { rotateY: ((e.clientX - b.left) / b.width - 0.5) * 10, rotateX: -((e.clientY - b.top) / b.height - 0.5) * 10, transformPerspective: 800, duration: 0.3 })
+}
+const untilt = (e) => {
+  const c = e.target.closest('.tilt, .card.click')
+  if (c && !c.contains(e.relatedTarget)) gsap.to(c, { rotateX: 0, rotateY: 0, duration: 0.5 })
+}
+
+export default function Layout() {
+  const { user, signOut } = useAuth()
+  const loc = useLocation()
+  const nav2 = useNavigate()
+  const main = useRef(null)
+  const [bell, setBell] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [tour, setTour] = useState(false)
+  const [q, setQ] = useState('')
+  const [side, setSide] = useState(false)
+  const hits = findAll(q)
+  const go = (to) => {
+    setQ('')
+    nav2(to)
+  }
+
+  useEffect(() => {
+    setBell(false)
+    setMenu(false)
+    setSide(false)
+    const els = main.current?.querySelectorAll('.reveal')
+    if (els?.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) gsap.fromTo(els, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.06, ease: 'power3.out', clearProps: 'all' })
+    window.scrollTo(0, 0)
+  }, [loc.pathname, loc.search])
+
+  useEffect(() => {
+    if (!local.get('tour-seen')) {
+      const t = setTimeout(() => setTour(true), 900)
+      return () => clearTimeout(t)
+    }
+  }, [])
+  const closeTour = () => {
+    local.set('tour-seen', '1')
+    setTour(false)
+  }
+
+  return (
+    <div className="shell">
+      {side && <div className="scrim" onClick={() => setSide(false)} />}
+      <aside className={`sidebar ${side ? 'open' : ''}`} data-tour="sidebar">
+        <div className="brand">
+          <div className="crest">M</div>
+          <div>
+            <b>Middleman Mafia</b>
+            <small>HQ</small>
+          </div>
+        </div>
+        {nav.map((g) => (
+          <div key={g.group} className="navgroup">
+            <small>{g.group}</small>
+            {g.items.map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
+                <Icon size={17} className="ico" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+        <div className="grow" />
+        <NavLink to="/settings" className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
+          <Gear size={17} className="ico" />Settings
+        </NavLink>
+        {demoMode && <div className="demo">Demo data. Connect Airtable and Supabase to go live.</div>}
+      </aside>
+
+      <div className="content">
+        <header className="topbar">
+          <button className="iconbtn burger" aria-label="Open menu" onClick={() => setSide(true)}><Menu size={18} /></button>
+          <div className="searchwrap">
+            <input
+              data-tour="search"
+              className="search"
+              aria-label="Search everything"
+              placeholder="Search everything"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && hits[0]) go(hits[0].to)
+                if (e.key === 'Escape') setQ('')
+              }}
+            />
+            {q.trim().length > 1 && (
+              <div className="popmenu results">
+                {hits.length ? hits.map((h) => (
+                  <button key={h.type + h.id} onClick={() => go(h.to)}><small>{h.type}</small>{h.label}<em>{h.sub}</em></button>
+                )) : <p className="muted">Nothing found for "{q}".</p>}
+              </div>
+            )}
+          </div>
+          <div className="grow" />
+          <button className="btn ghost guide" aria-label="Site guide" onClick={() => setTour(true)}><Compass size={16} /><span>Site guide</span></button>
+          <div className="pop">
+            <button data-tour="bell" className="iconbtn" onClick={() => { setBell(!bell); setMenu(false) }} aria-label="Notifications">
+              <Bell size={17} /><i className="dot" />
+            </button>
+            {bell && (
+              <div className="popmenu notifs">
+                <h4>Notifications</h4>
+                {notifications.map((n) => (
+                  <div key={n.id} className="notif">
+                    <i className={`pip ${n.tone}`} />
+                    <div>
+                      <b>{n.title}</b>
+                      <p>{n.body}</p>
+                      <small>{n.time}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="pop">
+            <button data-tour="avatar" className="avatar" onClick={() => { setMenu(!menu); setBell(false) }}>
+              {(user?.email || 'J')[0].toUpperCase()}
+            </button>
+            {menu && (
+              <div className="popmenu">
+                <div className="who">{user?.email}</div>
+                <button onClick={() => nav2('/settings')}>Profile settings</button>
+                <button onClick={() => nav2('/settings#password')}>Change password</button>
+                <button onClick={() => nav2('/settings#email')}>Link email</button>
+                <button onClick={signOut}>Sign out</button>
+              </div>
+            )}
+          </div>
+        </header>
+        <main ref={main} onPointerMove={tilt} onPointerOut={untilt}>
+          <Outlet key={loc.pathname + loc.search} />
+        </main>
+      </div>
+      <Tour steps={tourSteps} open={tour} onClose={closeTour} />
+    </div>
+  )
+}

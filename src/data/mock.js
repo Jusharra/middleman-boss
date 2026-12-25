@@ -1,0 +1,128 @@
+// DEMO DATA. Shape mirrors the Airtable base "Middleman Mafia HQ".
+// Replace with live data through netlify/functions/airtable.js (see README).
+
+function rng(seed) {
+  let s = seed
+  return () => {
+    s = (s * 16807) % 2147483647
+    return (s - 1) / 2147483646
+  }
+}
+const r = rng(42)
+const pick = (arr) => arr[Math.floor(r() * arr.length)]
+
+export const niches = [
+  { id: 'n1', name: 'Water Heater', category: 'Plumbing', urgency: 'High', season: 'Winter', status: 'Active' },
+  { id: 'n2', name: 'Sewer Line', category: 'Plumbing', urgency: 'High', season: 'Year round', status: 'Active' },
+  { id: 'n3', name: 'Electric Gate', category: 'Gates', urgency: 'Medium', season: 'Year round', status: 'Researching' },
+  { id: 'n4', name: 'Chimney', category: 'Home', urgency: 'Medium', season: 'Fall', status: 'Researching' },
+  { id: 'n5', name: 'Epoxy Flooring', category: 'Home', urgency: 'Low', season: 'Spring', status: 'Idea' },
+  { id: 'n6', name: 'Cabinets', category: 'Home', urgency: 'Low', season: 'Year round', status: 'Idea' },
+  { id: 'n7', name: 'Sandblasting', category: 'Industrial', urgency: 'Low', season: 'Year round', status: 'Idea' },
+  { id: 'n8', name: 'Porta Potty', category: 'Events', urgency: 'Medium', season: 'Summer', status: 'Active' },
+]
+
+export const websites = [
+  { id: 'w1', name: 'Appliance Heros', repo: 'Jusharra/applianceheros', status: 'Building', cities: 3, note: 'Water heater city pages' },
+  { id: 'w2', name: 'Curbside Auto', repo: 'Jusharra/curbside-auto', status: 'Live', cities: 3, note: 'About 169 calls in roughly two months (your report)' },
+  { id: 'w3', name: 'Porta Potty', repo: 'Jusharra/portapotty', status: 'Building', cities: 1, note: 'Central Valley' },
+]
+
+export const territories = [
+  { id: 't1', niche: 'Water Heater', city: 'Savannah', state: 'GA', site: 'Appliance Heros', stage: 'Building', trend: 62, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't2', niche: 'Water Heater', city: 'Fargo', state: 'ND', site: 'Appliance Heros', stage: 'Building', trend: 71, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't3', niche: 'Water Heater', city: 'Columbia', state: 'SC', site: 'Appliance Heros', stage: 'Building', trend: 58, freeAllowed: 3, freeUsed: 0, partner: null },
+  { id: 't4', niche: 'Sewer Line', city: 'Dayton', state: 'OH', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't5', niche: 'Sewer Line', city: 'Peoria', state: 'IL', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't6', niche: 'Sewer Line', city: 'Beaumont', state: 'TX', site: '', stage: 'Research', trend: 34, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't7', niche: 'Sewer Line', city: 'Colorado Springs', state: 'CO', site: '', stage: 'Research', trend: 29, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't8', niche: 'Sewer Line', city: 'Salt Lake City', state: 'UT', site: '', stage: 'Research', trend: 25, freeAllowed: 5, freeUsed: 0, partner: null },
+  { id: 't9', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
+]
+
+export const partners = [
+  { id: 'p1', company: 'Demo Roofing Co', contact: 'Sample Contact', stage: 'Live - Commission', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
+  { id: 'p2', company: 'Demo Plumbing Pros', contact: 'Sample Contact', stage: 'Live - Free Trial', calls: 3, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
+  { id: 'p3', company: 'Demo Drain Masters', contact: 'Sample Contact', stage: 'Flat Fee', calls: 41, jobs: 17, jobValue: 36400, commissionPct: 0, unpaid: 0, paid: 600 },
+  { id: 'p4', company: 'Demo Heating & Air', contact: 'Sample Contact', stage: 'Outreach', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
+]
+
+export const jobs = [
+  { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 15, paid: true },
+  { id: 'j2', partnerId: 'p1', date: '2026-12-09', desc: 'Flashing replacement', total: 1800, status: 'Done', pct: 15, paid: true },
+  { id: 'j3', partnerId: 'p1', date: '2026-12-15', desc: 'Storm damage patch', total: 3100, status: 'Done', pct: 15, paid: false },
+  { id: 'j4', partnerId: 'p1', date: '2026-12-19', desc: 'Gutter and fascia', total: 2500, status: 'Done', pct: 15, paid: false },
+  { id: 'j5', partnerId: 'p1', date: '2026-12-22', desc: 'Skylight reseal', total: 1400, status: 'In Progress', pct: 15, paid: false },
+]
+
+const cities = ['Savannah GA', 'Fargo ND', 'Columbia SC', 'Dayton OH', 'Peoria IL', 'Fresno CA', 'Bakersfield CA']
+const sitesList = ['Appliance Heros', 'Curbside Auto', 'Porta Potty']
+const statuses = ['Answered', 'Answered', 'Answered', 'Missed', 'Voicemail']
+export const calls = Array.from({ length: 48 }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 11, 24 - Math.floor(i / 2), 14 + (i % 9), Math.floor(r() * 60)))
+  const status = pick(statuses)
+  return {
+    id: 'c' + (i + 1),
+    date: d.toISOString(),
+    caller: `(${pick(['912', '701', '803', '937', '559'])}) 555-01${String(Math.floor(r() * 100)).padStart(2, '0')}`,
+    site: pick(sitesList),
+    city: pick(cities),
+    status,
+    duration: status === 'Answered' ? 40 + Math.floor(r() * 420) : 0,
+    recorded: status === 'Answered',
+    job: status === 'Answered' && r() > 0.7,
+    tracking: '(559) 555-01' + (10 + (i % 6)),
+  }
+})
+
+export const leads = [
+  { id: 'l1', name: 'Demo Customer A', service: 'Water heater replacement', city: 'Savannah GA', stage: 'New', value: 1800, partner: '', date: '2026-12-24' },
+  { id: 'l2', name: 'Demo Customer B', service: 'Sewer line repair', city: 'Dayton OH', stage: 'Contacted', value: 4200, partner: 'Demo Drain Masters', date: '2026-12-23' },
+  { id: 'l3', name: 'Demo Customer C', service: 'Roof leak', city: 'Fresno CA', stage: 'Booked', value: 2400, partner: 'Demo Roofing Co', date: '2026-12-22' },
+  { id: 'l4', name: 'Demo Customer D', service: 'Water heater repair', city: 'Fargo ND', stage: 'Booked', value: 650, partner: 'Demo Plumbing Pros', date: '2026-12-21' },
+  { id: 'l5', name: 'Demo Customer E', service: 'Chimney sweep', city: 'Peoria IL', stage: 'Done', value: 380, partner: 'Demo Heating & Air', date: '2026-12-18' },
+  { id: 'l6', name: 'Demo Customer F', service: 'Sewer camera inspection', city: 'Beaumont TX', stage: 'Paid', value: 500, partner: 'Demo Drain Masters', date: '2026-12-15' },
+  { id: 'l7', name: 'Demo Customer G', service: 'Water heater replacement', city: 'Columbia SC', stage: 'New', value: 2100, partner: '', date: '2026-12-24' },
+  { id: 'l8', name: 'Demo Customer H', service: 'Gate repair', city: 'Fresno CA', stage: 'Lost', value: 900, partner: '', date: '2026-12-12' },
+]
+export const leadStages = ['New', 'Contacted', 'Booked', 'Done', 'Paid', 'Lost']
+
+export const numbers = [
+  { id: 'nb1', number: '(559) 555-0110', site: 'Curbside Auto', city: 'Fresno CA', partner: 'Demo Roofing Co', forwardTo: '(559) 555-0199', status: 'Forwarding', whisper: true, recording: true, calls: 98 },
+  { id: 'nb2', number: '(559) 555-0111', site: 'Curbside Auto', city: 'Bakersfield CA', partner: 'Demo Drain Masters', forwardTo: '(661) 555-0142', status: 'Forwarding', whisper: true, recording: true, calls: 71 },
+  { id: 'nb3', number: '(559) 555-0112', site: 'Porta Potty', city: 'Fresno CA', partner: 'Demo Plumbing Pros', forwardTo: '(559) 555-0177', status: 'Free trial', whisper: true, recording: true, calls: 3 },
+  { id: 'nb4', number: '(559) 555-0113', site: 'Appliance Heros', city: 'Savannah GA', partner: '', forwardTo: '', status: 'Unassigned', whisper: false, recording: true, calls: 0 },
+]
+
+export const availableNumbers = [
+  { number: '(912) 555-0141', area: '912', city: 'Savannah GA' },
+  { number: '(912) 555-0156', area: '912', city: 'Savannah GA' },
+  { number: '(701) 555-0123', area: '701', city: 'Fargo ND' },
+  { number: '(803) 555-0188', area: '803', city: 'Columbia SC' },
+  { number: '(937) 555-0164', area: '937', city: 'Dayton OH' },
+]
+
+export const assistants = [
+  { id: 'a1', name: 'Intake Voice Agent', type: 'Voice AI', task: 'Answers missed calls, collects job details', status: 'Planned' },
+  { id: 'a2', name: 'Follow-up VA', type: 'Virtual Assistant', task: 'Day-2 customer follow-up and review requests', status: 'Planned' },
+  { id: 'a3', name: 'Partner Outreach VA', type: 'Virtual Assistant', task: 'Finds partners and sends the pitch', status: 'Planned' },
+]
+
+export const notifications = [
+  { id: 'n1', tone: 'gold', title: 'Free trial ends in 3 days', body: 'Demo Plumbing Pros: prepare the commission pitch', time: '8:00 AM' },
+  { id: 'n2', tone: 'red', title: 'Free calls used up', body: 'Stop forwarding and reach out to the partner', time: 'Yesterday' },
+  { id: 'n3', tone: 'gold', title: 'New customer lead', body: 'Demo Customer G, water heater replacement, Columbia SC', time: 'Yesterday' },
+  { id: 'n4', tone: 'gray', title: 'Invoice overdue', body: 'Follow up with Demo Roofing Co', time: 'Mon' },
+]
+
+export const revenueSeries = [
+  { m: 'Jul', v: 0 }, { m: 'Aug', v: 150 }, { m: 'Sep', v: 420 }, { m: 'Oct', v: 780 },
+  { m: 'Nov', v: 1240 }, { m: 'Dec', v: 1440 },
+]
+
+export const clients = [
+  { id: 'k1', name: 'Demo Customer E', service: 'Chimney sweep', city: 'Peoria IL', partner: 'Demo Heating & Air', spent: 380, last: '2026-12-18', follow: 'Sent', code: 'BACK10-E' },
+  { id: 'k2', name: 'Demo Customer F', service: 'Sewer camera inspection', city: 'Beaumont TX', partner: 'Demo Drain Masters', spent: 500, last: '2026-12-15', follow: 'Review left', code: 'BACK10-F' },
+  { id: 'k3', name: 'Demo Customer J', service: 'Storm damage patch', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 3100, last: '2026-12-22', follow: 'Due today', code: 'BACK10-J' },
+  { id: 'k4', name: 'Demo Customer K', service: 'Roof leak repair', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 2400, last: '2026-12-02', follow: 'Repeat booked', code: 'BACK10-K' },
+]
