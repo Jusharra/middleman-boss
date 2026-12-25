@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Mail } from 'lucide-react'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, LEAD_SIDE, SOURCES, TEMPLATES, calendarLink, letter, stageName, templateFor } from '../lib/partners'
-import { gmailLink, mailLink } from '../lib/outreach'
+import { gmailLink, mailLink, trialOf } from '../lib/outreach'
+import { digits } from '../lib/phone'
 import { local } from '../lib/store'
 import { BusinessLabels } from './Services'
 import { Modal } from './ui'
@@ -14,8 +16,9 @@ const groups = (ids) => Array.from({ length: Math.ceil(ids.length / 100) }, (_, 
 
 // Every change to partners goes through here, so each page shows and saves it the same way.
 export function usePartners() {
-  const { change, live, partners } = useData()
+  const { change, live, partners, territories } = useData()
   const [msg, setMsg] = useState('')
+  const [trial, setTrial] = useState(null)
   const run = async (patch, body, done) => {
     setMsg('')
     try {
@@ -29,12 +32,21 @@ export function usePartners() {
   }
   const edit = (ids, part) => (d) => ({ partners: d.partners.map((p) => (ids.includes(p.id) ? { ...p, ...part } : p)) })
   const count = (ids, word) => (ids.length === 1 ? `${partners.find((p) => p.id === ids[0])?.company} ${word}.` : `${ids.length} businesses ${word}.`)
+  const place = (ids, stage) => run(edit(ids, { stage }), groups(ids).map((g) => ({ action: 'movePartners', ids: g, stage })), count(ids, `moved to ${stageName(stage)}`))
   return {
     msg,
     setMsg,
     run,
     edit,
-    move: (ids, stage) => run(edit(ids, { stage }), groups(ids).map((g) => ({ action: 'movePartners', ids: g, stage })), count(ids, `moved to ${stageName(stage)}`)),
+    trial,
+    setTrial,
+    // Moving one business to Free Trial asks for its number and free leads first. A group is only moved.
+    move: (ids, stage) => {
+      const p = ids.length === 1 && stage === 'Free Trial' && partners.find((x) => x.id === ids[0])
+      if (p && !trialOf({ territories }, p)) return setTrial(p)
+      return place(ids, stage)
+    },
+    place,
     archive: (ids, archived) => run(edit(ids, { archived }), groups(ids).map((g) => ({ action: 'archivePartners', ids: g, archived })), count(ids, archived ? 'archived' : 'brought back')),
     remove: (ids) => run((d) => ({ partners: d.partners.filter((p) => !ids.includes(p.id)) }), groups(ids).map((g) => ({ action: 'deletePartners', ids: g })), count(ids, 'deleted')),
     log: (p, entry, done) => run((d) => ({
@@ -126,6 +138,71 @@ export function MessageForm({ p, tools, onClose, onEdit }) {
         ) : <p className="tipline">There's no email for {p.company} yet. <button type="button" className="textlink" onClick={onEdit}>Add their email</button></p>}
         {p.email && <p className="muted">Goes to {p.email}. Nothing is sent until you press send in your own email.</p>}
       </div>
+    </Modal>
+  )
+}
+
+// Puts a business on free leads: which number, for which service and city, and how many leads they get.
+export function TrialForm({ p, tools }) {
+  const { numbers, territories, change, live } = useData()
+  const areas = territories.filter((t) => !t.stage.startsWith('Live') && t.stage !== 'Dropped')
+  const areaName = (t) => t.name || `${t.niche} - ${t.city}, ${t.state}`
+  const [form, setForm] = useState(() => {
+    const [service] = p.services
+    const guess = service && p.city ? `${service} - ${p.city}` : ''
+    const area = areas.find((t) => areaName(t).toLowerCase() === guess.toLowerCase())
+    return { number: numbers.find((n) => n.partnerId === p.id)?.number || '', territoryId: area?.id || '', territoryName: area ? '' : guess, free: '3' }
+  })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(false)
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const close = () => tools.setTrial(null)
+  const line = numbers.find((n) => n.number === form.number)
+  const open = numbers.filter((n) => n.status !== 'Retired' && (!n.partnerId || n.partnerId === p.id))
+  const start = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErr('')
+    const name = form.territoryId ? areaName(areas.find((t) => t.id === form.territoryId)) : form.territoryName.trim()
+    const free = Number(form.free)
+    const area = { stage: 'Live - Free Trial', partnerId: p.id, partner: p.company, name, sent: 0, given: free }
+    try {
+      await change((d) => ({
+        partners: d.partners.map((x) => (x.id === p.id ? { ...x, stage: 'Free Trial' } : x)),
+        territories: form.territoryId ? d.territories.map((t) => (t.id === form.territoryId ? { ...t, ...area } : t)) : [...d.territories, { id: `new${Date.now()}`, freeAllowed: free, freeUsed: 0, ...area }],
+        numbers: d.numbers.map((n) => (n.number === form.number ? { ...n, partnerId: p.id, partner: p.company, status: 'Assigned - Trial' } : n)),
+      }), { action: 'startTrial', partnerId: p.id, ...form })
+      setDone(true)
+    } catch (x) {
+      setErr(`Not started. ${x.message}.`)
+    }
+    setBusy(false)
+  }
+  if (done) return (
+    <Modal open onClose={close} title="Free trial started">
+      <p>{p.company} gets the next {form.free} answered calls to {form.number} for free. You get an alert when they run out, and the email to send is waiting on Outreach.</p>
+      <p className="tipline">{line?.forwardTo ? `That number rings ${line.forwardTo} right now. Make sure that is ${p.company}.` : `Make sure that number forwards to ${p.company}.`}</p>
+      {!live && <p className="muted">Sample data, so nothing is saved.</p>}
+      <div className="row"><Link className="btn" to={`/numbers/${digits(form.number)}?tab=Voice+Settings`}>Check forwarding</Link><button type="button" className="btn ghost" onClick={close}>Done</button></div>
+    </Modal>
+  )
+  return (
+    <Modal open onClose={close} title={`Free trial for ${p.company}`}>
+      <form className="form" onSubmit={start}>
+        <label>Phone number that sends them calls
+          <select required value={form.number} onChange={set('number')}><option value="">{open.length ? 'Pick a number' : 'No free numbers'}</option>{open.map((n) => <option key={n.id} value={n.number}>{[n.number, n.site].filter(Boolean).join(', ')}</option>)}</select>
+        </label>
+        <label>Service and city
+          <select value={form.territoryId} onChange={set('territoryId')}><option value="">Type it below</option>{areas.map((t) => <option key={t.id} value={t.id}>{areaName(t)}</option>)}</select>
+        </label>
+        {!form.territoryId && <input required aria-label="Service and city" placeholder="Roadside Assistance - Fresno, CA" maxLength="100" value={form.territoryName} onChange={set('territoryName')} />}
+        <label>Free leads<input type="number" min="1" max="50" required value={form.free} onChange={set('free')} /></label>
+        <p className="muted">Every answered call to this number counts as one free lead, starting now. This doesn't change where calls ring.</p>
+        {err && <div className="err">{err}</div>}
+        <div className="row"><button type="button" className="btn ghost" disabled={busy} onClick={close}>Go back</button><button className="btn" disabled={busy}>{busy ? 'Starting…' : 'Start free trial'}</button></div>
+        {p.stage !== 'Free Trial' && <div><button type="button" className="textlink" disabled={busy} onClick={() => { close(); tools.place([p.id], 'Free Trial') }}>Just move them, I'll pick a number later</button></div>}
+      </form>
     </Modal>
   )
 }

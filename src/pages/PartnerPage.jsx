@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ArrowLeft, Calendar, MessageSquare, Pencil, Phone, Trash2 } from 'lucide-react'
-import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, usePartners } from '../components/PartnerTools'
+import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, TrialForm, usePartners } from '../components/PartnerTools'
 import { Badge, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
 import { labelOf } from '../lib/services'
+import { trialOf } from '../lib/outreach'
 import { digits } from '../lib/phone'
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -36,7 +37,7 @@ function Assigned({ p, tools }) {
   const mine = numbers.filter((n) => n.partnerId === p.id)
   const free = numbers.filter((n) => !n.partnerId && n.status !== 'Retired')
   const areas = territories.filter((t) => t.partnerId === p.id)
-  const trial = areas.find((t) => t.stage === 'Live - Free Trial' && t.given)
+  const trial = trialOf({ territories }, p)
   const setSite = (siteId) => tools.run(tools.edit([p.id], { siteId, site: websites.find((w) => w.id === siteId)?.name || '' }), { action: 'assignSite', id: p.id, siteId }, siteId ? 'Website assigned.' : 'Website taken off.')
   const link = (n, on) => {
     const status = on ? (WON.includes(p.stage) ? 'Assigned - Paid' : 'Assigned - Trial') : 'Available'
@@ -58,7 +59,7 @@ function Assigned({ p, tools }) {
       </div>
       {areas.map((t) => <div key={t.id} className="rowline"><div>{t.name || t.niche}</div><Badge tone={t.stage === 'Live - Paid' ? 'green' : 'gold'}>{t.stage === 'Live - Free Trial' ? 'Free trial' : t.stage === 'Live - Paid' ? 'Paid' : t.stage}</Badge></div>)}
       {trial && <div><progress max={trial.given} value={trial.sent} aria-label="Free leads used" /><small className="muted">{trial.sent} of {trial.given} free leads sent</small></div>}
-      {!trial && isLead(p) && <Link className="link" to="/outreach">Start their free trial</Link>}
+      {!trial && isLead(p) && <div><button type="button" className="btn ghost" onClick={() => tools.setTrial(p)}>Start their free trial</button></div>}
     </div>
   )
 }
@@ -147,6 +148,7 @@ export default function PartnerPage() {
       {open === 'message' && <MessageForm p={p} tools={tools} onClose={close} onEdit={() => setOpen('edit')} />}
       {open === 'meet' && <MeetingForm p={p} tools={tools} onClose={close} />}
       {open === 'delete' && <DeleteBox rows={[p]} tools={tools} onClose={close} onDone={() => nav(homeOf(p))} />}
+      {tools.trial && <TrialForm p={tools.trial} tools={tools} />}
       <Toast msg={tools.msg} onClose={() => tools.setMsg('')} />
     </>
   )

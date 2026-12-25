@@ -4,7 +4,7 @@ import api from '../netlify/functions/airtable.js'
 import { logCalls } from '../netlify/lib/calllog.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { shape } from '../netlify/lib/shape.js'
-import { gmailLink, pitch, running, toPitch, waiting } from '../src/lib/outreach.js'
+import { gmailLink, pitch, running, toPitch, trialOf, waiting } from '../src/lib/outreach.js'
 import { withPhone } from '../src/lib/phone.js'
 import { base, fakeAirtable, fakeCallfire, ids } from './fixtures.js'
 
@@ -31,6 +31,15 @@ test('starting a trial sets up the partner, the territory and the number', async
   assert.match((await (await send({ ...trial, territoryName: 'Towing - Clovis, CA' })).json()).error, /number is already/)
   assert.match((await (await send({ ...trial, number: '9125550141' })).json()).error, /already has a partner/)
   for (const bad of [{ number: '1' }, { free: 0 }, { free: 2.5 }, { company: '' }, { partnerEmail: 'sam' }, { territoryName: '' }]) assert.equal((await send({ ...trial, ...bad })).status, 400)
+})
+
+test('a business already on the list starts its trial from the stage, keeping its details', async () => {
+  air.tables.Territories[0].fields.Stage = 'Building'
+  Object.assign(air.tables.Partners[0].fields, { Stage: 'Prospect', Email: 'pat@north.example' })
+  assert.equal(trialOf(shape(air.tables), { id: ids.partner }), undefined)
+  assert.equal((await send({ action: 'startTrial', partnerId: ids.partner, number: '(559) 555-0110', territoryId: ids.terr, territoryName: '', free: '2' })).status, 200)
+  const d = shape(air.tables)
+  assert.deepEqual([d.partners.length, d.partners[0].stage, d.partners[0].email, trialOf(d, d.partners[0]).given], [1, 'Free Trial', 'pat@north.example', 2])
 })
 
 const begin = async () => {

@@ -5,6 +5,8 @@ const onTrial = ({ territories, partners }) => territories.filter((t) => t.stage
 const contacted = (p) => !['Prospect', 'Free Trial'].includes(p?.stage)
 const settled = (p) => p.archived || ['Paying', 'Exclusive', 'Churned'].includes(p.stage)
 
+// The free leads a business is getting now, if any.
+export const trialOf = ({ territories }, p) => territories.find((t) => t.partnerId === p.id && t.stage === 'Live - Free Trial' && t.given)
 export const running = (data) => onTrial(data).filter(({ t }) => t.sent < t.given)
 export const toPitch = (data) => onTrial(data).filter(({ t, p }) => t.sent >= t.given && !contacted(p))
 export const waiting = (data) => onTrial(data).filter(({ t, p }) => t.sent >= t.given && contacted(p))
