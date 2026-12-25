@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import api from '../netlify/functions/callfire.js'
 import { sessionCookie } from '../netlify/lib/session.js'
-import { changes, emptyVoice, flow, fromDialplan, parseXml, problemsWith, readConfig, toDialplan } from '../src/lib/voice.js'
+import { changes, zoneName, emptyVoice, flow, fromDialplan, parseXml, problemsWith, readConfig, toDialplan } from '../src/lib/voice.js'
 import { fakeCallfire } from './fixtures.js'
 
 const LINE = '(559) 555-0110'
@@ -37,7 +37,7 @@ test('a line opens with its settings and audio names', async () => {
 })
 
 test('saving forwarding makes the speech, keeps what the page does not edit, and can be undone', async () => {
-  const schedule = { timeZone: 'America/Los_Angeles' }
+  const schedule = { daysOfWeek: ['MONDAY'], timeZone: 'America/Los_Angeles' }
   fake.configs[0].callTrackingConfig.weeklySchedule = schedule
   const original = structuredClone(fake.configs[0])
   const l = await open()
@@ -49,6 +49,40 @@ test('saving forwarding makes the speech, keeps what the page does not edit, and
   assert.equal((await send({ action: 'undoVoice', number: LINE, before: res.before })).status, 200)
   assert.deepEqual(fake.configs[0], original)
   assert.equal((await send({ action: 'undoVoice', number: '7015550199', before: res.before })).status, 400)
+})
+
+test('a weekly schedule whose time zone CallFire refuses can still be saved, and undone', async () => {
+  const strict = async (url, o) => {
+    const plan = o.method === 'PUT' && JSON.parse(o.body).callTrackingConfig?.weeklySchedule
+    return plan && !String(plan.timeZone).startsWith('America/') ? Response.json({ message: 'unknown timezone' }, { status: 400 }) : fake.handler(url, o)
+  }
+  const hours = { daysOfWeek: ['MONDAY', 'FRIDAY'], startTimeOfDay: { hour: 8, minute: 0 }, stopTimeOfDay: { hour: 17, minute: 30 } }
+  const save = async (l, extra) => (await send({ action: 'saveVoice', number: LINE, voice: { ...l.voice, screen: !l.voice.screen }, version: l.version, ...extra })).json()
+  const now = () => fake.configs[0].callTrackingConfig
+  globalThis.fetch = strict
+
+  now().weeklySchedule = { ...hours, timeZone: 'Pacific' }
+  assert.equal((await save(await open())).matches, true)
+  assert.deepEqual(now().weeklySchedule, { ...hours, timeZone: 'America/Los_Angeles' })
+
+  now().weeklySchedule = { ...hours }
+  const l = await open()
+  assert.deepEqual([l.schedule.zone, l.schedule.words], ['', 'Mon, Fri, 8:00 AM to 5:30 PM'])
+  assert.match((await save(l)).error, /pick the time zone/)
+  const res = await save(l, { zone: 'America/Denver' })
+  assert.equal(now().weeklySchedule.timeZone, 'America/Denver')
+  assert.equal((await send({ action: 'undoVoice', number: LINE, before: res.before })).status, 200)
+  assert.deepEqual([now().screen, now().weeklySchedule.timeZone], [l.voice.screen, 'America/Denver'])
+
+  now().weeklySchedule = { daysOfWeek: [], timeZone: '' }
+  assert.equal((await save(await open())).matches, true)
+  assert.equal('weeklySchedule' in now(), false)
+  assert.match((await (async () => { now().weeklySchedule = { ...hours, timeZone: 'Asia/Tokyo' }; return save(await open()) })()).error, /pick a different one/)
+})
+
+test('time zone names', () => {
+  assert.deepEqual(['PST', 'PST8PDT', 'US/Pacific', 'Pacific Standard Time', 'ET', 'America/Boise', 'Mars/Base', '-08:00', null].map(zoneName),
+    [...Array(4).fill('America/Los_Angeles'), 'America/New_York', 'America/Boise', '', '', ''])
 })
 
 test('a stale page or a broken setup never reaches CallFire', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { change, uploadSound } from '../lib/callfire'
-import { changes, KEYS, MAX_FORWARD, problemsWith, VOICES } from '../lib/voice'
+import { changes, KEYS, MAX_FORWARD, problemsWith, VOICES, ZONES } from '../lib/voice'
 import { Badge, Modal } from './ui'
 import FlowMap from './FlowMap'
 
@@ -92,8 +92,11 @@ export default function VoiceSettings({ line, draft, setDraft, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [saved, setSaved] = useState(null)
+  const [zone, setZone] = useState('')
 
   const v = draft
+  const plan = !draft.menu && line.schedule
+  const inZone = zone || line.schedule?.zone || line.schedule?.likely || ''
   const set = (part) => { setDraft({ ...v, ...part }); setSaved(null) }
   const sounds = [...extra, ...line.sounds.filter((s) => !extra.some((x) => x.id === s.id))]
   const problems = problemsWith(v, line.number)
@@ -202,7 +205,7 @@ export default function VoiceSettings({ line, draft, setDraft, onSaved }) {
             <Switch label="Voicemail greeting" on={v.voicemailGreeting.kind !== 'none'} onChange={turn('voicemailGreeting')} />
             {v.voicemailGreeting.kind !== 'none' && message('voicemailGreeting', 'Voicemail greeting', 'Sorry we missed you. Leave your name and number.')}
           </>}
-          {line.schedule && <p className="tipline">This number also has a weekly schedule set in CallFire. {v.menu ? 'Turning on a keypad menu may remove it.' : 'HQ leaves it as it is.'}</p>}
+          {line.schedule && <p className="tipline">This number also has a weekly schedule set in CallFire: {line.schedule.words}. {v.menu ? 'Turning on a keypad menu may remove it.' : 'HQ keeps the days and hours as they are.'}</p>}
         </Section>
 
         {err && <div className="err">{err}</div>}
@@ -225,9 +228,21 @@ export default function VoiceSettings({ line, draft, setDraft, onSaved }) {
         <p>This is a live number. Callers get the new settings right away.</p>
         {line.custom && <div className="err">This replaces the menu that was built in CallFire.</div>}
         <ul className="changes">{list.map((c) => <li key={c.title}><b>{c.title}</b><small>Now: {c.from}</small><span>New: {c.to}</span></li>)}</ul>
+        {plan && (
+          <div className="form zone">
+            <p className="tipline">This number has a weekly schedule: {plan.words}. {plan.zone ? 'Check that the time zone is right.' : "CallFire can't read its time zone, so pick the one those hours are in."}</p>
+            <label>Time zone
+              <select value={inZone} onChange={(e) => setZone(e.target.value)}>
+                <option value="">Pick one</option>
+                {inZone && !ZONES[inZone] && <option value={inZone}>{inZone}</option>}
+                {Object.entries(ZONES).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
         <div className="row">
           <button type="button" className="btn ghost" disabled={busy} onClick={() => setAsking(false)}>Go back</button>
-          <button type="button" className="btn" disabled={busy} onClick={() => send('saveVoice', { voice: v, version: line.version })}>{busy ? 'Saving…' : 'Yes, change it'}</button>
+          <button type="button" className="btn" disabled={busy || (plan && !inZone)} onClick={() => send('saveVoice', { voice: v, version: line.version, ...(plan && { zone: inZone }) })}>{busy ? 'Saving…' : 'Yes, change it'}</button>
         </div>
       </Modal>
     </div>

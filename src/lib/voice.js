@@ -117,6 +117,35 @@ export function fromDialplan(xml) {
   return same(tree, parseXml(toDialplan(v))) ? v : null
 }
 
+/* ---- Weekly schedule: the days and hours CallFire forwards calls ---- */
+export const ZONES = {
+  'America/Los_Angeles': 'Pacific', 'America/Denver': 'Mountain', 'America/Phoenix': 'Arizona', 'America/Chicago': 'Central',
+  'America/New_York': 'Eastern', 'America/Anchorage': 'Alaska', 'Pacific/Honolulu': 'Hawaii',
+}
+const SHORT = { P: 'Pacific', M: 'Mountain', C: 'Central', E: 'Eastern', AK: 'Alaska', H: 'Hawaii' }
+// CallFire only takes names like America/Los_Angeles, but can hold others, like "Pacific" or "PST". Returns '' when the name can't be read.
+export function zoneName(given) {
+  const name = String(given || '').trim()
+  const code = name.toUpperCase().match(/^(AK|[PMCEH])(S|D)?T(\d[A-Z]{3})?$/)
+  const word = code ? SHORT[code[1]] : name.replace(/^US\//i, '').replace(/ (standard |daylight )?time$/i, '')
+  const known = Object.keys(ZONES).find((z) => ZONES[z].toLowerCase() === word.toLowerCase())
+  if (known) return known
+  if (!name.includes('/')) return ''
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: name }) && name
+  } catch {
+    return ''
+  }
+}
+const clock = (t) => `${t?.hour % 12 || 12}:${String(t?.minute || 0).padStart(2, '0')} ${t?.hour >= 12 ? 'PM' : 'AM'}`
+// A schedule with no days never applies, so it counts as none.
+export function readSchedule(config) {
+  const s = config?.callTrackingConfig?.weeklySchedule
+  if (!s?.daysOfWeek?.length) return null
+  const days = s.daysOfWeek.map((d) => String(d).slice(0, 3).toLowerCase().replace(/^./, (c) => c.toUpperCase()))
+  return { zone: zoneName(s.timeZone), words: `${days.join(', ')}${s.startTimeOfDay && s.stopTimeOfDay ? `, ${clock(s.startTimeOfDay)} to ${clock(s.stopTimeOfDay)}` : ''}` }
+}
+
 /* ---- CallFire config <-> voice ---- */
 export function readConfig(config) {
   const t = config?.callTrackingConfig

@@ -37,7 +37,7 @@ const reads = {
 }
 
 const actions = {
-  saveVoice: ({ number, voice, version }) => (e164(number) ? saveVoice(e164(number), voice, version) : { problem: 'Unknown number' }),
+  saveVoice: ({ number, voice, version, zone }) => (e164(number) ? saveVoice(e164(number), voice, version, zone) : { problem: 'Unknown number' }),
   undoVoice: ({ number, before }) => (e164(number) ? restore(e164(number), before) : { problem: 'Unknown number' }),
   setRenew: ({ number, on }) => (e164(number) && typeof on === 'boolean' ? setRenew(e164(number), on) : { problem: 'Unknown number' }),
   // Spends the account's CallFire credit. The page asks for a yes first.
