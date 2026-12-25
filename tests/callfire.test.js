@@ -55,8 +55,20 @@ test('a refused login is explained, and no login means not connected', async () 
   const refused = await read()
   assert.equal(refused.connected, false)
   assert.equal(refused.error.match(/refused the login/g).length, 1)
+  for (const [login, password, hint] of [['me@x.com', 'secret1', /is an email address/], ['a1b2', 'my pass!', /PASSWORD has characters/], ['a1b2', 'a1b2', /are the same/], ['a1b2', 'c3d4', /matching pair/]]) {
+    Object.assign(process.env, { CALLFIRE_LOGIN: login, CALLFIRE_PASSWORD: password })
+    const { error } = await read()
+    assert.match(error, hint)
+    assert.ok(!error.includes(login) && !error.includes(password))
+  }
   delete process.env.CALLFIRE_LOGIN
   assert.deepEqual(await read(), { connected: false })
+})
+
+test('stray spaces around the saved login are ignored', async () => {
+  Object.assign(process.env, { CALLFIRE_LOGIN: ' me ', CALLFIRE_PASSWORD: 'pw\n' })
+  await read()
+  assert.equal(fake.sent[0].auth, `Basic ${btoa('me:pw')}`)
 })
 
 test('recordings play through the site', async () => {

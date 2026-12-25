@@ -5,14 +5,31 @@ const DAY = 86_400_000
 
 export const configured = () => Boolean(process.env.CALLFIRE_LOGIN && process.env.CALLFIRE_PASSWORD)
 
+const credentials = () => [process.env.CALLFIRE_LOGIN, process.env.CALLFIRE_PASSWORD].map((v) => (v || '').trim())
+
+// Says what looks wrong with the saved login without showing any of it. CallFire's generated pairs are short codes of letters and digits.
+function refusal(status) {
+  const [login, password] = credentials()
+  const code = /^[a-z0-9]+$/i
+  const why = login.includes('@')
+    ? 'CALLFIRE_LOGIN is an email address. It needs the login CallFire generates under Settings, API Access'
+    : !code.test(login)
+      ? 'CALLFIRE_LOGIN has characters a generated API login does not have. Copy it again from CallFire under Settings, API Access'
+      : !code.test(password)
+        ? 'CALLFIRE_PASSWORD has characters a generated API password does not have. Copy it again from CallFire under Settings, API Access'
+        : login === password
+          ? 'CALLFIRE_LOGIN and CALLFIRE_PASSWORD are the same. They should be two different codes'
+          : 'Both values look like API codes, so check that they are a matching pair, not swapped, and still switched on under Settings, API Access in CallFire'
+  return `CallFire refused the login (code ${status}). ${why}`
+}
+
 export async function call(path, query = {}, timeout = 8000) {
-  const { CALLFIRE_LOGIN: login, CALLFIRE_PASSWORD: password } = process.env
   const res = await fetch(`${API}${path}?${new URLSearchParams(query)}`, {
-    headers: { Authorization: `Basic ${Buffer.from(`${login}:${password}`).toString('base64')}` },
+    headers: { Authorization: `Basic ${Buffer.from(credentials().join(':')).toString('base64')}` },
     signal: AbortSignal.timeout(timeout),
   }).catch(() => null)
   if (!res) throw new Error('CallFire did not answer. Try again in a minute')
-  if (res.status === 401 || res.status === 403) throw new Error('CallFire refused the login. Check CALLFIRE_LOGIN and CALLFIRE_PASSWORD in Netlify')
+  if (res.status === 401 || res.status === 403) throw new Error(refusal(res.status))
   if (!res.ok) throw new Error(`CallFire did not accept that request (${path.split('/').slice(1, 3).join(' ')}, code ${res.status})`)
   return res
 }
