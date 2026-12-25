@@ -8,12 +8,13 @@ import { day, shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
 import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
+import { LISTING_STATUSES } from '../../src/lib/listings.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
 
 export const config = { path: '/api/data' }
 
-const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger', 'Inboxes']
+const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger', 'Inboxes', 'Google Listings']
 const MAX_CALLS = 1000
 const MAX_EMAILS = 300
 const MAX_IMPORT = 200
@@ -275,6 +276,23 @@ const actions = {
   async deleteSite({ id }) {
     if (!isId(id)) return 'Unknown website'
     await remove('Sites', id)
+  },
+
+  // Adds a Google listing, or edits the one with this id.
+  async saveListing({ id, name, url, account, status, note }) {
+    const title = text(name)
+    const link = webAddress(url)
+    if (id && !isId(id)) return 'Unknown listing'
+    if (!title) return 'Type the business name'
+    if (text(url) && !link) return 'That link does not look right'
+    if (!Object.hasOwn(LISTING_STATUSES, status) && !(id && status === 'Not set')) return 'Unknown status'
+    const fields = { 'Listing Name': title, 'Listing URL': link || null, 'Google Account': text(account), Notes: text(note, 5000), ...(status !== 'Not set' && { Verification: status }) }
+    await (id ? update('Google Listings', id, fields) : create('Google Listings', [fields]))
+  },
+
+  async deleteListing({ id }) {
+    if (!isId(id)) return 'Unknown listing'
+    await remove('Google Listings', id)
   },
 
   // Says which website and partner a number belongs to. A number that only CallFire knows (no id) gets its Airtable record here.

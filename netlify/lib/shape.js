@@ -1,4 +1,5 @@
 import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
+import { webAddress } from '../../src/lib/url.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
@@ -69,6 +70,10 @@ export function shape(raw, now = new Date()) {
       counts: !f['Outside The 10'],
     }
   })
+
+  const listings = raw['Google Listings'].map(({ id, fields: f }) => ({
+    id, name: f['Listing Name'] || '', url: webAddress(f['Listing URL']), account: f['Google Account'] || '', status: f.Verification || 'Not set', note: f.Notes || '',
+  }))
 
   const calls = raw.Calls.map(({ id, createdTime, fields: f }) => {
     const t = terr[f.Territory?.[0]]
@@ -241,5 +246,5 @@ export function shape(raw, now = new Date()) {
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
-  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes }
+  return { activity, outreach, niches, websites, listings, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes }
 }
