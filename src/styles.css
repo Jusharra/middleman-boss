@@ -293,3 +293,10 @@ progress{width:100%;height:8px;appearance:none;border:0;border-radius:8px;overfl
 .mailmain p.notes+p{margin-top:8px}.email .rowline>div{min-width:0;overflow-wrap:anywhere}.email p{margin:0}.tags{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:4px}.steps{margin:8px 0}.steps input{display:block;width:100%;margin-top:6px}.whole{margin-top:8px!important;padding:10px 12px;background:#00000040;border-radius:10px;overflow-wrap:anywhere}.redtxt{color:#ff8a9a}
 .mailmain>.chips{margin-bottom:12px}.only{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:10px}.only legend{padding:0 6px;font-weight:600}.form .only label{display:flex;flex-direction:row;align-items:flex-start;gap:10px}.form .only input{flex:none;width:18px;height:18px;margin:2px 0 0}.only b,.only small{display:block}.only small{color:var(--mut)}
 @media(max-width:900px){.mail{grid-template-columns:minmax(0,1fr)}.mailboxes{display:flex;overflow-x:auto;padding-bottom:4px}.mailbox{flex:0 0 200px}.email>.rowline{flex-direction:column;align-items:flex-start}.tags{justify-content:flex-start}}
+
+/* rankings */
+.rankbtn{display:inline-flex;align-items:center;gap:7px}.rankkpis{margin-top:16px}.rankviews{margin-bottom:14px}
+.move{display:inline-flex;align-items:center;gap:4px;font-weight:600}.move.up{color:#6fe0a6}.move.down{color:#ff8a9a}
+.sitecard{display:flex;flex-direction:column;justify-content:flex-start}.sitecard p{margin:0 0 6px}.card.picked{border-color:var(--gold)}.serp{white-space:normal;min-width:180px}td .textlink{font:inherit;font-weight:600;text-align:left}
+.rankchart{position:relative}.ranktip{position:absolute;top:0;transform:translateX(-50%);background:#000;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;pointer-events:none}
+.rankactions{margin-top:20px;flex-wrap:wrap}.waiting{color:var(--mut);margin-top:10px}.waiting summary{cursor:pointer}

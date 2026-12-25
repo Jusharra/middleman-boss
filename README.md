@@ -4,7 +4,7 @@ Private admin dashboard for the digital twin business. React + Vite + GSAP, depl
 It shows **sample data** until Airtable is connected.
 
 ## Pages
-Dashboard, Calls, Leads (potential partners only: board / cards / list, drag between stages, CSV import), Websites,
+Dashboard, Calls, Leads (potential partners only: board / cards / list, drag between stages, CSV import), Websites, Rankings,
 Active Numbers, Buy a Number, Campaigns, Clients (every customer whose job came through a site: job stage, follow-ups and repeat codes), Partners (opportunities board, forecast, pipelines, bulk actions, and a profile for each partner with jobs and a printable statement), Assistants, Settings.
 Top bar: search, site guide, notifications, avatar menu (settings, sign out).
 
@@ -31,6 +31,10 @@ Start a free trial by moving a business to the Free Trial stage, on its page or 
 Inboxes are added on the Outreach page. Yahoo and Hostinger need an app password, because neither offers a sign-in that this site can use. Gmail signs in with Google (an app password also works where Google allows it): the form explains how to make an OAuth client in Google's Personal mode, one per Gmail account, with `/api/google/callback` as its redirect address. The password is encrypted with a key made from `SESSION_SECRET` before it is saved in the Airtable Inboxes table, and never goes back to the page. If `SESSION_SECRET` changes, type the passwords in again.
 
 The `check-mail` function reads each inbox over IMAP every 15 minutes without marking anything as read. The rules in `netlify/lib/sort.js` pick what HQ keeps: Netlify form emails, Airtable intake emails (from airtableemail.com, with a subject like "New roadside call: Flat Tire in Fresno"), emails from leads and partners, emails about the inbox's service, a few companies the business runs on, and any words you asked for. Only those are opened and saved in the Emails table. An inbox can also read one folder (a label in Gmail): then HQ keeps everything in that folder and never looks at the rest. HQ makes the folder if it is missing; you add the filter that fills it. The first check looks back 30 days, or takes everything in the folder. A reply is sent, or saved as a draft, only when you click.
+
+## Keyword rankings
+
+Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked.
 
 ## Leads and partners
 
