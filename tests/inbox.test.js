@@ -7,7 +7,7 @@ import { MailError, newText } from '../netlify/lib/mail.js'
 import { seal, unseal } from '../netlify/lib/secret.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { shape } from '../netlify/lib/shape.js'
-import { formFields, kindOf, request } from '../netlify/lib/sort.js'
+import { formFields, kindOf, request, noFooter } from '../netlify/lib/sort.js'
 import { byStatus, lastCheck, noAddress, summaryOf } from '../src/lib/inbox.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
@@ -113,6 +113,13 @@ test('a roadside intake email from Airtable is a customer request', () => {
   const r = request(mail, [{ fields: { 'Site Name': 'Pest Control' } }, { fields: { 'Site Name': 'Back To Action Roadside Repair' } }])
   assert.deepEqual([r.name, r.phone, r.service, r.site], ['Ann Lee', '+15555550100', 'Flat Tire', 'Back To Action Roadside Repair'])
   assert.equal(r.summary, 'Flat Tire. Left rear is flat. 2019 Honda Civic (Gas). Fresno - Shaw and Blackstone. Safe')
+})
+
+test('a real style Netlify form email is read in full, without its unsubscribe link', () => {
+  const text = 'City:\nFresno, CA\n\nPage:\n\nName:\nAnn \n\nPhone:\n5555550100\n\nService Needed:\nflat-tire-change-repair\n\nTire size (optional):\n255/30/26\n\nDoes your car have lane-assist/ADAS sensors?\n\nDescription:\nNeeds a swap.\n\n---\nUnsubscribe from these form notifications: https://app.netlify.com/x?token=abc'
+  const r = request(from('formresponses@netlify.com', { subject: 'curbside auto', text }), [{ fields: { 'Site Name': 'Back To Action Roadside Repair', 'GitHub Repo': 'https://github.com/x/curbside-auto' } }])
+  assert.deepEqual([r.name, r.service, r.site, r.summary], ['Ann', 'Flat Tire Change Repair', 'Back To Action Roadside Repair', 'Flat Tire Change Repair. Fresno, CA. 255/30/26. Needs a swap'])
+  assert.ok(!noFooter(text).includes('token'))
 })
 
 test('older messages quoted under a reply are left out', () => {

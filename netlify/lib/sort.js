@@ -44,32 +44,40 @@ export function formFields(text = '') {
   const out = {}
   const lines = text.split('\n').map((l) => l.trim().replace(/^[*•-]\s*/, '').replace(/\*/g, ''))
   lines.forEach((line, i) => {
-    const [, key, value] = line.match(/^([A-Za-z][A-Za-z _-]{1,30}):\s*(.*)$/) || []
+    const [, key, value] = line.match(/^([A-Za-z][A-Za-z _()/?-]{1,60}):\s*(.*)$/) || []
     if (!key || /^https?$/i.test(key)) return
     const next = lines.slice(i + 1).find(Boolean) || ''
-    const answer = value || (/^[A-Za-z][A-Za-z _-]{1,30}:/.test(next) ? '' : next)
+    const answer = value || (/^[A-Za-z][A-Za-z _()/?-]{1,60}:/.test(next) ? '' : next)
     if (answer) out[plain(key)] ||= answer.slice(0, 300)
   })
   return out
 }
 
+// Netlify ends its form emails with a private unsubscribe link, which has no place in HQ.
+export const noFooter = (text) => text.replace(/\n-{3,}\s*\n\s*Unsubscribe from these form notifications[\s\S]*$/i, '').trim()
+// "flat-tire-change-repair" becomes "Flat Tire Change Repair".
+const readable = (s) => (/^[a-z0-9]+(-[a-z0-9]+)+$/.test(s) ? s.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()) : s)
+const tidy = (s) => s.replace(/\(\s*\)/g, '').replace(/[\s.-]+$/, '')
+
 const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' } }
+const repo = (f) => (f['GitHub Repo'] || '').replace(/\/$/, '').split('/').pop().toLowerCase()
 export function siteOf(mail, sites) {
   const all = `${mail.subject}\n${mail.text}`.toLowerCase()
-  const names = (f) => [host(f['Custom Domain']), host(f['Netlify URL']), host(f['Netlify URL']).replace(/\.netlify\.app$/, ''), (f['Site Name'] || '').toLowerCase()].filter((n) => n.length > 4)
+  const names = (f) => [host(f['Custom Domain']), host(f['Netlify URL']), host(f['Netlify URL']).replace(/\.netlify\.app$/, ''), (f['Site Name'] || '').toLowerCase(), repo(f), repo(f).replace(/-/g, ' ')].filter((n) => n.length > 4)
   // An intake email only says "New roadside call", so the site with that word in its name is the one.
   const hints = (mail.subject.split(':')[0].toLowerCase().match(/[a-z]{6,}/g) || []).filter((w) => !['request', 'intake', 'submission', 'netlify'].includes(w))
   const site = sites.find((s) => names(s.fields).some((n) => all.includes(n))) || sites.find((s) => hints.some((w) => (s.fields['Site Name'] || '').toLowerCase().includes(w)))
   return site?.fields['Site Name'] || ''
 }
 
-export const NOT_SHOWN = ['name', 'fullname', 'firstname', 'phone', 'phonenumber', 'email', 'page', 'botfield', 'formname', 'ip', 'useragent', 'referrer', 'sitename', 'siteurl', 'service', 'summary', 'next']
+export const NOT_SHOWN = ['name', 'fullname', 'firstname', 'phone', 'phonenumber', 'email', 'page', 'botfield', 'formname', 'ip', 'useragent', 'referrer', 'sitename', 'siteurl', 'service', 'serviceneeded', 'summary', 'next']
 export function request(mail, sites) {
-  const f = formFields(mail.text)
+  const f = formFields(noFooter(mail.text))
   const phone = f.phone || f.phonenumber || mail.text.match(/(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)/)?.[0] || ''
-  const details = Object.entries(f).filter(([k]) => !NOT_SHOWN.includes(k)).map(([, v]) => v)
+  const service = readable(f.service || f.serviceneeded || '')
+  const details = Object.entries(f).filter(([k]) => !NOT_SHOWN.includes(k)).map(([, v]) => tidy(v))
   return {
     name: f.name || f.fullname || f.firstname || mail.text.replace(/\*/g, '').match(/^\s*(\S.{0,60}?) +- +[+(\d]/)?.[1] || 'New request', phone, email: /^\S+@\S+\.\S+$/.test(f.email || '') ? f.email.toLowerCase() : '',
-    service: f.service || '', site: siteOf(mail, sites), summary: [f.service, ...details].filter(Boolean).join('. ').slice(0, 400) || mail.subject,
+    service, site: siteOf(mail, sites), summary: [...new Set([service, ...details])].filter(Boolean).join('. ').slice(0, 400) || mail.subject,
   }
 }

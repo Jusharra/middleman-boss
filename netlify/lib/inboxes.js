@@ -3,7 +3,7 @@ import { create, list, update } from './airtable.js'
 import { MARK } from './google.js'
 import { MailError, readNew } from './mail.js'
 import { seal, unseal } from './secret.js'
-import { kindOf, partnerOf, request, searchWords } from './sort.js'
+import { kindOf, partnerOf, request, searchWords, noFooter } from './sort.js'
 
 const MAX_EMAILS = 1000
 export const topic = (s = '') => s.replace(/^\s*((re|fwd?|aw)\s*:\s*)+/i, '').trim().toLowerCase()
@@ -28,7 +28,7 @@ export async function saveMails(inbox, mails, { rows, partners, sites }) {
     const site = m.kind === 'site' && request(m, sites)
     const partner = !site && partnerOf(m.email, partners)
     const fields = {
-      'Thread ID': m.id, Mailbox: f.Mailbox, Kind: m.kind, Status: 'Needs Reply', 'Last Message At': m.date, Message: m.text, Subject: m.subject.slice(0, 200),
+      'Thread ID': m.id, Mailbox: f.Mailbox, Kind: m.kind, Status: 'Needs Reply', 'Last Message At': m.date, Message: site ? noFooter(m.text) : m.text, Subject: m.subject.slice(0, 200),
       'From Name': (site ? site.name : m.name).slice(0, 100), 'From Email': (site ? site.email : m.email) || null, Summary: site ? site.summary : short(m.text) || m.subject,
       Service: site ? site.service || '' : f.Service || '', 'Next Step': '', 'Suggested Reply': '',
       ...(site && { Phone: site.phone, Site: site.site }), ...(partner && { Partner: [partner.id] }),
