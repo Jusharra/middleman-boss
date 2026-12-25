@@ -57,7 +57,7 @@ export function shape(raw, now = new Date()) {
       id,
       date: f['Call Time'] || createdTime,
       caller: f['Caller Number'] || 'Unknown caller',
-      site: t?.site || '',
+      site: t?.site || first(number?.Site)?.['Site Name'] || '',
       city: t?.place || '',
       status: f.Answered ? 'Answered' : 'Missed',
       outcome: f.Outcome || '',
@@ -124,7 +124,8 @@ export function shape(raw, now = new Date()) {
     return {
       id,
       number: f['Tracking Number'] || '',
-      site: t?.site || '',
+      siteId: f.Site?.[0] || t?.siteId || '',
+      site: first(f.Site)?.['Site Name'] || t?.site || '',
       city: t?.place || '',
       partnerId: f.Partner?.[0] || '',
       partner: partnerName(f),

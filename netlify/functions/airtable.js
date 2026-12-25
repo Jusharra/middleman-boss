@@ -7,6 +7,7 @@ import { AirtableError, configured, create, list, remove, update } from '../lib/
 import { shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
 import { webAddress } from '../../src/lib/url.js'
+import { e164, pretty } from '../../src/lib/voice.js'
 
 export const config = { path: '/api/data' }
 
@@ -83,15 +84,22 @@ const actions = {
     await remove('Sites', id)
   },
 
-  async assignNumber({ id, partnerId, forwardTo, whisper, status }) {
-    if (!isId(id) || (partnerId && !isId(partnerId))) return 'Unknown number or partner'
-    const keep = ['Assigned - Trial', 'Assigned - Paid'].includes(status)
-    await update('Phone Numbers', id, {
+  // Says which website and partner a number belongs to. A number that only CallFire knows (no id) gets its Airtable record here.
+  async assignNumber({ id, number, siteId, partnerId, status, forwardTo, whisper }) {
+    if ((id && !isId(id)) || (partnerId && !isId(partnerId)) || (siteId && !isId(siteId))) return 'Unknown number, website or partner'
+    const phone = e164(number)
+    if (!id && !phone) return 'Unknown number'
+    const assigned = ['Assigned - Trial', 'Assigned - Paid'].includes(status)
+    const fields = {
       Partner: partnerId ? [partnerId] : [],
-      'Forwards To': text(forwardTo, 40),
-      'Whisper Message': text(whisper, 500),
-      Status: status === 'Retired' ? 'Retired' : partnerId ? (keep ? status : 'Assigned - Trial') : 'Available',
-    })
+      Status: status === 'Retired' ? 'Retired' : partnerId ? (assigned ? status : 'Assigned - Trial') : 'Available',
+      ...(siteId !== undefined && { Site: siteId ? [siteId] : [] }),
+      ...(forwardTo !== undefined && { 'Forwards To': text(forwardTo, 40) }),
+      ...(whisper !== undefined && { 'Whisper Message': text(whisper, 500) }),
+    }
+    if (id) return void (await update('Phone Numbers', id, fields))
+    const there = (await list('Phone Numbers')).find((r) => e164(r.fields['Tracking Number']) === phone)
+    await (there ? update('Phone Numbers', there.id, fields) : create('Phone Numbers', [{ 'Tracking Number': pretty(phone), Provider: 'CallFire', ...fields }]))
   },
 }
 

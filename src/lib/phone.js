@@ -1,5 +1,5 @@
 // Joins what CallFire knows (numbers, call settings, calls) with what Airtable knows (site, city, partner).
-const digits = (n) => String(n || '').replace(/\D/g, '').slice(-10)
+export const digits = (n) => String(n || '').replace(/\D/g, '').slice(-10)
 
 export function withPhone(data, phone) {
   if (!phone?.numbers) return data
@@ -16,6 +16,7 @@ export function withPhone(data, phone) {
     ...phone.numbers.filter((n) => !known[digits(n.number)]).map((n) => ({
       id: `cf-${digits(n.number)}`,
       number: n.number,
+      siteId: '',
       site: '',
       city: n.city,
       partnerId: '',

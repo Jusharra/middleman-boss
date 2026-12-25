@@ -82,5 +82,5 @@ export function DataProvider({ children }) {
       </div>
     )
   }
-  return <Ctx.Provider value={{ ...shown, live, error, load, change, phone }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ ...shown, live, error, load, change, phone, loadPhone }}>{children}</Ctx.Provider>
 }

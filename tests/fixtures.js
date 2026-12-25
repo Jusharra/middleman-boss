@@ -72,14 +72,37 @@ export function fakeCallfire() {
     '/v2/calls': calls,
     '/v2/numbers/local': [{ number: '19125550141', region: { city: 'SAVANNAH', state: 'GA' } }],
   }
+  const configs = lists['/v2/numbers/leases/configs']
+  const library = (lists['/v2/campaigns/sounds'] = [{ id: 9, name: 'Lead whisper', status: 'ACTIVE', lengthInSeconds: 3 }])
+  const hooks = (lists['/v2/webhooks'] = [])
+  const addSound = (name) => {
+    library.push({ id: 100 + library.length, name, status: 'ACTIVE' })
+    return Response.json(library.at(-1))
+  }
   const handler = async (input, options) => {
     const url = new URL(input)
-    sent.push({ url, auth: options.headers.Authorization })
+    const method = options.method || 'GET'
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body
+    sent.push({ url, method, body, auth: options.headers.Authorization })
+    if (url.pathname === '/v2/campaigns/sounds/tts') return addSound(body.message)
+    if (url.pathname === '/v2/campaigns/sounds/files') return addSound(body.get('name'))
+    if (/^\/v2\/campaigns\/sounds\/\d+\.mp3$/.test(url.pathname)) return new Response('mp3')
+    if (url.pathname === '/v2/webhooks' && method === 'POST') return Response.json({ id: hooks.push({ id: hooks.length + 1, ...body }) }, { status: 201 })
+    if (method === 'DELETE') return new Response(hooks.splice(hooks.findIndex((h) => url.pathname.endsWith(`/${h.id}`)), 1) && null)
+    const [, kind, number] = url.pathname.match(/^\/v2\/numbers\/leases\/(configs\/)?(\d{11})$/) || []
+    if (number) {
+      const from = kind ? configs : leases
+      const at = from.findIndex((x) => x.number === number)
+      if (at < 0) return Response.json({ message: 'No such number' }, { status: 404 })
+      if (method === 'GET') return Response.json(from[at])
+      from[at] = kind ? body : { ...from[at], ...body }
+      return new Response(null)
+    }
     if (url.pathname === '/v2/calls/recordings/77.mp3') return new Response('mp3')
     const all = lists[url.pathname]
     if (!all) return Response.json({}, { status: 404 })
     const at = Number(url.searchParams.get('offset') || 0)
     return Response.json({ items: all.slice(at, at + Number(url.searchParams.get('limit'))), totalCount: all.length })
   }
-  return { handler, sent }
+  return { handler, sent, configs, leases, hooks }
 }

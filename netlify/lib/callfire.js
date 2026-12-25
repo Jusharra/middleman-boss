@@ -1,4 +1,6 @@
-// Small read-only CallFire client, plus the mapping from CallFire's shapes to the ones the pages use.
+// Small CallFire client, plus the mapping from CallFire's shapes to the ones the pages use.
+import { pretty, readConfig } from '../../src/lib/voice.js'
+
 const API = 'https://api.callfire.com/v2'
 const PAGE = 100
 const DAY = 86_400_000
@@ -27,23 +29,36 @@ async function refusal(path, res) {
   return `CallFire refused the request (code ${res.status}). ${why}${said ? `: "${said.replace(/\.$/, '')}"` : ''}`
 }
 
-export async function call(path, query = {}, timeout = 8000) {
+async function request(path, { method = 'GET', query = {}, body, timeout = 8000 } = {}) {
+  const form = body instanceof FormData
   const res = await fetch(`${API}${path}?${new URLSearchParams(query)}`, {
+    method,
     headers: {
       Authorization: `Basic ${Buffer.from(credentials().join(':')).toString('base64')}`,
       Accept: path.endsWith('.mp3') ? 'audio/mpeg' : 'application/json',
-      'Content-Type': 'application/json',
+      ...(!form && { 'Content-Type': 'application/json' }),
       'User-Agent': 'middleman-hq/1.0',
     },
+    ...(body && { body: form ? body : JSON.stringify(body) }),
     signal: AbortSignal.timeout(timeout),
   }).catch(() => null)
-  if (!res) throw new Error('CallFire did not answer. Try again in a minute')
+  if (!res) throw new Error(method === 'GET' ? 'CallFire did not answer. Try again in a minute' : 'CallFire did not answer, so the change may or may not have gone through. Reload the page to check')
   if (res.status === 401 || res.status === 403) throw new Error(await refusal(path, res))
-  if (!res.ok) throw new Error(`CallFire did not accept that request (${path.split('/').slice(1, 3).join(' ')}, code ${res.status})`)
+  if (!res.ok) {
+    const said = method === 'GET' ? '' : String((await res.json().catch(() => ({}))).message || '').replace(/\s+/g, ' ').replace(/\.$/, '').slice(0, 200)
+    throw new Error(`CallFire did not accept that request (${path.split('/').slice(1, 3).join(' ')}, code ${res.status})${said ? `: "${said}"` : ''}`)
+  }
   return res
 }
 
-const get = async (path, query) => (await call(path, query)).json()
+export const call = (path, query, timeout) => request(path, { query, timeout })
+// PUT and DELETE answer with an empty body.
+export const send = async (method, path, body, timeout = 20_000) => {
+  const text = await (await request(path, { method, body, timeout })).text()
+  return text ? JSON.parse(text) : {}
+}
+
+export const get = async (path, query) => (await call(path, query)).json()
 
 export async function pages(path, query = {}, max = 1000) {
   const first = await get(path, { ...query, limit: PAGE, offset: 0 })
@@ -58,26 +73,23 @@ export async function pages(path, query = {}, max = 1000) {
   return { items, total: first.totalCount || items.length }
 }
 
-export const pretty = (n) => {
-  const d = String(n || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
-  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(n || '')
-}
 
 export const place = (region) => {
   const city = (region?.city || '').toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
   return [city, region?.state].filter(Boolean).join(' ')
 }
 
-const toNumber = (lease, config) => {
+export const toNumber = (lease, config) => {
   const t = config?.callTrackingConfig
   return {
     number: pretty(lease.number),
     city: place(lease.region),
     labels: lease.labels || [],
     status: lease.status || '',
+    autoRenew: lease.autoRenew !== false,
     renews: lease.leaseEnd ? new Date(lease.leaseEnd).toISOString() : '',
     type: config?.configType || '',
-    forwardTo: (t?.transferNumbers || []).map(pretty),
+    forwardTo: config?.configType === 'IVR' ? [...new Set(readConfig(config).voice.options.map((o) => o.to))] : (t?.transferNumbers || []).map(pretty),
     whisper: Boolean(t?.whisperSoundId),
     greeting: Boolean(t?.introSoundId),
     screen: Boolean(t?.screen),

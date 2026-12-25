@@ -120,6 +120,17 @@ test('assigning and clearing a number', async () => {
   assert.equal(fake.writes[1].records[0].fields.Status, 'Assigned - Trial')
 })
 
+test('a CallFire number gets one Airtable record, and its own website wins over the territory', async () => {
+  const give = (number) => ask({ action: 'assignNumber', number, siteId: ids.site, partnerId: '', status: 'In CallFire' })
+  await give('(559) 555-0110')
+  await give('5595550110')
+  assert.deepEqual(fake.writes.map((w) => w.method), ['POST', 'PATCH'])
+  assert.deepEqual(fake.writes[0].records[0].fields, { 'Tracking Number': '(559) 555-0110', Provider: 'CallFire', Partner: [], Status: 'Available', Site: [ids.site] })
+  assert.equal(shape(fake.tables, now).numbers.find((n) => n.number === '(559) 555-0110').site, 'Appliance Heros')
+  assert.equal((await give('123')).status, 400)
+  assert.equal((await ask({ action: 'assignNumber', number: '5595550110', siteId: 'x', partnerId: '' })).status, 400)
+})
+
 test('a refused token is explained, and no token means not connected', async () => {
   globalThis.fetch = async () => Response.json({}, { status: 403 })
   const res = await ask()
