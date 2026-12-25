@@ -7,29 +7,38 @@ export const configured = () => Boolean(process.env.CALLFIRE_LOGIN && process.en
 
 const credentials = () => [process.env.CALLFIRE_LOGIN, process.env.CALLFIRE_PASSWORD].map((v) => (v || '').trim())
 
-// Says what looks wrong with the saved login without showing any of it. CallFire's generated pairs are short codes of letters and digits.
-function refusal(status) {
+// Explains a refusal in CallFire's own words. The log line carries the shape of the saved login, never the login itself.
+async function refusal(path, res) {
   const [login, password] = credentials()
-  const code = /^[a-z0-9]+$/i
-  const why = login.includes('@')
-    ? 'CALLFIRE_LOGIN is an email address. It needs the login CallFire generates under Settings, API Access'
-    : !code.test(login)
-      ? 'CALLFIRE_LOGIN has characters a generated API login does not have. Copy it again from CallFire under Settings, API Access'
-      : !code.test(password)
-        ? 'CALLFIRE_PASSWORD has characters a generated API password does not have. Copy it again from CallFire under Settings, API Access'
-        : login === password
-          ? 'CALLFIRE_LOGIN and CALLFIRE_PASSWORD are the same. They should be two different codes'
-          : 'Both values look like API codes, so check that they are a matching pair, not swapped, and still switched on under Settings, API Access in CallFire'
-  return `CallFire refused the login (code ${status}). ${why}`
+  const body = await res.text().catch(() => '')
+  let said = ''
+  try {
+    said = JSON.parse(body).message || ''
+  } catch {
+    said = /<html/i.test(body) ? 'a web page instead of an API reply' : body
+  }
+  for (const secret of [login, password]) said = said.replaceAll(secret, '…')
+  said = said.replace(/\s+/g, ' ').trim().slice(0, 200)
+
+  const looks = (v) => `${v.length} characters, ${/^[a-f0-9]+$/i.test(v) ? 'plain code' : v.includes('@') ? 'email' : /^[a-z0-9]+$/i.test(v) ? 'letters and digits' : 'has symbols or spaces'}`
+  console.warn(`CallFire refused ${path}: ${res.status}, said "${said}", from ${res.headers.get('server') || 'unknown'}. Login: ${looks(login)}. Password: ${looks(password)}. Same value: ${login === password}`)
+
+  const why = res.status === 403 ? 'It says this login is not allowed to do that' : 'It says the login is not valid'
+  return `CallFire refused the request (code ${res.status}). ${why}${said ? `: "${said.replace(/\.$/, '')}"` : ''}`
 }
 
 export async function call(path, query = {}, timeout = 8000) {
   const res = await fetch(`${API}${path}?${new URLSearchParams(query)}`, {
-    headers: { Authorization: `Basic ${Buffer.from(credentials().join(':')).toString('base64')}` },
+    headers: {
+      Authorization: `Basic ${Buffer.from(credentials().join(':')).toString('base64')}`,
+      Accept: path.endsWith('.mp3') ? 'audio/mpeg' : 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'middleman-hq/1.0',
+    },
     signal: AbortSignal.timeout(timeout),
   }).catch(() => null)
   if (!res) throw new Error('CallFire did not answer. Try again in a minute')
-  if (res.status === 401 || res.status === 403) throw new Error(refusal(res.status))
+  if (res.status === 401 || res.status === 403) throw new Error(await refusal(path, res))
   if (!res.ok) throw new Error(`CallFire did not accept that request (${path.split('/').slice(1, 3).join(' ')}, code ${res.status})`)
   return res
 }

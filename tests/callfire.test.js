@@ -50,17 +50,17 @@ test('a broken call log still shows the numbers', async () => {
   assert.match(a.error, /calls, code 400/)
 })
 
-test('a refused login is explained, and no login means not connected', async () => {
-  globalThis.fetch = async () => Response.json({}, { status: 401 })
-  const refused = await read()
-  assert.equal(refused.connected, false)
-  assert.equal(refused.error.match(/refused the login/g).length, 1)
-  for (const [login, password, hint] of [['me@x.com', 'secret1', /is an email address/], ['a1b2', 'my pass!', /PASSWORD has characters/], ['a1b2', 'a1b2', /are the same/], ['a1b2', 'c3d4', /matching pair/]]) {
-    Object.assign(process.env, { CALLFIRE_LOGIN: login, CALLFIRE_PASSWORD: password })
-    const { error } = await read()
-    assert.match(error, hint)
-    assert.ok(!error.includes(login) && !error.includes(password))
+test('a refusal gives the code and CallFire\'s words, and never the login', async (t) => {
+  const log = t.mock.method(console, 'warn', () => {})
+  Object.assign(process.env, { CALLFIRE_LOGIN: 'a1b2c3', CALLFIRE_PASSWORD: 'd4e5f6' })
+  for (const [status, body, expected] of [[401, { message: 'No user a1b2c3.' }, /code 401.*not valid: "No user …"$/], [403, { message: '' }, /code 403.*not allowed to do that$/]]) {
+    globalThis.fetch = async () => Response.json(body, { status })
+    const refused = await read()
+    assert.equal(refused.connected, false)
+    assert.match(refused.error, expected)
   }
+  assert.ok(log.mock.calls.length)
+  assert.ok(!/a1b2c3|d4e5f6/.test(log.mock.calls.map((c) => c.arguments.join()).join()))
   delete process.env.CALLFIRE_LOGIN
   assert.deepEqual(await read(), { connected: false })
 })
