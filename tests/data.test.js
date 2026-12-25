@@ -1,0 +1,95 @@
+import test, { beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import api from '../netlify/functions/airtable.js'
+import { sessionCookie } from '../netlify/lib/session.js'
+import { shape } from '../netlify/lib/shape.js'
+import { base, fakeAirtable, ids } from './fixtures.js'
+
+const now = new Date('2026-12-25T08:00:00Z')
+
+let fake
+beforeEach(() => {
+  Object.assign(process.env, { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 's', ADMIN_GITHUB_USERS: 'boss', SESSION_SECRET: 'x'.repeat(32), AIRTABLE_TOKEN: 't', AIRTABLE_BASE_ID: 'app1' })
+  fake = fakeAirtable()
+  globalThis.fetch = fake.handler
+})
+
+const ask = (body, headers = {}) => api(new Request('https://hq.example/api/data', {
+  method: body ? 'POST' : 'GET',
+  headers: { cookie: sessionCookie({ id: 1, login: 'boss' }).split(';')[0], 'content-type': 'application/json', ...headers },
+  body: body && JSON.stringify(body),
+}))
+
+test('links between tables are followed', () => {
+  const d = shape(base(), now)
+  assert.equal(d.territories[0].place, 'Fargo ND')
+  assert.equal(d.territories[0].partner, 'North Plumbing')
+  assert.deepEqual([d.websites[0].repo, d.websites[0].cities], ['Jusharra/applianceheros', 1])
+  assert.deepEqual([d.calls[0].status, d.calls[1].status, d.calls[1].site, d.calls[1].tracking], ['Missed', 'Answered', 'Appliance Heros', '(701) 555-0199'])
+  assert.equal(d.numbers[0].calls, 2)
+})
+
+test('money adds up', () => {
+  const d = shape(base(), now)
+  const [p] = d.partners
+  assert.deepEqual([p.jobs, p.jobValue, p.commissionPct, p.unpaid, p.paid, p.calls], [2, 3000, 15, 300, 150, 1])
+  assert.deepEqual(d.revenueSeries.map((x) => [x.m, x.v]), [['Jul', 0], ['Aug', 0], ['Sep', 0], ['Oct', 0], ['Nov', 75], ['Dec', 150]])
+})
+
+test('partner deals stay out of leads, and repeat customers are one client', () => {
+  const d = shape(base(), now)
+  assert.deepEqual(d.leads.map((l) => l.name).sort(), ['Ann', 'Bob', 'Bob'])
+  assert.equal(d.clients.length, 1)
+  assert.deepEqual([d.clients[0].spent, d.clients[0].last, d.clients[0].follow], [3000, '2026-12-18', 'Repeat customer'])
+})
+
+test('alerts come from real records', () => {
+  assert.deepEqual(shape(base(), now).notifications.map((n) => n.title), ['Free calls used up', 'Commission unpaid', 'New customer lead', 'Call Ann back'])
+})
+
+test('an empty base gives empty pages, not a crash', () => {
+  const empty = Object.fromEntries(Object.keys(base()).map((t) => [t, []]))
+  const d = shape(empty, now)
+  assert.equal(d.leads.length + d.partners.length + d.calls.length + d.notifications.length, 0)
+})
+
+test('reading and writing need a sign-in', async () => {
+  assert.equal((await ask(null, { cookie: '' })).status, 401)
+  assert.equal((await ask({ action: 'moveLead', id: ids.lead, stage: 'Booked' }, { cookie: '' })).status, 401)
+  assert.equal(fake.writes.length, 0)
+})
+
+test('moving a lead writes only its stage', async () => {
+  assert.equal((await ask({ action: 'moveLead', id: ids.lead, stage: 'Booked' })).status, 200)
+  assert.deepEqual(fake.writes, [{ method: 'PATCH', table: 'Opportunities', records: [{ id: ids.lead, fields: { Stage: 'Booked' } }] }])
+})
+
+test('bad changes are refused before Airtable sees them', async () => {
+  for (const body of [{ action: 'moveLead', id: ids.lead, stage: 'Nope' }, { action: 'moveLead', id: '../x', stage: 'Booked' }, { action: 'constructor' }, { action: 'addLeads', rows: [] }, { action: 'addLeads', rows: Array(201).fill({}) }]) {
+    assert.equal((await ask(body)).status, 400)
+  }
+  assert.equal((await ask({ action: 'moveLead', id: ids.lead, stage: 'Booked' }, { 'content-type': 'text/plain' })).status, 415)
+  assert.equal(fake.writes.length, 0)
+})
+
+test('an import is saved in batches of ten and its city survives', async () => {
+  assert.equal((await ask({ action: 'addLeads', rows: Array.from({ length: 12 }, (_, i) => ({ name: 'P' + i, city: 'Bend OR', value: 90 })) })).status, 200)
+  assert.deepEqual(fake.writes.map((w) => w.records.length), [10, 2])
+  assert.equal(shape(fake.tables, now).leads.find((l) => l.name === 'P3').city, 'Bend OR')
+})
+
+test('assigning and clearing a number', async () => {
+  await ask({ action: 'assignNumber', id: ids.number, partnerId: '', forwardTo: '', whisper: '', status: 'Assigned - Trial' })
+  assert.deepEqual(fake.writes[0].records[0].fields, { Partner: [], 'Forwards To': '', 'Whisper Message': '', Status: 'Available' })
+  await ask({ action: 'assignNumber', id: ids.number, partnerId: ids.partner, forwardTo: '(701) 555-0123', whisper: 'Hi', status: 'Available' })
+  assert.equal(fake.writes[1].records[0].fields.Status, 'Assigned - Trial')
+})
+
+test('a refused token is explained, and no token means not connected', async () => {
+  globalThis.fetch = async () => Response.json({}, { status: 403 })
+  const res = await ask()
+  assert.equal(res.status, 502)
+  assert.match((await res.json()).error, /refused the token/)
+  delete process.env.AIRTABLE_TOKEN
+  assert.equal((await ask()).status, 501)
+})

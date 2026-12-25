@@ -105,7 +105,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:#ffffff08}
 .mini th,.mini td{padding:8px 6px;font-size:12px}
 
 /* board */
-.board{display:grid;grid-template-columns:repeat(6,minmax(158px,1fr));gap:12px;overflow-x:auto;padding-bottom:10px}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(180px,1fr);gap:12px;overflow-x:auto;padding-bottom:10px}
 .col{background:#ffffff05;border:1px solid var(--line);border-radius:14px;padding:10px;min-height:260px}
 .col h4{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);margin:4px 4px 10px;display:flex;justify-content:space-between}
 .col h4 em{font-style:normal;color:var(--mut)}
@@ -169,7 +169,6 @@ button.card{display:block;width:100%;text-align:left;font:inherit;color:inherit}
 .card.click:hover,.site:hover{transform:none}
 .scrim{position:fixed;inset:0;background:#000a;z-index:55}
 .card,.modal{border-radius:12px}
-@media(max-width:1200px){.board{grid-template-columns:repeat(6,200px)}}
 @media(max-width:720px){
   .sidebar{position:fixed;z-index:60;left:0;top:0;transform:translateX(-105%);visibility:hidden;transition:transform .25s,visibility .25s}
   .sidebar.open{transform:none;visibility:visible}
@@ -184,3 +183,5 @@ button.card{display:block;width:100%;text-align:left;font:inherit;color:inherit}
 .orbs{position:absolute;inset:0}
 .drawer{width:min(540px,100vw)}
 .drawer .mini{display:block;overflow-x:auto}
+.err.stale{margin:14px 28px 0}.err .link{background:none;border:0;padding:0;margin:0;cursor:pointer;font:inherit}
+button.toast{color:var(--text);cursor:pointer;font:inherit;z-index:70}

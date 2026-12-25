@@ -1,29 +1,80 @@
-// Server-side proxy to Airtable. The token never reaches the browser.
-// GET /.netlify/functions/airtable?table=Calls
+// The site's only door to Airtable. The token stays here and never reaches the browser.
 // Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
+//   GET  /api/data  -> everything the pages show
+//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber', ... }
 import { getUser } from '../lib/session.js'
+import { AirtableError, configured, create, list, update } from '../lib/airtable.js'
+import { shape } from '../lib/shape.js'
+import { LEAD_STAGES } from '../../src/lib/stages.js'
 
-const BASE = process.env.AIRTABLE_BASE_ID
+export const config = { path: '/api/data' }
+
+const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger']
+const MAX_CALLS = 1000
+const MAX_IMPORT = 200
+
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
+const isId = (v) => /^rec[A-Za-z0-9]{14}$/.test(v)
+const text = (v, max = 200) => String(v ?? '').trim().slice(0, max)
+
+const actions = {
+  async moveLead({ id, stage }) {
+    if (!isId(id) || !LEAD_STAGES.includes(stage)) return 'Unknown lead or stage'
+    await update('Opportunities', id, { Stage: stage })
+  },
+
+  async addLeads({ rows }) {
+    if (!Array.isArray(rows) || !rows.length) return 'That file has no leads in it'
+    if (rows.length > MAX_IMPORT) return `Import up to ${MAX_IMPORT} leads at a time`
+    await create('Opportunities', rows.map((r) => {
+      const name = text(r.name) || 'Imported lead'
+      const service = text(r.service)
+      const value = Number(r.value)
+      return {
+        Opportunity: service ? `${name} - ${service}` : name,
+        Pipeline: 'Customer Leads',
+        Stage: LEAD_STAGES.includes(r.stage) ? r.stage : 'New Lead',
+        'Contact Name': name,
+        ...(service && { Service: service }),
+        ...(text(r.phone) && { 'Contact Phone': text(r.phone, 40) }),
+        ...(text(r.email) && { 'Contact Email': text(r.email) }),
+        ...(value > 0 && { Value: value }),
+        ...(text(r.city) && { Notes: `City: ${text(r.city).replace(/\s+/g, ' ')}` }),
+      }
+    }))
+  },
+
+  async assignNumber({ id, partnerId, forwardTo, whisper, status }) {
+    if (!isId(id) || (partnerId && !isId(partnerId))) return 'Unknown number or partner'
+    const keep = ['Assigned - Trial', 'Assigned - Paid'].includes(status)
+    await update('Phone Numbers', id, {
+      Partner: partnerId ? [partnerId] : [],
+      'Forwards To': text(forwardTo, 40),
+      'Whisper Message': text(whisper, 500),
+      Status: status === 'Retired' ? 'Retired' : partnerId ? (keep ? status : 'Assigned - Trial') : 'Available',
+    })
+  },
+}
 
 export default async (req) => {
-  if (!getUser(req)) return Response.json({ error: 'Not signed in' }, { status: 401 })
-  const token = process.env.AIRTABLE_TOKEN
-  if (!token || !BASE) return Response.json({ error: 'Airtable is not configured' }, { status: 501 })
+  if (!getUser(req)) return json({ error: 'Not signed in' }, 401)
+  if (!configured()) return json({ error: 'Airtable is not connected yet' }, 501)
 
-  const table = new URL(req.url).searchParams.get('table')
-  const allowed = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Opportunities', 'Calls', 'Phone Numbers', 'Revenue Ledger', 'Payouts', 'Google Listings', 'Keywords', 'Backlinks', 'Rank History', 'Activities']
-  if (!allowed.includes(table)) return Response.json({ error: 'Unknown table' }, { status: 400 })
+  try {
+    if (req.method === 'GET') {
+      const [calls, ...rest] = await Promise.all([list('Calls', { sort: 'Call Time', max: MAX_CALLS }), ...TABLES.map((t) => list(t))])
+      return json(shape({ Calls: calls, ...Object.fromEntries(TABLES.map((t, i) => [t, rest[i]])) }))
+    }
+    if (req.method !== 'POST') return json({ error: 'Use GET or POST' }, 405)
+    if (!req.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Send JSON' }, 415)
 
-  const records = []
-  let offset
-  do {
-    const u = new URL(`https://api.airtable.com/v0/${BASE}/${encodeURIComponent(table)}`)
-    if (offset) u.searchParams.set('offset', offset)
-    const res = await fetch(u, { headers: { Authorization: `Bearer ${token}` } })
-    if (!res.ok) return Response.json({ error: 'Airtable error', status: res.status }, { status: 502 })
-    const j = await res.json()
-    records.push(...j.records)
-    offset = j.offset
-  } while (offset)
-  return Response.json({ records })
+    const body = await req.json().catch(() => null)
+    if (!body || !Object.hasOwn(actions, body.action)) return json({ error: 'Unknown change' }, 400)
+    const problem = await actions[body.action](body)
+    return problem ? json({ error: problem }, 400) : json({ ok: true })
+  } catch (e) {
+    if (!(e instanceof AirtableError)) throw e
+    const partly = e.made ? `. ${e.made} leads were added before it stopped` : ''
+    return json({ error: e.message + partly }, 502)
+  }
 }

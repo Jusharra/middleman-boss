@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
+import { DataProvider } from './lib/data'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -19,22 +20,24 @@ function Gate() {
   if (!ready) return <div className="boot">Loading…</div>
   if (!user) return <Login />
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
-        <Route path="calls" element={<Calls />} />
-        <Route path="leads" element={<Leads />} />
-        <Route path="websites" element={<Websites />} />
-        <Route path="numbers" element={<Numbers />} />
-        <Route path="buy" element={<BuyNumber />} />
-        <Route path="campaigns" element={<Campaigns />} />
-        <Route path="clients" element={<Clients />} />
-        <Route path="partners" element={<Partners />} />
-        <Route path="assistants" element={<Assistants />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <DataProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="calls" element={<Calls />} />
+          <Route path="leads" element={<Leads />} />
+          <Route path="websites" element={<Websites />} />
+          <Route path="numbers" element={<Numbers />} />
+          <Route path="buy" element={<BuyNumber />} />
+          <Route path="campaigns" element={<Campaigns />} />
+          <Route path="clients" element={<Clients />} />
+          <Route path="partners" element={<Partners />} />
+          <Route path="assistants" element={<Assistants />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </DataProvider>
   )
 }
 

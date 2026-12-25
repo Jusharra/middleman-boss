@@ -1,13 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { leads as seed, leadStages } from '../data/mock'
+import { useData } from '../lib/data'
+import { LEAD_STAGES } from '../lib/stages'
 import { Badge, Drawer, PageHead, ViewToggle, downloadCsv, money, parseCsv } from '../components/ui'
 
-const tone = { New: 'gold', Contacted: 'gray', Booked: 'blue', Done: 'green', Paid: 'green', Lost: 'red' }
+const tone = { 'New Lead': 'gold', 'Quote Needed': 'gold', 'Quote Sent': 'blue', Booked: 'blue', 'Job Done': 'green', Won: 'green', Paid: 'green', Lost: 'red' }
 
 export default function Leads() {
   const [params] = useSearchParams()
-  const [rows, setRows] = useState(seed)
+  const { leads: rows, live, change } = useData()
+  const leadStages = [...new Set([...LEAD_STAGES, ...rows.map((l) => l.stage)])]
+  const [msg, setMsg] = useState('')
   const [view, setView] = useState('board')
   const [stage, setStage] = useState('All')
   const [q, setQ] = useState(params.get('q') || '')
@@ -19,9 +22,21 @@ export default function Leads() {
     [rows, stage, q],
   )
 
+  const save = async (patch, body, done) => {
+    setMsg('')
+    try {
+      await change(patch, body)
+      if (done) setMsg(done)
+    } catch (e) {
+      setMsg(`Not saved. ${e.message}.`)
+      setOpen(null)
+    }
+  }
+
   const move = (id, s) => {
-    setRows(rows.map((l) => (l.id === id ? { ...l, stage: s } : l)))
+    if (rows.find((l) => l.id === id)?.stage === s) return
     setOpen((o) => (o ? { ...o, stage: s } : o))
+    save((d) => ({ leads: d.leads.map((l) => (l.id === id ? { ...l, stage: s } : l)) }), { action: 'moveLead', id, stage: s })
   }
 
   const importCsv = async (e) => {
@@ -32,13 +47,15 @@ export default function Leads() {
       name: r.name || r.Name || 'Imported lead',
       service: r.service || r.Service || '',
       city: r.city || r.City || '',
-      stage: leadStages.includes(r.stage) ? r.stage : 'New',
-      value: Number(r.value || 0),
+      stage: LEAD_STAGES.find((s) => s === (r.stage || r.Stage)) || 'New Lead',
+      value: Number(String(r.value || r.Value || '').replace(/[$,]/g, '')) || 0,
+      phone: r.phone || r.Phone || '',
+      email: r.email || r.Email || '',
       partner: r.partner || '',
       date: new Date().toISOString().slice(0, 10),
     }))
-    setRows([...data, ...rows])
     e.target.value = ''
+    save((d) => ({ leads: [...data, ...d.leads] }), { action: 'addLeads', rows: data }, `${data.length} leads ${live ? 'saved to Airtable' : 'added to this demo'}.`)
   }
 
   const Card = ({ l }) => (
@@ -65,7 +82,8 @@ export default function Leads() {
         </select>
       </div>
 
-      {view === 'board' && (
+      {!rows.length && <div className="card muted">No leads yet. Import a CSV, or add them in Airtable under Opportunities with the Customer Leads pipeline.</div>}
+      {!!rows.length && view === 'board' && (
         <div className="board reveal">
           {leadStages.map((s) => (
             <div key={s} className="col" onDragOver={(e) => e.preventDefault()} onDrop={(e) => move(e.dataTransfer.getData('id'), s)}>
@@ -76,7 +94,7 @@ export default function Leads() {
         </div>
       )}
       {view === 'cards' && <div className="grid3 reveal">{list.map((l) => <Card key={l.id} l={l} />)}</div>}
-      {view === 'list' && (
+      {!!rows.length && view === 'list' && (
         <div className="card tablecard reveal">
           <table>
             <thead><tr><th>Name</th><th>Service</th><th>City</th><th>Partner</th><th>Value</th><th>Stage</th><th>Date</th></tr></thead>
@@ -96,8 +114,9 @@ export default function Leads() {
         {open && (
           <>
             <div className="kv">
-              <span>Service</span><b>{open.service}</b>
-              <span>City</span><b>{open.city}</b>
+              <span>Service</span><b>{open.service || '—'}</b>
+              <span>City</span><b>{open.city || '—'}</b>
+              {open.phone && <><span>Phone</span><b><a href={`tel:${open.phone}`}>{open.phone}</a></b></>}
               <span>Partner</span><b>{open.partner || 'Not assigned'}</b>
               <span>Value</span><b>{money(open.value)}</b>
               <span>Created</span><b>{open.date}</b>
@@ -111,6 +130,7 @@ export default function Leads() {
           </>
         )}
       </Drawer>
+      {msg && <button className="toast" onClick={() => setMsg('')}>{msg}</button>}
     </>
   )
 }

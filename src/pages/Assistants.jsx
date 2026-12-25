@@ -1,4 +1,4 @@
-import { assistants } from '../data/mock'
+import { assistants } from '../data/plans'
 import { Badge, PageHead } from '../components/ui'
 
 export default function Assistants() {

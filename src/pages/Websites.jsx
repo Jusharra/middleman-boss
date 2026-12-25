@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { websites, territories } from '../data/mock'
+import { useData } from '../lib/data'
 import { Badge, PageHead, ViewToggle } from '../components/ui'
 
 export default function Websites() {
+  const { websites } = useData()
   const [view, setView] = useState('cards')
-  const tone = (s) => (s === 'Live' ? 'green' : 'gold')
+  const tone = (s) => ({ Live: 'green', Building: 'gold' })[s]
   return (
     <>
       <PageHead title="Websites" sub={`${websites.length} sites`}>
@@ -17,11 +18,14 @@ export default function Websites() {
               <div className="rowline"><h3>{w.name}</h3><Badge tone={tone(w.status)}>{w.status}</Badge></div>
               <p className="muted">{w.note}</p>
               <div className="kv">
-                <span>Repo</span><b>{w.repo}</b>
+                <span>Repo</span><b>{w.repo || '—'}</b>
                 <span>Cities</span><b>{w.cities}</b>
-                <span>Territories</span><b>{territories.filter((t) => t.site === w.name).length}</b>
+                <span>Territories</span><b>{w.territories}</b>
               </div>
-              <a className="link" href={`https://github.com/${w.repo}`} target="_blank" rel="noreferrer">Open repo →</a>
+              <div className="row">
+                {w.url && <a className="link" href={w.url} target="_blank" rel="noreferrer">Open site →</a>}
+                {w.repo && <a className="link" href={`https://github.com/${w.repo}`} target="_blank" rel="noreferrer">Open repo →</a>}
+              </div>
             </div>
           ))}
         </div>

@@ -1,6 +1,4 @@
-import { calls, clients, leads, numbers, partners, websites } from '../data/mock'
-
-const index = [
+const index = ({ leads, clients, partners, websites, numbers, calls }) => [
   ...leads.map((l) => ({ id: l.id, type: 'Lead', label: l.name, sub: `${l.service}, ${l.city}`, to: `/leads?q=${encodeURIComponent(l.name)}` })),
   ...clients.map((c) => ({ id: c.id, type: 'Client', label: c.name, sub: `${c.service}, ${c.city}`, to: `/clients?q=${encodeURIComponent(c.name)}` })),
   ...partners.map((p) => ({ id: p.id, type: 'Partner', label: p.company, sub: p.stage, to: '/partners' })),
@@ -9,8 +7,8 @@ const index = [
   ...calls.map((c) => ({ id: c.id, type: 'Call', label: c.caller, sub: `${c.site}, ${c.city}`, to: `/calls?q=${encodeURIComponent(c.caller)}` })),
 ]
 
-export function findAll(q) {
+export function findAll(data, q) {
   const t = q.trim().toLowerCase()
   if (t.length < 2) return []
-  return index.filter((x) => `${x.type} ${x.label} ${x.sub}`.toLowerCase().includes(t)).slice(0, 8)
+  return index(data).filter((x) => `${x.type} ${x.label} ${x.sub}`.toLowerCase().includes(t)).slice(0, 8)
 }

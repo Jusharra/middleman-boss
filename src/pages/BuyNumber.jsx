@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { availableNumbers } from '../data/mock'
+import { useData } from '../lib/data'
 import { Badge, PageHead } from '../components/ui'
 
 export default function BuyNumber() {
+  const { live } = useData()
   const [area, setArea] = useState('')
   const [bought, setBought] = useState([])
   const [msg, setMsg] = useState('')
@@ -22,6 +24,15 @@ export default function BuyNumber() {
     } catch (e) {
       setMsg(e.message + '. Nothing was purchased.')
     }
+  }
+
+  if (live) {
+    return (
+      <>
+        <PageHead title="Buy a Number" sub="Lease a CallFire tracking number for a new territory" />
+        <div className="card muted">CallFire is not connected yet. Once it is, you can search and lease numbers here.</div>
+      </>
+    )
   }
 
   return (

@@ -1,17 +1,30 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { numbers as seed, partners } from '../data/mock'
+import { useData } from '../lib/data'
 import { Badge, Info, Modal, PageHead } from '../components/ui'
 
-const tone = { Forwarding: 'green', 'Free trial': 'gold', Unassigned: 'gray', Paused: 'red' }
+const tone = { 'Assigned - Paid': 'green', 'Assigned - Trial': 'gold', Retired: 'red' }
 
 export default function Numbers() {
-  const [rows, setRows] = useState(seed)
+  const { numbers: rows, partners, live, change } = useData()
   const [edit, setEdit] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const save = () => {
-    setRows(rows.map((n) => (n.id === edit.id ? { ...edit, status: edit.partner ? (edit.status === 'Unassigned' ? 'Forwarding' : edit.status) : 'Unassigned' } : n)))
-    setEdit(null)
+  const save = async () => {
+    const { id, partnerId, forwardTo, whisper, status } = edit
+    const partner = partners.find((p) => p.id === partnerId)?.company || ''
+    const next = status === 'Retired' ? status : !partnerId ? 'Available' : status === 'Available' ? 'Assigned - Trial' : status
+    setBusy(true)
+    setErr('')
+    try {
+      await change((d) => ({ numbers: d.numbers.map((n) => (n.id === id ? { ...edit, partner, status: next } : n)) }), { action: 'assignNumber', id, partnerId, forwardTo, whisper, status })
+      setEdit(null)
+    } catch (e) {
+      setErr(`Not saved. ${e.message}.`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -19,19 +32,19 @@ export default function Numbers() {
       <PageHead title="Active Numbers" sub={`${rows.length} tracking numbers`}>
         <Link to="/buy" className="btn">Buy a number</Link>
       </PageHead>
+      {!rows.length && <div className="card muted">No tracking numbers yet. Add them in Airtable under Phone Numbers and they show up here.</div>}
       <div className="grid3">
         {rows.map((n) => (
           <div key={n.id} className="card reveal">
             <div className="rowline"><h3>{n.number}</h3><Badge tone={tone[n.status]}>{n.status}</Badge></div>
-            <p className="muted">{n.site} · {n.city}</p>
+            <p className="muted">{[n.site, n.city].filter(Boolean).join(' · ') || 'No territory yet'}</p>
             <div className="kv">
               <span>Partner</span><b>{n.partner || 'Not assigned'}</b>
               <span>Forwards to</span><b>{n.forwardTo || '—'}</b>
-              <span>Whisper <Info text="A short message the partner hears before the call connects, so they know it came from your site." /></span><b>{n.whisper ? 'On' : 'Off'}</b>
-              <span>Recording</span><b>{n.recording ? 'On' : 'Off'}</b>
+              <span>Whisper <Info text="A short message the partner hears before the call connects, so they know it came from your site." /></span><b>{n.whisper ? 'Set' : 'None'}</b>
               <span>Calls</span><b>{n.calls}</b>
             </div>
-            <button className="btn ghost" onClick={() => setEdit({ ...n })}>Assign / forward</button>
+            <button className="btn ghost" onClick={() => { setErr(''); setEdit({ ...n }) }}>Assign / forward</button>
           </div>
         ))}
       </div>
@@ -39,18 +52,20 @@ export default function Numbers() {
         {edit && (
           <div className="form">
             <label>Partner
-              <select value={edit.partner} onChange={(e) => setEdit({ ...edit, partner: e.target.value })}>
+              <select value={edit.partnerId} onChange={(e) => setEdit({ ...edit, partnerId: e.target.value })}>
                 <option value="">Not assigned</option>
-                {partners.map((p) => <option key={p.id}>{p.company}</option>)}
+                {partners.map((p) => <option key={p.id} value={p.id}>{p.company}</option>)}
               </select>
             </label>
             <label>Forward calls to
               <input value={edit.forwardTo} onChange={(e) => setEdit({ ...edit, forwardTo: e.target.value })} placeholder="(555) 555-5555" />
             </label>
-            <label className="check"><input type="checkbox" checked={edit.whisper} onChange={(e) => setEdit({ ...edit, whisper: e.target.checked })} /> Play whisper to partner</label>
-            <label className="check"><input type="checkbox" checked={edit.recording} onChange={(e) => setEdit({ ...edit, recording: e.target.checked })} /> Record calls (add a "may be recorded" greeting for callers)</label>
-            <p className="muted">Saved here in the demo only. Pushing this to CallFire needs the CallFire connection (see README).</p>
-            <button className="btn" onClick={save}>Save</button>
+            <label>Whisper message
+              <input value={edit.whisper} onChange={(e) => setEdit({ ...edit, whisper: e.target.value })} placeholder="New lead from your website" />
+            </label>
+            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'} Calls are not rerouted until CallFire is connected.</p>
+            {err && <div className="err">{err}</div>}
+            <button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
           </div>
         )}
       </Modal>

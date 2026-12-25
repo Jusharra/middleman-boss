@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import gsap from 'gsap'
 import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { notifications } from '../data/mock'
+import { useData } from '../lib/data'
 import { findAll } from '../lib/search'
 import { Tour } from './ui'
 
@@ -36,6 +36,8 @@ const untilt = (e) => {
 
 export default function Layout() {
   const { user, signOut, demoMode } = useAuth()
+  const data = useData()
+  const { notifications, live, error } = data
   const loc = useLocation()
   const nav2 = useNavigate()
   const main = useRef(null)
@@ -44,7 +46,7 @@ export default function Layout() {
   const [tour, setTour] = useState(false)
   const [q, setQ] = useState('')
   const [side, setSide] = useState(false)
-  const hits = findAll(q)
+  const hits = findAll(data, q)
   const go = (to) => {
     setQ('')
     nav2(to)
@@ -96,7 +98,7 @@ export default function Layout() {
         <NavLink to="/settings" className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
           <Gear size={17} className="ico" />Settings
         </NavLink>
-        {demoMode && <div className="demo">Demo data. Connect Airtable and GitHub login to go live.</div>}
+        {!live && <div className="demo">Sample data. {demoMode ? 'Set up GitHub login and Airtable' : 'Connect Airtable'} to see your own.</div>}
       </aside>
 
       <div className="content">
@@ -127,11 +129,12 @@ export default function Layout() {
           <button className="btn ghost guide" aria-label="Site guide" onClick={() => setTour(true)}><Compass size={16} /><span>Site guide</span></button>
           <div className="pop">
             <button data-tour="bell" className="iconbtn" onClick={() => { setBell(!bell); setMenu(false) }} aria-label="Notifications">
-              <Bell size={17} /><i className="dot" />
+              <Bell size={17} />{!!notifications.length && <i className="dot" />}
             </button>
             {bell && (
               <div className="popmenu notifs">
                 <h4>Notifications</h4>
+                {!notifications.length && <p className="muted">Nothing needs you right now.</p>}
                 {notifications.map((n) => (
                   <div key={n.id} className="notif">
                     <i className={`pip ${n.tone}`} />
@@ -158,6 +161,7 @@ export default function Layout() {
             )}
           </div>
         </header>
+        {error && <div className="err stale">{error}. You may be looking at older data. <button className="link" onClick={data.load}>Try again</button></div>}
         <main ref={main} onPointerMove={tilt} onPointerOut={untilt}>
           <Outlet key={loc.pathname + loc.search} />
         </main>

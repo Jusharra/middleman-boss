@@ -1,37 +1,39 @@
 import { useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
-import { calls } from '../data/mock'
+import { useData } from '../lib/data'
 import { Badge, PageHead, Modal, downloadCsv } from '../components/ui'
 
 const fmt = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '—')
 
 export default function Calls() {
+  const { calls } = useData()
   const [status, setStatus] = useState('All')
   const [site, setSite] = useState('All')
   const [q, setQ] = useState(useSearchParams()[0].get('q') || '')
   const [sel, setSel] = useState(null)
-  const sites = ['All', ...new Set(calls.map((c) => c.site))]
+  const sites = ['All', ...new Set(calls.map((c) => c.site).filter(Boolean))]
 
   const rows = useMemo(
     () => calls.filter((c) => (status === 'All' || c.status === status) && (site === 'All' || c.site === site) && (c.caller + c.city).toLowerCase().includes(q.toLowerCase())),
-    [status, site, q],
+    [calls, status, site, q],
   )
 
   return (
     <>
       <PageHead title="Calls" sub={`${rows.length} calls`}>
-        <button className="btn ghost" onClick={() => downloadCsv('calls.csv', rows.map(({ id, ...r }) => r))}>Export CSV</button>
+        <button className="btn ghost" onClick={() => downloadCsv('calls.csv', rows.map(({ id, numberId, partnerId, ...r }) => r))}>Export CSV</button>
       </PageHead>
       <div className="filters reveal">
         <input placeholder="Search caller or city" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
-          {['All', 'Answered', 'Missed', 'Voicemail'].map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
+          {['All', 'Answered', 'Missed'].map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
         </select>
         <select aria-label="Website" value={site} onChange={(e) => setSite(e.target.value)}>
           {sites.map((s) => <option key={s} value={s}>{s === 'All' ? 'All websites' : s}</option>)}
         </select>
       </div>
-      <div className="card tablecard reveal">
+      {!rows.length && <div className="card muted">{calls.length ? 'No calls match.' : 'No calls yet. They show up here once they are logged in Airtable.'}</div>}
+      {!!rows.length && <div className="card tablecard reveal">
         <table>
           <thead>
             <tr><th>Date</th><th>Caller</th><th>Website</th><th>City</th><th>Status</th><th>Duration</th><th>Recording</th><th>Job</th><th>Number</th></tr>
@@ -41,28 +43,28 @@ export default function Calls() {
               <tr key={c.id} onClick={() => setSel(c)} className="click">
                 <td>{new Date(c.date).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
                 <td>{c.caller}</td>
-                <td>{c.site}</td>
-                <td>{c.city}</td>
+                <td>{c.site || '—'}</td>
+                <td>{c.city || '—'}</td>
                 <td><Badge tone={c.status === 'Answered' ? 'green' : 'red'}>{c.status}</Badge></td>
                 <td>{fmt(c.duration)}</td>
-                <td>{c.recorded ? '▶' : '—'}</td>
+                <td>{c.recording ? <a href={c.recording} target="_blank" rel="noreferrer" aria-label="Play recording" onClick={(e) => e.stopPropagation()}>▶</a> : '—'}</td>
                 <td>{c.job ? <Badge tone="gold">Job</Badge> : '—'}</td>
-                <td>{c.tracking}</td>
+                <td>{c.tracking || '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
       <Modal open={!!sel} onClose={() => setSel(null)} title="Call details">
         {sel && (
           <div className="kv">
             <span>Caller</span><b>{sel.caller}</b>
-            <span>Website</span><b>{sel.site}</b>
-            <span>City</span><b>{sel.city}</b>
-            <span>Tracking number</span><b>{sel.tracking}</b>
+            <span>Website</span><b>{sel.site || '—'}</b>
+            <span>City</span><b>{sel.city || '—'}</b>
+            <span>Tracking number</span><b>{sel.tracking || '—'}</b>
             <span>Status</span><b>{sel.status}</b>
             <span>Duration</span><b>{fmt(sel.duration)}</b>
-            <span>Recording</span><b>{sel.recorded ? 'Available once CallFire is connected' : 'None'}</b>
+            <span>Recording</span><b>{sel.recording ? <a className="goldtxt" href={sel.recording} target="_blank" rel="noreferrer">Listen</a> : 'None'}</b>
           </div>
         )}
       </Modal>

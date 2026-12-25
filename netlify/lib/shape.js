@@ -1,0 +1,184 @@
+// Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
+const TZ = 'America/Los_Angeles'
+const day = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d)
+const sum = (rows, f) => rows.reduce((s, x) => s + (f(x) || 0), 0)
+const pct = (v) => Math.round((v || 0) * 10000) / 100
+
+const FINISHED = ['Job Done', 'Won', 'Paid']
+
+export function shape(raw, now = new Date()) {
+  const today = day(now)
+  const byId = Object.fromEntries(Object.values(raw).flat().map((r) => [r.id, r.fields]))
+  const first = (ids) => byId[ids?.[0]]
+
+  const territories = raw.Territories.map(({ id, fields: f }) => {
+    const city = first(f.City)
+    return {
+      id,
+      name: f.Territory || '',
+      nicheId: f.Niche?.[0],
+      siteId: f.Site?.[0],
+      partnerId: f['Current Partner']?.[0],
+      niche: first(f.Niche)?.Niche || '',
+      city: city?.City || '',
+      place: city ? [city.City, city.State].filter(Boolean).join(' ') : '',
+      site: first(f.Site)?.['Site Name'] || '',
+      stage: f.Stage || 'Research',
+      partner: first(f['Current Partner'])?.Company || '',
+      freeAllowed: f['Free Calls Allowed'] || 0,
+      freeUsed: f['Free Calls Used'] || 0,
+    }
+  })
+  const terr = Object.fromEntries(territories.map((t) => [t.id, t]))
+
+  const niches = raw.Niches.map(({ id, fields: f }) => ({
+    id, name: f.Niche || '', category: f.Category || '', urgency: f.Urgency || '', season: f['Peak Season'] || '', status: f.Status || 'Not set',
+  }))
+
+  const websites = raw.Sites.map(({ id, fields: f }) => {
+    const mine = territories.filter((t) => t.siteId === id)
+    return {
+      id,
+      name: f['Site Name'] || '',
+      repo: (f['GitHub Repo'] || '').replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''),
+      url: f['Custom Domain'] || f['Netlify URL'] || '',
+      status: f.Status || 'Not set',
+      cities: new Set(mine.map((t) => t.place).filter(Boolean)).size,
+      territories: mine.length,
+      note: f.Notes || '',
+    }
+  })
+
+  const calls = raw.Calls.map(({ id, createdTime, fields: f }) => {
+    const t = terr[f.Territory?.[0]]
+    const number = first(f['Tracking Number'])
+    return {
+      id,
+      date: f['Call Time'] || createdTime,
+      caller: f['Caller Number'] || 'Unknown caller',
+      site: t?.site || '',
+      city: t?.place || '',
+      status: f.Answered ? 'Answered' : 'Missed',
+      outcome: f.Outcome || '',
+      duration: Math.round(f.Duration || 0),
+      recording: f['Recording URL'] || '',
+      job: f.Outcome === 'Booked',
+      tracking: number?.['Tracking Number'] || '',
+      numberId: f['Tracking Number']?.[0],
+      partnerId: number?.Partner?.[0] || t?.partnerId,
+    }
+  }).sort((a, b) => b.date.localeCompare(a.date))
+
+  const place = (f) => terr[f['Source (Territory)']?.[0]]?.place || f.Notes?.match(/^City: (.+)$/m)?.[1] || ''
+  const partnerName = (f) => first(f.Partner)?.Company || ''
+  const service = (f) => f.Service || f.Opportunity || ''
+
+  const customers = raw.Opportunities.filter((r) => r.fields.Pipeline !== 'Partner Deals')
+  const leads = customers.map(({ id, createdTime, fields: f }) => ({
+    id,
+    name: f['Contact Name'] || f.Opportunity || 'Unnamed lead',
+    service: service(f),
+    city: place(f),
+    stage: f.Stage || 'New Lead',
+    value: f['Final Job Value'] || f.Value || 0,
+    partner: partnerName(f),
+    phone: f['Contact Phone'] || '',
+    date: day(new Date(createdTime)),
+  })).sort((a, b) => b.date.localeCompare(a.date))
+
+  const jobs = customers.filter(({ fields: f }) => f.Partner && (f['Job Status'] || f['Final Job Value'])).map(({ id, createdTime, fields: f }) => ({
+    id,
+    partnerId: f.Partner[0],
+    date: f['Job Date'] || day(new Date(createdTime)),
+    desc: f['Job Description'] || service(f),
+    total: f['Final Job Value'] || 0,
+    status: f['Job Status'] || 'Not Started',
+    pct: pct(f['Commission %']),
+    paid: f['Commission Payment'] === 'Paid',
+  })).sort((a, b) => b.date.localeCompare(a.date))
+
+  const partners = raw.Partners.map(({ id, fields: f }) => {
+    const mine = jobs.filter((j) => j.partnerId === id)
+    const cut = (j) => (j.total * j.pct) / 100
+    const deal = raw.Agreements.find((a) => a.fields.Partner?.includes(id) && a.fields.Status === 'Active')?.fields
+    const trials = territories.filter((t) => t.partnerId === id)
+    return {
+      id,
+      company: f.Company || 'Unnamed partner',
+      contact: f['Contact Name'] || '',
+      stage: f.Stage || 'Prospect',
+      calls: calls.filter((c) => c.partnerId === id && c.status === 'Answered').length,
+      jobs: mine.filter((j) => j.status === 'Done').length,
+      jobValue: sum(mine, (j) => j.total),
+      commissionPct: pct(deal?.['Commission %']),
+      paid: sum(mine.filter((j) => j.paid), cut),
+      unpaid: sum(mine.filter((j) => !j.paid && j.status === 'Done'), cut),
+      freeAllowed: sum(trials, (t) => t.freeAllowed),
+      freeUsed: sum(trials, (t) => t.freeUsed),
+    }
+  })
+
+  const numbers = raw['Phone Numbers'].map(({ id, fields: f }) => {
+    const t = terr[f.Territory?.[0]]
+    return {
+      id,
+      number: f['Tracking Number'] || '',
+      site: t?.site || '',
+      city: t?.place || '',
+      partnerId: f.Partner?.[0] || '',
+      partner: partnerName(f),
+      forwardTo: f['Forwards To'] || '',
+      status: f.Status || 'Available',
+      whisper: f['Whisper Message'] || '',
+      calls: calls.filter((c) => c.numberId === id).length,
+    }
+  })
+
+  // One client per customer: finished jobs grouped by phone, then email, then name.
+  const people = {}
+  for (const r of customers.filter((x) => FINISHED.includes(x.fields.Stage))) {
+    const f = r.fields
+    const key = f['Contact Phone']?.replace(/\D/g, '') || f['Contact Email']?.toLowerCase() || f['Contact Name']?.toLowerCase() || r.id
+    ;(people[key] ||= []).push(r)
+  }
+  const doneFor = new Set(raw.Activities.filter((a) => a.fields.Done).flatMap((a) => a.fields.Opportunity || []))
+  const clients = Object.values(people).map((rows) => {
+    const when = (r) => r.fields['Job Date'] || day(new Date(r.createdTime))
+    const [last] = rows.sort((a, b) => when(b).localeCompare(when(a)))
+    const f = last.fields
+    return {
+      id: last.id,
+      name: f['Contact Name'] || f.Opportunity || 'Unnamed client',
+      service: service(f),
+      city: place(f),
+      partner: partnerName(f),
+      spent: sum(rows, (r) => r.fields['Final Job Value'] || r.fields.Value),
+      last: when(last),
+      follow: rows.length > 1 ? 'Repeat customer' : doneFor.has(last.id) ? 'Followed up' : 'Follow up',
+      discount: Boolean(f['Repeat Discount Eligible']),
+    }
+  }).sort((a, b) => b.last.localeCompare(a.last))
+
+  const [y, m] = today.split('-').map(Number)
+  const revenueSeries = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 6 + i, 1))
+    const key = d.toISOString().slice(0, 7)
+    return {
+      m: d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
+      v: sum(raw['Revenue Ledger'].filter(({ fields: f }) => f.Status === 'Paid' && (f.Date?.slice(0, 7) || f.Period) === key), (r) => r.fields.Amount),
+    }
+  })
+
+  const notifications = [
+    ...territories.filter((t) => t.stage === 'Live - Free Trial' && t.freeAllowed && t.freeUsed >= t.freeAllowed)
+      .map((t) => ({ id: 'trial' + t.id, tone: 'red', title: 'Free calls used up', body: `${t.partner || 'Partner'}, ${t.name}: stop forwarding and pitch the deal`, time: '' })),
+    ...partners.filter((p) => p.unpaid > 0)
+      .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
+    ...leads.filter((l) => l.stage === 'New Lead')
+      .map((l) => ({ id: 'lead' + l.id, tone: 'gold', title: 'New customer lead', body: [l.name, l.service, l.city].filter(Boolean).join(', '), time: l.date })),
+    ...raw.Activities.filter(({ fields: f }) => f.Type === 'Task' && !f.Done)
+      .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
+  ].slice(0, 20)
+
+  return { niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
+}

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { partners, jobs } from '../data/mock'
+import { useData } from '../lib/data'
 import { Badge, Drawer, PageHead, ViewToggle, money, downloadCsv } from '../components/ui'
 
-const tone = { 'Live - Commission': 'green', 'Live - Free Trial': 'gold', 'Flat Fee': 'blue', Outreach: 'gray' }
+const tone = { Paying: 'green', Exclusive: 'blue', 'Free Trial': 'gold', Pitched: 'gold', Negotiating: 'gold', Churned: 'red' }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 // Commission is only owed once the job is done.
@@ -25,6 +25,7 @@ function openReport(p, rows) {
 }
 
 export default function Partners() {
+  const { partners, jobs } = useData()
   const [view, setView] = useState('cards')
   const [open, setOpen] = useState(null)
   const rows = open ? jobs.filter((j) => j.partnerId === open.id) : []
@@ -34,6 +35,7 @@ export default function Partners() {
       <PageHead title="Partners" sub="Click a partner for their jobs and statement">
         <ViewToggle value={view} onChange={setView} />
       </PageHead>
+      {!partners.length && <div className="card muted">No partners yet. Add them in Airtable under Partners and they show up here.</div>}
       {view === 'cards' ? (
         <div className="grid3">
           {partners.map((p) => (
@@ -48,7 +50,7 @@ export default function Partners() {
             </button>
           ))}
         </div>
-      ) : (
+      ) : !!partners.length && (
         <div className="card tablecard reveal">
           <table>
             <thead><tr><th>Partner</th><th>Stage</th><th>Calls</th><th>Jobs</th><th>Job value</th><th>Unpaid</th></tr></thead>
@@ -68,7 +70,7 @@ export default function Partners() {
           <>
             <div className="kv">
               <span>Stage</span><b>{open.stage}</b>
-              <span>Contact</span><b>{open.contact}</b>
+              <span>Contact</span><b>{open.contact || '—'}</b>
               <span>Commission rate</span><b>{open.commissionPct ? open.commissionPct + '%' : 'n/a'}</b>
               <span>Total job value</span><b>{money(open.jobValue)}</b>
               <span>Commission paid</span><b>{money(open.paid)}</b>

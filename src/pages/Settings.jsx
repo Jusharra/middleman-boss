@@ -1,9 +1,11 @@
 import { useAuth } from '../lib/auth'
+import { useData } from '../lib/data'
 import { Badge, PageHead } from '../components/ui'
 
 export default function Settings() {
   const { user, demoMode, signOut } = useAuth()
-  const connections = [['Airtable', 'Data'], ['CallFire', 'Numbers and calls'], ['Make', 'Automations'], ['GitHub', 'Login', !demoMode]]
+  const { live, error } = useData()
+  const connections = [['Airtable', 'Data', live && !error], ['CallFire', 'Numbers and calls'], ['Make', 'Automations'], ['GitHub', 'Login', !demoMode]]
 
   return (
     <>

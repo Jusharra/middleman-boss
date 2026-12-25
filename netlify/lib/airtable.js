@@ -1,0 +1,66 @@
+// Small Airtable client. Airtable allows 5 requests a second per base, so requests start at least 220 ms apart.
+const GAP = 220
+let next = 0
+
+const pace = async () => {
+  const now = Date.now()
+  const at = Math.max(now, next)
+  next = at + GAP
+  if (at > now) await new Promise((r) => setTimeout(r, at - now))
+}
+
+export class AirtableError extends Error {
+  constructor(status) {
+    super(
+      status === 401 || status === 403 || status === 404
+        ? 'Airtable refused the token. Check that it can read and write records in the Middleman Mafia HQ base'
+        : status === 429
+          ? 'Airtable is busy. Wait 30 seconds and try again'
+          : 'Airtable did not accept that request',
+    )
+    this.status = status
+  }
+}
+
+const call = async (table, { method = 'GET', query, body } = {}) => {
+  await pace()
+  const url = new URL(`https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/${encodeURIComponent(table)}`)
+  for (const [k, v] of query || []) url.searchParams.append(k, v)
+  const res = await fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${process.env.AIRTABLE_TOKEN}`, ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { body: JSON.stringify(body) }),
+  })
+  if (!res.ok) throw new AirtableError(res.status)
+  return res.json()
+}
+
+export const configured = () => Boolean(process.env.AIRTABLE_TOKEN && process.env.AIRTABLE_BASE_ID)
+
+export async function list(table, { sort, max = Infinity } = {}) {
+  const records = []
+  let offset
+  do {
+    const query = [['pageSize', '100']]
+    if (sort) query.push(['sort[0][field]', sort], ['sort[0][direction]', 'desc'])
+    if (offset) query.push(['offset', offset])
+    const page = await call(table, { query })
+    records.push(...page.records)
+    offset = page.offset
+  } while (offset && records.length < max)
+  return records.slice(0, max)
+}
+
+export const update = (table, id, fields) => call(table, { method: 'PATCH', body: { records: [{ id, fields }] } })
+
+export async function create(table, rows) {
+  let made = 0
+  try {
+    for (; made < rows.length; made += 10) {
+      await call(table, { method: 'POST', body: { records: rows.slice(made, made + 10).map((fields) => ({ fields })) } })
+    }
+  } catch (e) {
+    e.made = made
+    throw e
+  }
+}
