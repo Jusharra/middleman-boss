@@ -41,12 +41,17 @@ export const territories = [
   { id: 't9', nicheId: 'n2', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
 ]
 
+const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
 export const partners = [
-  { id: 'p1', company: 'Demo Roofing Co', contact: 'Sample Contact', stage: 'Paying', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
-  { id: 'p2', company: 'Demo Plumbing Pros', contact: 'Sample Contact', email: 'demo@example.com', phone: '', stage: 'Free Trial', freeAllowed: 3, freeUsed: 3, calls: 3, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
-  { id: 'p3', company: 'Demo Drain Masters', contact: 'Sample Contact', stage: 'Exclusive', calls: 41, jobs: 17, jobValue: 36400, commissionPct: 0, unpaid: 0, paid: 600 },
-  { id: 'p4', company: 'Demo Heating & Air', contact: 'Sample Contact', stage: 'Prospect', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0 },
-]
+  { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
+  { id: 'p2', company: 'Demo Plumbing Pros', stage: 'Free Trial', email: 'demo@example.com', industry: 'Water Heater', city: 'Columbia, SC', value: 600, site: 'Appliance Heros', siteId: 'w1', freeAllowed: 3, freeUsed: 3, calls: 3 },
+  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Sewer / Drain', city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400, paid: 600 },
+  { id: 'p4', company: 'Demo Heating & Air', stage: 'Prospect', industry: 'Heating & Air', city: 'Peoria, IL', value: 500 },
+  { id: 'p5', company: 'Demo Towing', stage: 'Appointment', industry: 'Roadside Assistance', city: 'Fresno, CA', value: 700, phone: '(559) 555-0177', email: 'tow@example.com', source: 'Inbound Call' },
+  { id: 'p6', company: 'Demo Cabinets', stage: 'Ballpark To Send', industry: 'Cabinets', city: 'Clovis, CA', value: 1200, phone: '(559) 555-0133' },
+  { id: 'p7', company: 'Demo Chimney Sweeps', stage: 'Not Ready - Follow Up', industry: 'Chimney / Masonry', city: 'Dayton, OH', value: 300 },
+  { id: 'p8', company: 'Demo Septic', stage: 'In Conversation', industry: 'Sewer / Drain', city: 'Bend, OR', value: 800, phone: '(541) 555-0120' },
+].map((p) => ({ ...noPartnerInfo, ...p }))
 
 export const jobs = [
   { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 15, paid: true },
@@ -103,6 +108,7 @@ export const availableNumbers = [
 ]
 
 export const outreach = []
+export const activity = []
 
 export const notifications = [
   { id: 'n1', tone: 'gold', title: 'Free trial ends in 3 days', body: 'Demo Plumbing Pros: prepare the commission pitch', time: '8:00 AM' },

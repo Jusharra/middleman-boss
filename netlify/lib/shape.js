@@ -20,6 +20,8 @@ export function shape(raw, now = new Date()) {
     const mine = from ? raw.Calls.filter(({ fields: c }) => c.Answered && c.Territory?.includes(id) && c['Call Time'] >= from).length : used
     return { sent: mine, given: Math.max(0, (f['Free Calls Allowed'] || 0) - (used - mine)), started: from || '' }
   }
+  // Areas typed in HQ have no City record, only a name like "Roadside Assistance - Fresno, CA".
+  const named = (name = '') => name.split(' - ').slice(1).join(' - ')
   const territories = raw.Territories.map(({ id, fields: f }) => {
     const city = first(f.City)
     return {
@@ -30,7 +32,12 @@ export function shape(raw, now = new Date()) {
       partnerId: f['Current Partner']?.[0],
       niche: first(f.Niche)?.Niche || '',
       city: city?.City || '',
-      place: city ? [city.City, city.State].filter(Boolean).join(' ') : '',
+      place: city ? [city.City, city.State].filter(Boolean).join(' ') : named(f.Territory),
+      population: city?.Population || 0,
+      ticket: first(f.Niche)?.['Avg Ticket'] || 0,
+      target: f['Target Monthly Revenue'] || 0,
+      trend: f['Trends 90D'] || f['Trends 12M'] || 0,
+      note: [f['Competition Notes'], f.Notes].filter(Boolean).join('\n'),
       site: first(f.Site)?.['Site Name'] || '',
       stage: f.Stage || 'Research',
       partner: first(f['Current Partner'])?.Company || '',
@@ -109,7 +116,7 @@ export function shape(raw, now = new Date()) {
     paid: f['Commission Payment'] === 'Paid',
   })).sort((a, b) => b.date.localeCompare(a.date))
 
-  const partners = raw.Partners.map(({ id, fields: f }) => {
+  const partners = raw.Partners.map(({ id, createdTime, fields: f }) => {
     const mine = jobs.filter((j) => j.partnerId === id)
     const cut = (j) => (j.total * j.pct) / 100
     const deal = raw.Agreements.find((a) => a.fields.Partner?.includes(id) && a.fields.Status === 'Active')?.fields
@@ -121,6 +128,16 @@ export function shape(raw, now = new Date()) {
       email: f.Email || '',
       phone: f.Phone || '',
       stage: f.Stage || 'Prospect',
+      since: f['Stage Entered'] || '',
+      industry: f.Industry || f.Trade?.[0] || '',
+      city: f.City || trials[0]?.place || '',
+      value: f['Deal Value'] || 0,
+      source: f.Source || '',
+      notes: f.Notes || '',
+      archived: Boolean(f.Archived),
+      created: createdTime,
+      siteId: f.Site?.[0] || trials.find((t) => t.siteId)?.siteId || '',
+      site: first(f.Site)?.['Site Name'] || trials.find((t) => t.site)?.site || '',
       calls: calls.filter((c) => c.partnerId === id && c.status === 'Answered').length,
       jobs: mine.filter((j) => j.status === 'Done').length,
       jobValue: sum(mine, (j) => j.total),
@@ -184,7 +201,15 @@ export function shape(raw, now = new Date()) {
     }
   })
 
+  const activity = raw.Activities.filter(({ fields: f }) => f.Partner?.length).map(({ id, createdTime, fields: f }) => ({
+    id, type: f.Type || 'Note', what: f.Activity || '', note: f['Next Step'] || '', partner: partnerName(f), partnerId: f.Partner[0], date: f.Date || createdTime,
+  })).sort((a, b) => b.date.localeCompare(a.date))
+  const outreach = activity.filter((a) => ['Email', 'Call', 'Text'].includes(a.type))
+  const clock = (d) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(d))
+
   const notifications = [
+    ...activity.filter((a) => a.type === 'Meeting' && a.date >= now.toISOString() && day(new Date(a.date)) === today)
+      .map((a) => ({ id: 'meet' + a.id, tone: 'gold', title: 'Meeting today', body: `${a.partner}, ${clock(a.date)}`, time: '', to: `/partners/${a.partnerId}` })),
     ...toPitch({ territories, partners }).map(({ t, p }) => ({
       id: 'trial' + t.id, tone: 'red', title: 'Free leads used up', body: `${p.company}, ${t.name}: ${p.email ? 'your email is ready to send' : 'give them a call'}`, time: '', to: '/outreach',
     })),
@@ -196,9 +221,6 @@ export function shape(raw, now = new Date()) {
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
-  const outreach = raw.Activities.filter(({ fields: f }) => f.Partner?.length && ['Email', 'Call', 'Text'].includes(f.Type)).map(({ id, createdTime, fields: f }) => ({
-    id, type: f.Type, what: f.Activity || '', partner: partnerName(f), partnerId: f.Partner[0], date: f.Date || createdTime,
-  })).sort((a, b) => b.date.localeCompare(a.date))
 
-  return { outreach, niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
+  return { activity, outreach, niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
 }

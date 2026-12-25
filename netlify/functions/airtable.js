@@ -1,11 +1,12 @@
 // The site's only door to Airtable. The token stays here and never reaches the browser.
 // Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
 //   GET  /api/data  -> everything the pages show
-//   POST /api/data  -> one change: { action: 'moveLead' | 'addLeads' | 'assignNumber' | 'saveSite' | 'deleteSite' | 'startTrial' | 'logOutreach' | 'savePartnerContact', ... }
+//   POST /api/data  -> one change: { action: one of the names in `actions` below, ... }
 import { getUser } from '../lib/session.js'
-import { AirtableError, configured, create, list, remove, update } from '../lib/airtable.js'
+import { AirtableError, configured, create, list, remove, removeAll, update, updateAll } from '../lib/airtable.js'
 import { day, shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
+import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
@@ -15,6 +16,7 @@ export const config = { path: '/api/data' }
 const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger']
 const MAX_CALLS = 1000
 const MAX_IMPORT = 200
+const MAX_IDS = 100
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 const isId = (v) => /^rec[A-Za-z0-9]{14}$/.test(v)
@@ -28,7 +30,97 @@ async function saveNumber(phone, fields, numbers) {
   await (there ? update('Phone Numbers', there.id, fields) : create('Phone Numbers', [{ 'Tracking Number': pretty(phone), Provider: 'CallFire', ...fields }]))
 }
 
+const phoneText = (v) => (e164(v) ? pretty(v) : text(v, 40))
+const badIds = (ids) => !Array.isArray(ids) || !ids.length || ids.length > MAX_IDS || !ids.every(isId)
+
+const partnerFields = (r) => ({
+  Company: text(r.company), 'Contact Name': text(r.contact), Phone: phoneText(r.phone) || null, Email: email(r.email) || null,
+  Industry: text(r.industry, 80), City: text(r.city, 100), 'Deal Value': Math.max(0, Number(r.value) || 0),
+  Source: SOURCES.includes(r.source) ? r.source : null, Notes: text(r.notes, 5000),
+})
+
+// Once someone pays, their free trial is over: their area and phone number become paid ones.
+async function endTrials(ids) {
+  const mine = (field) => (r) => r.fields[field]?.some((id) => ids.includes(id))
+  const [territories, numbers] = await Promise.all([list('Territories'), list('Phone Numbers')])
+  await updateAll('Territories', territories.filter((r) => r.fields.Stage === 'Live - Free Trial').filter(mine('Current Partner')).map((r) => r.id), { Stage: 'Live - Paid' })
+  await updateAll('Phone Numbers', numbers.filter((r) => r.fields.Status === 'Assigned - Trial').filter(mine('Partner')).map((r) => r.id), { Status: 'Assigned - Paid' })
+}
+
 const actions = {
+  // Adds a partner, or edits the one with this id.
+  async savePartner({ id, stage, siteId, ...r }) {
+    if (id && !isId(id)) return 'Unknown partner'
+    if (siteId && !isId(siteId)) return 'Unknown website'
+    if (!text(r.company)) return 'Type the business name'
+    if (text(r.email) && !email(r.email)) return 'That email does not look right'
+    if (text(r.phone) && !e164(r.phone)) return 'That phone needs 10 digits'
+    if (!DEAL_STAGES.includes(stage)) return 'Unknown stage'
+    const fields = { ...partnerFields(r), Stage: stage, ...(siteId !== undefined && { Site: siteId ? [siteId] : [] }) }
+    if (!id) return void (await create('Partners', [{ ...fields, 'Stage Entered': day(new Date()) }]))
+    await update('Partners', id, fields)
+    if (WON.includes(stage)) await endTrials([id])
+  },
+
+  async addPartners({ rows }) {
+    if (!Array.isArray(rows) || !rows.length) return 'That file has no businesses in it'
+    if (rows.length > MAX_IDS) return `Import up to ${MAX_IDS} at a time`
+    if (rows.some((r) => !text(r?.company))) return 'Every row needs a business name'
+    const today = day(new Date())
+    await create('Partners', rows.map((r) => ({ ...partnerFields(r), Stage: DEAL_STAGES.includes(r.stage) ? r.stage : 'Prospect', 'Stage Entered': today })))
+  },
+
+  async movePartners({ ids, stage }) {
+    if (badIds(ids) || !DEAL_STAGES.includes(stage)) return 'Unknown partner or stage'
+    await updateAll('Partners', ids, { Stage: stage })
+    if (WON.includes(stage)) await endTrials(ids)
+  },
+
+  async archivePartners({ ids, archived }) {
+    if (badIds(ids)) return 'Unknown partner'
+    await updateAll('Partners', ids, { Archived: archived === true })
+  },
+
+  async deletePartners({ ids }) {
+    if (badIds(ids)) return 'Unknown partner'
+    await removeAll('Partners', ids)
+  },
+
+  async assignSite({ id, siteId }) {
+    if (!isId(id) || (siteId && !isId(siteId))) return 'Unknown partner or website'
+    await update('Partners', id, { Site: siteId ? [siteId] : [] })
+  },
+
+  // Keeps a record of an email, call, meeting or note, and can move the partner along at the same time.
+  async logPartner({ id, type, what, note, date, stage }) {
+    if (!isId(id) || !['Email', 'Call', 'Meeting', 'Note'].includes(type)) return 'Unknown partner'
+    const at = date ? new Date(date) : new Date()
+    if (Number.isNaN(at.getTime())) return 'Pick a day and time'
+    if (stage && !DEAL_STAGES.includes(stage)) return 'Unknown stage'
+    if (!text(what)) return 'Write something first'
+    await create('Activities', [{ Activity: text(what), Type: type, Date: at.toISOString(), Partner: [id], Done: type !== 'Meeting', ...(text(note) && { 'Next Step': text(note, 1000).replace(/\s+/g, ' ') }) }])
+    if (stage) await update('Partners', id, { Stage: stage })
+  },
+
+  // A city, or an area in a city, worth looking at.
+  async addArea({ service, place, target, note }) {
+    const [what, where] = [text(service, 80), text(place, 100)]
+    if (!what || !where) return 'Type the service and the city or area'
+    const [territories, niches] = await Promise.all([list('Territories'), list('Niches')])
+    const name = `${what} - ${where}`
+    if (territories.some((r) => r.fields.Territory?.trim().toLowerCase() === name.toLowerCase())) return 'That area is already on the list'
+    const niche = niches.find((r) => r.fields.Niche?.trim().toLowerCase() === what.toLowerCase())
+    await create('Territories', [{ Territory: name, Stage: 'Research', ...(niche && { Niche: [niche.id] }), ...(Number(target) > 0 && { 'Target Monthly Revenue': Number(target) }), ...(text(note) && { Notes: text(note, 2000) }) }])
+  },
+
+  async deleteArea({ id }) {
+    if (!isId(id)) return 'Unknown area'
+    const area = (await list('Territories')).find((r) => r.id === id)?.fields
+    if (!area) return 'That area is no longer on the list'
+    if (area.Stage !== 'Research' || area['Current Partner']?.length) return 'Only areas you are still looking at can be removed'
+    await remove('Territories', id)
+  },
+
   // Puts a partner on free leads: from now on, answered calls to this number count toward their free ones.
   async startTrial({ number, territoryId, territoryName, partnerId, company, contact, partnerEmail, partnerPhone, free }) {
     const phone = e164(number)

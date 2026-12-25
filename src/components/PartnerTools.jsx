@@ -1,0 +1,194 @@
+import { useState } from 'react'
+import { Mail } from 'lucide-react'
+import { useData } from '../lib/data'
+import { DEAL_STAGES, LEAD_SIDE, SOURCES, TEMPLATES, calendarLink, industryIdeas, letter, stageName, templateFor } from '../lib/partners'
+import { gmailLink, mailLink } from '../lib/outreach'
+import { local } from '../lib/store'
+import { Modal } from './ui'
+
+const initials = (name) => name.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).slice(0, 2).map((w) => w.match(/[a-z0-9]/i)[0].toUpperCase()).join('') || '?'
+export const Face = ({ p, big }) => <span className={'face' + (big ? ' big' : '')} aria-hidden="true">{initials(p.company)}</span>
+
+const groups = (ids) => Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100))
+
+// Every change to partners goes through here, so each page shows and saves it the same way.
+export function usePartners() {
+  const { change, live, partners } = useData()
+  const [msg, setMsg] = useState('')
+  const run = async (patch, body, done) => {
+    setMsg('')
+    try {
+      await change(patch, body)
+      if (done) setMsg(live ? done : `${done} Sample data, so nothing is saved.`)
+      return true
+    } catch (e) {
+      setMsg(`Not saved. ${e.message}.`)
+      return false
+    }
+  }
+  const edit = (ids, part) => (d) => ({ partners: d.partners.map((p) => (ids.includes(p.id) ? { ...p, ...part } : p)) })
+  const count = (ids, word) => (ids.length === 1 ? `${partners.find((p) => p.id === ids[0])?.company} ${word}.` : `${ids.length} businesses ${word}.`)
+  return {
+    msg,
+    setMsg,
+    run,
+    edit,
+    move: (ids, stage) => run(edit(ids, { stage }), groups(ids).map((g) => ({ action: 'movePartners', ids: g, stage })), count(ids, `moved to ${stageName(stage)}`)),
+    archive: (ids, archived) => run(edit(ids, { archived }), groups(ids).map((g) => ({ action: 'archivePartners', ids: g, archived })), count(ids, archived ? 'archived' : 'brought back')),
+    remove: (ids) => run((d) => ({ partners: d.partners.filter((p) => !ids.includes(p.id)) }), groups(ids).map((g) => ({ action: 'deletePartners', ids: g })), count(ids, 'deleted')),
+    log: (p, entry, done) => run((d) => ({
+      partners: d.partners.map((x) => (x.id === p.id && entry.stage ? { ...x, stage: entry.stage } : x)),
+      activity: [{ id: `new${Date.now()}`, partnerId: p.id, partner: p.company, note: '', date: new Date().toISOString(), ...entry }, ...d.activity],
+    }), { action: 'logPartner', id: p.id, ...entry }, done),
+  }
+}
+
+export const Toast = ({ msg, onClose }) => msg && <button className="toast" role="status" onClick={onClose}>{msg}</button>
+
+const BLANK = { company: '', contact: '', phone: '', email: '', industry: '', city: '', value: '', source: '', siteId: '', notes: '' }
+
+export function PartnerForm({ partner, start, onClose, onDone }) {
+  const data = useData()
+  const { change, websites, live } = data
+  const [form, setForm] = useState(() => ({ ...BLANK, stage: 'Prospect', ...start, ...partner, value: partner?.value || '' }))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const save = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErr('')
+    const part = Object.fromEntries([...Object.keys(BLANK), 'stage'].map((k) => [k, form[k]]))
+    part.value = Number(form.value) || 0
+    const shown = { ...part, site: websites.find((w) => w.id === part.siteId)?.name || '' }
+    const fresh = { archived: false, created: new Date().toISOString(), since: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, paid: 0, unpaid: 0, freeAllowed: 0, freeUsed: 0 }
+    // An untouched website may come from their free trial area, so it is only sent when it was changed.
+    const { siteId, ...rest } = part
+    const body = { action: 'savePartner', ...rest, ...(partner && { id: partner.id }), ...(siteId !== (partner?.siteId || '') && { siteId }) }
+    try {
+      await change((d) => ({ partners: partner ? d.partners.map((p) => (p.id === partner.id ? { ...p, ...shown } : p)) : [{ ...fresh, id: `new${Date.now()}`, ...shown }, ...d.partners] }), body)
+      onDone(`${form.company} ${partner ? 'saved' : `added to ${stageName(form.stage)}`}.${live ? '' : ' Sample data, so nothing is saved.'}`)
+    } catch (x) {
+      setErr(`Not saved. ${x.message}.`)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={partner ? `Edit ${partner.company}` : 'Add an opportunity'} wide>
+      <form className="form" onSubmit={save}>
+        <label>Business name<input required maxLength="100" value={form.company} onChange={set('company')} autoFocus /></label>
+        <div className="pair">
+          <label>Industry<input list="industries" maxLength="80" value={form.industry} onChange={set('industry')} placeholder="Pick one or type your own" /></label>
+          <label>City or area<input maxLength="100" value={form.city} onChange={set('city')} placeholder="Fresno, CA" /></label>
+          <label>Contact name<input maxLength="100" value={form.contact} onChange={set('contact')} /></label>
+          <label>Contact number<input type="tel" value={form.phone} onChange={set('phone')} /></label>
+          <label>Email<input type="email" value={form.email} onChange={set('email')} /></label>
+          <label>Value a month ($)<input type="number" min="0" step="1" value={form.value} onChange={set('value')} /></label>
+          <label>Stage<select value={form.stage} onChange={set('stage')}>{DEAL_STAGES.map((s) => <option key={s} value={s}>{stageName(s)}</option>)}</select></label>
+          <label>Website they're connected to<select value={form.siteId} onChange={set('siteId')}><option value="">None yet</option>{websites.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+          <label>How you found them<select value={form.source} onChange={set('source')}><option value="">Not set</option>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select></label>
+        </div>
+        <label>Notes<textarea rows="3" maxLength="5000" value={form.notes} onChange={set('notes')} /></label>
+        <datalist id="industries">{industryIdeas(data).map((i) => <option key={i} value={i} />)}</datalist>
+        {err && <div className="err">{err}</div>}
+        <div className="row"><button type="button" className="btn ghost" disabled={busy} onClick={onClose}>Go back</button><button className="btn" disabled={busy}>{busy ? 'Saving…' : partner ? 'Save changes' : 'Add'}</button></div>
+      </form>
+    </Modal>
+  )
+}
+
+export function MessageForm({ p, tools, onClose, onEdit }) {
+  const [from, setFrom] = useState(local.get('sign-as') || '')
+  const [template, setTemplate] = useState(templateFor(p))
+  const [mail, setMail] = useState(null)
+  const draft = mail || letter(p, template, from)
+  const sent = async () => {
+    const stage = template === 'ballpark' && p.stage === 'Ballpark To Send' ? 'Ballpark Sent' : undefined
+    if (await tools.log(p, { type: 'Email', what: `Emailed: ${draft.subject}`, ...(stage && { stage }) }, stage ? `Saved, and ${p.company} moved to Ballpark Sent.` : 'Email saved to their history.')) onClose()
+  }
+  return (
+    <Modal open onClose={onClose} title={`Message ${p.company}`} wide>
+      <div className="form pitch">
+        <div className="pair">
+          <label>Start from<select value={template} onChange={(e) => { setTemplate(e.target.value); setMail(null) }}>{Object.entries(TEMPLATES).map(([k, [name]]) => <option key={k} value={k}>{name}</option>)}</select></label>
+          <label>Sign it as<input value={from} maxLength="60" placeholder="Your name" onChange={(e) => { setFrom(e.target.value); local.set('sign-as', e.target.value) }} /></label>
+        </div>
+        <label>Subject<input value={draft.subject} onChange={(e) => setMail({ ...draft, subject: e.target.value })} /></label>
+        <label>Email<textarea rows="12" value={draft.body} onChange={(e) => setMail({ ...draft, body: e.target.value })} /></label>
+        {p.email ? (
+          <div className="row">
+            <a className="btn" href={gmailLink(p.email, draft)} target="_blank" rel="noreferrer"><Mail size={15} /> Open in Gmail</a>
+            <a className="btn ghost" href={mailLink(p.email, draft)}>Other email app</a>
+            <span className="grow" />
+            <button type="button" className="btn ghost" onClick={sent}>I sent it</button>
+          </div>
+        ) : <p className="tipline">There's no email for {p.company} yet. <button type="button" className="textlink" onClick={onEdit}>Add their email</button></p>}
+        {p.email && <p className="muted">Goes to {p.email}. Nothing is sent until you press send in your own email.</p>}
+      </div>
+    </Modal>
+  )
+}
+
+const pad = (n) => String(n).padStart(2, '0')
+const tomorrow = () => { const d = new Date(Date.now() + 86_400_000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
+
+export function MeetingForm({ p, tools, onClose }) {
+  const early = LEAD_SIDE.includes(p.stage)
+  const [form, setForm] = useState({ title: `Call with ${p.company}`, day: tomorrow(), time: '10:00', minutes: '30', note: '', move: early && p.stage !== 'Free Trial' })
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const start = new Date(`${form.day}T${form.time}`)
+  const save = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    const ok = await tools.log(p, { type: 'Meeting', what: form.title, note: form.note, date: start.toISOString(), ...(form.move && { stage: 'Appointment' }) })
+    setBusy(false)
+    if (ok) setSaved(true)
+    else onClose()
+  }
+  if (saved) return (
+    <Modal open onClose={onClose} title="Meeting saved">
+      <p>{form.title}, {start.toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</p>
+      <p className="muted">HQ reminds you in the bell that day. Add it to Google Calendar to get reminders on your phone.{p.email ? ` Google asks you before it invites ${p.email}.` : ''}</p>
+      <div className="row"><a className="btn" href={calendarLink({ title: form.title, start, minutes: Number(form.minutes), note: form.note, email: p.email })} target="_blank" rel="noreferrer">Add to Google Calendar</a><button className="btn ghost" onClick={onClose}>Done</button></div>
+    </Modal>
+  )
+  return (
+    <Modal open onClose={onClose} title={`Meet with ${p.company}`}>
+      <form className="form" onSubmit={save}>
+        <label>What it's about<input required maxLength="150" value={form.title} onChange={set('title')} /></label>
+        <div className="pair">
+          <label>Day<input type="date" required value={form.day} onChange={set('day')} /></label>
+          <label>Time<input type="time" required value={form.time} onChange={set('time')} /></label>
+        </div>
+        <label>How long<select value={form.minutes} onChange={set('minutes')}><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></label>
+        <label>Notes<textarea rows="2" maxLength="800" value={form.note} onChange={set('note')} /></label>
+        {early && <label className="check"><input type="checkbox" checked={form.move} onChange={(e) => setForm({ ...form, move: e.target.checked })} /> Move them to Appointments on the Partners page</label>}
+        <div className="row"><button type="button" className="btn ghost" disabled={busy} onClick={onClose}>Go back</button><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save meeting'}</button></div>
+      </form>
+    </Modal>
+  )
+}
+
+export function DeleteBox({ rows, tools, onClose, onDone }) {
+  const [busy, setBusy] = useState(false)
+  const one = rows.length === 1
+  const go = async () => {
+    setBusy(true)
+    const ok = await tools.remove(rows.map((p) => p.id))
+    if (ok && onDone) onDone()
+    else onClose()
+  }
+  return (
+    <Modal open onClose={onClose} title={one ? `Delete ${rows[0].company}?` : `Delete ${rows.length} businesses?`}>
+      <p>This removes {one ? 'them' : 'all of them'} from HQ and Airtable for good. To keep the history and just hide {one ? 'them' : 'them all'}, archive instead.</p>
+      <div className="row">
+        <button className="btn ghost" disabled={busy} onClick={onClose}>Go back</button>
+        <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); await tools.archive(rows.map((p) => p.id), true); onClose() }}>Archive instead</button>
+        <button className="btn" disabled={busy} onClick={go}>{busy ? 'Working…' : 'Delete for good'}</button>
+      </div>
+    </Modal>
+  )
+}

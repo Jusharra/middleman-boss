@@ -1,8 +1,9 @@
 // Who has used up their free leads, and what to say to them. Shared by the Outreach page and the bell.
 export const USED_UP = 'Free calls used up'
 
-const onTrial = ({ territories, partners }) => territories.filter((t) => t.stage === 'Live - Free Trial' && t.partnerId && t.given).map((t) => ({ t, p: partners.find((p) => p.id === t.partnerId) })).filter(({ p }) => p)
-const contacted = (p) => ['Pitched', 'Negotiating'].includes(p?.stage)
+const onTrial = ({ territories, partners }) => territories.filter((t) => t.stage === 'Live - Free Trial' && t.partnerId && t.given).map((t) => ({ t, p: partners.find((p) => p.id === t.partnerId) })).filter(({ p }) => p && !settled(p))
+const contacted = (p) => !['Prospect', 'Free Trial'].includes(p?.stage)
+const settled = (p) => p.archived || ['Paying', 'Exclusive', 'Churned'].includes(p.stage)
 
 export const running = (data) => onTrial(data).filter(({ t }) => t.sent < t.given)
 export const toPitch = (data) => onTrial(data).filter(({ t, p }) => t.sent >= t.given && !contacted(p))

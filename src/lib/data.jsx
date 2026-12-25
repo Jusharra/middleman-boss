@@ -63,11 +63,12 @@ export function DataProvider({ children }) {
   }, [load, loadPhone])
 
   // Shows the change right away, saves it when live, then reloads so the page always matches Airtable.
+  // A long list is saved as several smaller requests, so body can also be an array.
   const change = async (patch, body) => {
     setData((d) => ({ ...d, ...patch(d) }))
     if (!live) return
     try {
-      await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      for (const part of [body].flat()) await ask({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) })
     } finally {
       await load()
     }

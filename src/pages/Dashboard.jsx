@@ -6,7 +6,7 @@ export default function Dashboard() {
   const { calls, leads, partners, territories, revenueSeries, live } = useData()
   const answered = calls.filter((c) => c.status === 'Answered').length
   const revenue = revenueSeries[revenueSeries.length - 1].v
-  const trial = partners.filter((p) => p.stage === 'Free Trial')
+  const trial = partners.filter((p) => p.stage === 'Free Trial' && !p.archived)
   const byTerritory = Object.entries(
     calls.reduce((a, c) => ((a[c.city || 'No city'] = (a[c.city || 'No city'] || 0) + 1), a), {}),
   ).sort((a, b) => b[1] - a[1]).slice(0, 5)
@@ -45,11 +45,11 @@ export default function Dashboard() {
           <h3>Free trial watch</h3>
           {trial.length ? trial.map((p) => (
             <div key={p.id} className="rowline">
-              <div><b>{p.company}</b><small>{p.freeAllowed ? `${p.freeUsed} of ${p.freeAllowed} free calls used` : 'No free-call limit set'}</small></div>
+              <div><Link to={`/partners/${p.id}`}><b>{p.company}</b></Link><small>{p.freeAllowed ? `${p.freeUsed} of ${p.freeAllowed} free calls used` : 'No free-call limit set'}</small></div>
               <Badge tone="gold">{p.freeAllowed && p.freeUsed >= p.freeAllowed ? 'Pitch now' : 'On trial'}</Badge>
             </div>
           )) : <p className="muted">No partners on a free trial.</p>}
-          <Link to="/partners" className="link">All partners →</Link>
+          <Link to="/leads" className="link">All potential partners →</Link>
         </div>
         <div className="card reveal">
           <h3>Recent calls</h3>

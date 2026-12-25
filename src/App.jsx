@@ -15,6 +15,7 @@ import Campaigns from './pages/Campaigns'
 import Clients from './pages/Clients'
 import Outreach from './pages/Outreach'
 import Partners from './pages/Partners'
+import PartnerPage from './pages/PartnerPage'
 import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
@@ -38,6 +39,7 @@ function Gate() {
           <Route path="clients" element={<Clients />} />
           <Route path="outreach" element={<Outreach />} />
           <Route path="partners" element={<Partners />} />
+          <Route path="partners/:id" element={<PartnerPage />} />
           <Route path="assistants" element={<Assistants />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />

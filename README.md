@@ -4,8 +4,8 @@ Private admin dashboard for the digital twin business. React + Vite + GSAP, depl
 It shows **sample data** until Airtable is connected.
 
 ## Pages
-Dashboard, Calls, Leads (board / cards / list, drag between stages, CSV import and export), Websites,
-Active Numbers, Buy a Number, Campaigns, Clients (follow-ups and repeat codes), Partners (job ledger and printable statement), Assistants, Settings.
+Dashboard, Calls, Leads (potential partners, and customer leads; board / cards / list, drag between stages, CSV import and export), Websites,
+Active Numbers, Buy a Number, Campaigns, Clients (follow-ups and repeat codes), Partners (opportunities board, forecast, pipelines, bulk actions, and a profile for each partner with jobs and a printable statement), Assistants, Settings.
 Top bar: search, site guide, notifications, avatar menu (settings, sign out).
 
 ## Run
@@ -25,3 +25,7 @@ Never put the Airtable token or CallFire login in the front end or in chat.
 ## Free trials and outreach
 
 Start a free trial on the Outreach page. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.
+
+## Leads and partners
+
+Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.

@@ -55,6 +55,16 @@ export const update = (table, id, fields) => call(table, { method: 'PATCH', body
 
 export const remove = (table, id) => call(table, { method: 'DELETE', query: [['records[]', id]] })
 
+const tens = (all) => Array.from({ length: Math.ceil(all.length / 10) }, (_, i) => all.slice(i * 10, i * 10 + 10))
+
+export async function updateAll(table, ids, fields) {
+  for (const group of tens(ids)) await call(table, { method: 'PATCH', body: { records: group.map((id) => ({ id, fields })) } })
+}
+
+export async function removeAll(table, ids) {
+  for (const group of tens(ids)) await call(table, { method: 'DELETE', query: group.map((id) => ['records[]', id]) })
+}
+
 export async function create(table, rows) {
   let made = 0
   const ids = []

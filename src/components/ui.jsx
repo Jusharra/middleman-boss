@@ -220,3 +220,11 @@ export function AreaChart({ data }) {
     </svg>
   )
 }
+
+export function Tabs({ value, onChange, options }) {
+  return (
+    <div className="tabs" role="tablist">
+      {options.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} className={value === id ? 'on' : ''} onClick={() => onChange(id)}>{label}</button>)}
+    </div>
+  )
+}
