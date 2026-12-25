@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { availableNumbers } from '../data/mock'
 import { change as phoneChange, read } from '../lib/callfire'
 import { useData } from '../lib/data'
 import { digits as last10 } from '../lib/phone'
+import Credit, { useWallet } from '../components/Credit'
 import { Modal, PageHead } from '../components/ui'
 
 const EMPTY = { type: 'local', area: '', zip: '', city: '', state: '', digits: '', match: 'contains' }
@@ -15,19 +16,16 @@ export default function BuyNumber() {
   const [form, setForm] = useState(EMPTY)
   const [asked, setAsked] = useState(null)
   const [found, setFound] = useState(null)
-  const [wallet, setWallet] = useState(null)
+  const [done, setDone] = useState(null)
+  const wallet = useWallet(done)
   const [pick, setPick] = useState(null)
   const [siteId, setSiteId] = useState('')
-  const [done, setDone] = useState(null)
   const [err, setErr] = useState('')
   const [buyErr, setBuyErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k, clean = (v) => v) => (e) => setForm({ ...form, [k]: clean(e.target.value) })
   const only = (max) => (v) => v.replace(/\D/g, '').slice(0, max)
   const toll = form.type === 'tollfree'
-
-  const loadWallet = useCallback(() => { read('?wallet=1').then(setWallet).catch(() => {}) }, [])
-  useEffect(() => { if (live) loadWallet() }, [live, loadWallet])
 
   const search = async (filters) => {
     setErr('')
@@ -61,7 +59,6 @@ export default function BuyNumber() {
       setFound((f) => ({ ...f, numbers: f.numbers.filter((n) => n.number !== pick.number) }))
       setPick(null)
       loadPhone()
-      loadWallet()
     } catch (e) {
       setBuyErr(`${e.message}.`)
     } finally {
@@ -75,7 +72,7 @@ export default function BuyNumber() {
   return (
     <>
       <PageHead title="Buy a Number" sub="Search and buy a tracking number for a new territory">
-        {wallet?.credits != null && <span className="credit"><small>CallFire credit left</small><b>{wallet.credits.toLocaleString()}</b></span>}
+        <Credit wallet={wallet} />
       </PageHead>
 
       {done && (

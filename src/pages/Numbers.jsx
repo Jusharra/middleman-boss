@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { digits } from '../lib/phone'
 import { Badge, PageHead } from '../components/ui'
+import Credit, { useWallet } from '../components/Credit'
 import PhoneNote from '../components/PhoneNote'
 
 export const standing = (n) => {
@@ -16,6 +17,7 @@ export default function Numbers() {
   const { numbers } = useData()
   const [q, setQ] = useState('')
   const go = useNavigate()
+  const wallet = useWallet()
   const rows = numbers.filter((n) => {
     const words = [n.number, digits(n.number), forwards(n), n.site, n.partner, n.city].join(' ').toLowerCase()
     return words.includes(q.trim().toLowerCase())
@@ -24,6 +26,7 @@ export default function Numbers() {
   return (
     <>
       <PageHead title="Active Numbers" sub={`${numbers.length} tracking numbers. Click one to control it.`}>
+        <Credit wallet={wallet} />
         <Link to="/buy" className="btn">Buy a number</Link>
       </PageHead>
       <PhoneNote />
