@@ -98,10 +98,18 @@ export const availableNumbers = [
 ]
 
 export const outreach = []
-export const inboxes = [{ id: 'i1', mailbox: 'you@example.com', on: true, checked: new Date().toISOString(), summary: 'One potential partner wrote back and is asking about price. One hasn\'t answered in 4 days.' }]
+const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
+export const inboxes = [
+  { id: 'i1', provider: 'Gmail', mailbox: 'roadside.sample@gmail.com', service: 'Roadside Assistance', color: '#c4122f', on: true, checked: ago(0.4), sign: 'Your name', offer: 'Quick and casual. Tow drivers read on their phone, so three sentences at most.', summary: '1 driver wants to start his free calls. 1 has gone quiet for 4 days.' },
+  { id: 'i2', provider: 'Yahoo', mailbox: 'plumbing.sample@yahoo.com', service: 'Plumbing', color: '#5b8def', on: true, checked: ago(0.4), sign: 'Your name', offer: 'Mention that calls are exclusive to one plumber per city.', summary: '1 plumber is asking what it costs after the free calls.' },
+  { id: 'i3', provider: 'Hostinger', mailbox: 'concierge@yourdomain.com', service: 'Lux concierge', color: '#d6b36a', on: true, checked: ago(0.4), sign: 'Your name, Concierge', offer: 'Polished and discreet. Never talk price in the first email.', summary: 'Nothing new. You are waiting on 1 reply.' },
+]
+const mail = (id, inboxId, name, email, subject, status, hours, summary, next = '', reply = '') => ({ id, inboxId, name, email, subject, status, date: ago(hours), summary, next, reply, partnerId: '', partner: '' })
 export const emails = [
-  { id: 'e1', subject: 'Re: Plumbing calls in Fresno', mailbox: 'you@example.com', name: 'Sample Contact', email: 'contact@example.com', partnerId: '', partner: '', status: 'Needs Reply', date: new Date(Date.now() - 7_200_000).toISOString(), summary: 'They want to try the free calls and asked what it costs after that.', next: 'Tell them the two ways to pay', reply: 'Hi,\n\nGlad you want to try it. The first calls are free. After that it is a commission on jobs you close, or a flat monthly rate.\n\nWhich one works better for you?\n\nThanks', drafted: true, url: 'https://mail.google.com/' },
-  { id: 'e2', subject: 'Drain calls in Clovis', mailbox: 'you@example.com', name: 'Another Sample', email: 'hello@example.com', partnerId: '', partner: '', status: 'Follow Up', date: new Date(Date.now() - 4 * 86_400_000).toISOString(), summary: 'You offered free calls 4 days ago. No answer yet.', next: 'Send a short follow-up', reply: '', drafted: false, url: '' },
+  mail('e1', 'i1', 'Sample Towing', 'driver@example.com', 'Re: Roadside calls in Fresno', 'Needs Reply', 2, 'He wants to try the free calls and asked which number they will come from.', 'Tell him how the free calls work', 'Hi,\n\nGreat, let\'s get you started. The calls will ring straight to your phone, and you\'ll hear a short message first so you know it\'s one of mine.\n\nWhat\'s the best number to send them to?\n\nThanks,\nYour name'),
+  mail('e2', 'i2', 'Sample Plumbing', 'office@example.com', 'Re: Water heater calls', 'Needs Reply', 5, 'They like the idea and asked what it costs once the free calls run out.', 'Explain the two ways to pay', 'Hi,\n\nThe first few calls are free. After that you can pay a commission on the jobs you close, or a flat monthly rate.\n\nI only work with one plumber per city, so the calls go to nobody else.\n\nWhich one would suit you better?\n\nThanks,\nYour name'),
+  mail('e3', 'i1', 'Sample Lockout', 'keys@example.com', 'Lockout calls near you', 'Follow Up', 98, 'You offered free calls 4 days ago. No answer yet.', 'Send a short follow-up', 'Hi,\n\nJust checking you saw this. I have lockout calls coming in near you and can send you a few for free.\n\nWant to try it this week?\n\nThanks,\nYour name'),
+  mail('e4', 'i3', 'Sample Charter', 'charter@example.com', 'Introduction', 'Waiting', 26, 'You introduced yourself yesterday and asked who handles partnerships.'),
 ]
 export const activity = []
 
