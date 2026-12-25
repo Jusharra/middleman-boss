@@ -8,6 +8,7 @@ import { day, shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
 import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
+import { CRITERIA, NICHE_STATUSES, URGENCIES } from '../../src/lib/niches.js'
 import { LISTING_STATUSES } from '../../src/lib/listings.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
@@ -41,16 +42,17 @@ const partnerFields = (r) => ({
   Source: SOURCES.includes(r.source) ? r.source : null, Notes: text(r.notes, 5000),
 })
 
+const alike = (a, b) => a?.trim().toLowerCase() === b.toLowerCase()
+
 // Finds a service in the Niches table, or adds it with its industry and trade.
 async function serviceRow({ industry, trade, name }) {
   const [i, t, n] = [text(industry, 60), text(trade, 60), text(name, 80)]
   if (!i || !t || !n) return null
-  const like = (a, b) => a?.trim().toLowerCase() === b.toLowerCase()
   const all = await list('Niches')
   // Keeps the spelling that is already in use, so "plumbing" and "Plumbing" stay one trade.
-  const known = (field, v) => all.find((r) => like(r.fields[field], v))?.fields[field] || v
+  const known = (field, v) => all.find((r) => alike(r.fields[field], v))?.fields[field] || v
   const labels = { industry: known('Industry', i), trade: known('Category', t), service: known('Niche', n) }
-  const there = all.find((r) => like(r.fields.Niche, n) && like(r.fields.Category, t))
+  const there = all.find((r) => alike(r.fields.Niche, n) && alike(r.fields.Category, t))
   return { ...labels, id: there?.id || (await create('Niches', [{ Niche: labels.service, Industry: labels.industry, Category: labels.trade }], true))[0] }
 }
 
@@ -276,6 +278,38 @@ const actions = {
   async deleteSite({ id }) {
     if (!isId(id)) return 'Unknown website'
     await remove('Sites', id)
+  },
+
+  // Adds a niche, or edits the one with this id. The Partners menus use the same list.
+  async saveNiche({ id, name, industry, category, status, urgency, ticket, season, siteId, note, scores }) {
+    const [service, i, t] = [text(name, 80), text(industry, 60), text(category, 60)]
+    if (id && !isId(id)) return 'Unknown niche'
+    if (siteId && !isId(siteId)) return 'Unknown website'
+    if (!i || !t || !service) return 'Fill in the industry, trade and service'
+    if (!Object.hasOwn(NICHE_STATUSES, status)) return 'Unknown status'
+    if (urgency && !Object.hasOwn(URGENCIES, urgency)) return 'Unknown answer for how soon customers need it'
+    const all = await list('Niches')
+    if (id && !all.some((r) => r.id === id)) return 'That niche is no longer on the list'
+    if (all.some((r) => r.id !== id && alike(r.fields.Niche, service))) return 'That niche is already on the list'
+    const known = (field, v) => all.find((r) => r.id !== id && alike(r.fields[field], v))?.fields[field] || v
+    const fields = {
+      Niche: service, Industry: known('Industry', i), Category: known('Category', t), Status: status, Urgency: urgency || null,
+      'Avg Ticket': Math.max(0, Number(ticket) || 0) || null, 'Peak Season': text(season, 100), Site: siteId ? [siteId] : [], Notes: text(note, 5000),
+      ...Object.fromEntries(CRITERIA.map(([key, field]) => [field, [1, 2, 3, 4, 5].includes(scores?.[key]) ? scores[key] : null])),
+    }
+    await (id ? update('Niches', id, fields, true) : create('Niches', [fields], true))
+  },
+
+  async moveNiche({ id, status }) {
+    if (!isId(id) || !Object.hasOwn(NICHE_STATUSES, status)) return 'Unknown niche or status'
+    await update('Niches', id, { Status: status })
+  },
+
+  async deleteNiche({ id }) {
+    if (!isId(id)) return 'Unknown niche'
+    const [areas, partners] = await Promise.all([list('Territories'), list('Partners')])
+    if (areas.some((r) => r.fields.Niche?.includes(id)) || partners.some((r) => r.fields.Services?.includes(id))) return 'Businesses or cities still use that niche'
+    await remove('Niches', id)
   },
 
   // Adds a Google listing, or edits the one with this id.

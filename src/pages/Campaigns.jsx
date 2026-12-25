@@ -1,38 +1,228 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
-import { Badge, PageHead, ViewToggle } from '../components/ui'
+import { CRITERIA, NICHE_STATUSES, SORTS, URGENCIES, lineup, risky, scoreOf, scored, sortNiches, statusOf } from '../lib/niches'
+import { industriesOf } from '../lib/services'
+import { SITE_GOAL } from '../lib/stages'
+import { NewService } from '../components/Services'
+import { Badge, Modal, PageHead, Tabs, ViewToggle, money } from '../components/ui'
 
 const tone = { Active: 'green', Researching: 'gold', Dropped: 'red' }
+const blank = { name: '', industry: '', category: '', status: 'Researching', urgency: '', ticket: '', season: '', siteId: '', note: '', scores: {} }
+
+function Score({ n }) {
+  const score = scoreOf(n)
+  if (score === null) return <span className="muted">{scored(n) ? `${scored(n)} of ${CRITERIA.length} scored` : 'Not scored'}</span>
+  return <><b>{score.toFixed(1)}</b> <span className="muted">of 5</span></>
+}
+
+function Rate({ label, help, value, onChange }) {
+  return (
+    <div className="rate">
+      <div><b>{label}</b><small>{help}</small></div>
+      <div className="toggle" role="group" aria-label={`${label}, 1 to 5`}>
+        {[1, 2, 3, 4, 5].map((v) => <button key={v} type="button" aria-label={`${label} ${v}`} aria-pressed={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(value === v ? 0 : v)}>{v}</button>)}
+      </div>
+    </div>
+  )
+}
 
 export default function Campaigns() {
-  const { niches, territories } = useData()
+  const { niches, territories, websites, partners, live, change } = useData()
   const [view, setView] = useState('cards')
+  const [tab, setTab] = useState('all')
+  const [industry, setIndustry] = useState('')
+  const [sort, setSort] = useState('score')
+  const [form, setForm] = useState(null)
+  const [doomed, setDoomed] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const plan = lineup(niches, websites, SITE_GOAL)
+  const inIndustry = niches.filter((n) => !industry || n.industry === industry)
+  const shown = sortNiches(inIndustry.filter((n) => tab === 'all' || statusOf(n) === tab), sort)
+  const count = (s) => inIndustry.filter((n) => statusOf(n) === s).length
+  const tabs = [['all', `All ${inIndustry.length}`], ...Object.entries(NICHE_STATUSES).map(([s, label]) => [s, `${label} ${count(s)}`])]
+  const citiesOf = (n) => territories.filter((t) => t.nicheId === n.id)
+  const siteOf = (n) => websites.find((w) => w.id === n.siteId)
+  const usedBy = (n) => citiesOf(n).length + partners.filter((p) => p.serviceIds.includes(n.id)).length
+
+  const open = (show, what) => { setErr(''); show(what) }
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const edit = (n) => open(setForm, { ...n, status: statusOf(n), ticket: n.ticket || '' })
+
+  const run = async (failed, job) => {
+    setBusy(true)
+    setErr('')
+    try {
+      await job()
+      setForm(null)
+      setDoomed(null)
+    } catch (e) {
+      setErr(`${failed} ${e.message}.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const save = (e) => {
+    e.preventDefault()
+    const { id } = form
+    const row = { ...form, id: id || `new-${Date.now()}`, name: form.name.trim(), industry: form.industry.trim(), category: form.category.trim(), ticket: Number(form.ticket) || 0 }
+    const same = (n) => n.id !== id && n.name.trim().toLowerCase() === row.name.toLowerCase()
+    if (niches.some(same)) return setErr('That niche is already on the list.')
+    run('Not saved.', () => change(
+      (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
+      { action: 'saveNiche', ...row, id },
+    ))
+  }
+
+  const move = (n, status) => run('Not moved.', () => change((d) => ({ niches: d.niches.map((x) => (x.id === n.id ? { ...x, status } : x)) }), { action: 'moveNiche', id: n.id, status }))
+  const remove = () => run('Not deleted.', () => change((d) => ({ niches: d.niches.filter((n) => n.id !== doomed.id) }), { action: 'deleteNiche', id: doomed.id }))
+
+  const Move = ({ n }) => (
+    <select aria-label={`Where ${n.name} stands`} disabled={busy} value={statusOf(n)} onChange={(e) => move(n, e.target.value)}>
+      {Object.entries(NICHE_STATUSES).map(([s, label]) => <option key={s} value={s}>{label}</option>)}
+    </select>
+  )
+  const Buttons = ({ n }) => (
+    <>
+      <button className="btn ghost" aria-label={`Edit ${n.name}`} onClick={() => edit(n)}>Edit</button>
+      <button className="btn ghost" aria-label={`Delete ${n.name}`} onClick={() => open(setDoomed, n)}>Delete</button>
+    </>
+  )
+
   return (
     <>
-      <PageHead title="Campaigns" sub="One campaign per niche. Each city is a territory.">
-        <ViewToggle value={view} onChange={setView} />
+      <PageHead title="Campaigns" sub="Collect niches, compare them, and pick the ones that become your websites.">
+        <ViewToggle value={view} onChange={setView} options={['cards', 'compare']} />
+        <button className="btn" onClick={() => open(setForm, { ...blank, industry })}>Add niche</button>
       </PageHead>
-      {view === 'cards' ? (
+
+      <div className="card reveal lineup">
+        <div className="rowline">
+          <h3>My {SITE_GOAL} websites</h3>
+          <span className="muted">{[`${plan.sites} on the Websites page`, plan.waiting && `${plan.waiting} picked, no website yet`, plan.over ? `${plan.over} too many` : `${plan.open} open`].filter(Boolean).join(' · ')}</span>
+        </div>
+        <div className="slots">
+          {plan.slots.map((s, i) => (
+            <div key={s.id} className={`slot ${s.site ? 'built' : 'next'}`}>
+              <small>{i + 1}</small><b>{s.name}</b>
+              <span>{s.site ? s.niches.map((n) => n.name).join(', ') || 'No niche linked' : 'Needs a website'}</span>
+            </div>
+          ))}
+          {Array.from({ length: plan.open }, (_, i) => <div key={i} className="slot"><small>{plan.slots.length + i + 1}</small><span>Open</span></div>)}
+        </div>
+      </div>
+
+      <Tabs options={tabs} value={tab} onChange={setTab} />
+      <div className="filters">
+        <select aria-label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)}><option value="">All industries</option>{industriesOf(niches).map((i) => <option key={i}>{i}</option>)}</select>
+        <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>Sort: {label}</option>)}</select>
+      </div>
+      {err && !form && !doomed && <div className="err" role="alert">{err}</div>}
+      {!shown.length && <div className="card"><p className="muted">Nothing here yet.</p></div>}
+
+      {!!shown.length && (view === 'cards' ? (
         <div className="grid3">
-          {niches.map((n) => {
-            const t = territories.filter((x) => x.nicheId === n.id)
+          {shown.map((n) => {
+            const cities = citiesOf(n)
+            const facts = [
+              ['Score', <Score key="s" n={n} />],
+              ['Website', siteOf(n)?.name || 'None yet'],
+              n.urgency && ['They need it', URGENCIES[n.urgency] || n.urgency],
+              n.ticket > 0 && ['Usual job price', money(n.ticket)],
+              n.season && ['Busy season', n.season],
+            ].filter(Boolean)
             return (
-              <div key={n.id} className="card reveal">
-                <div className="rowline"><h3>{n.name}</h3><Badge tone={tone[n.status]}>{n.status}</Badge></div>
-                <p className="muted">{[n.industry, n.category, n.urgency && `${n.urgency} need`, n.season && `Peak: ${n.season}`].filter(Boolean).join(' · ')}</p>
-                <div className="chips">{t.length ? t.map((x) => <span key={x.id} className="chip">{x.city}</span>) : <span className="muted">No territories yet</span>}</div>
+              <div key={n.id} className="card site">
+                <div className="rowline"><h3>{n.name}</h3><Badge tone={tone[statusOf(n)]}>{NICHE_STATUSES[statusOf(n)]}</Badge></div>
+                <p className="muted">{[n.industry, n.category].filter(Boolean).join(' › ')}</p>
+                <div className="kv">{facts.map(([k, v]) => [<span key={k}>{k}</span>, <b key={`${k}-v`}>{v}</b>])}</div>
+                {risky(n) && <p><Badge tone="red">Check the rules first</Badge></p>}
+                {n.note && <p className="muted">{n.note}</p>}
+                {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
+                <div className="row after"><Move n={n} /><Buttons n={n} /></div>
               </div>
             )
           })}
         </div>
       ) : (
-        <div className="card tablecard reveal">
+        <div className="card tablecard">
           <table>
-            <thead><tr><th>Niche</th><th>Industry</th><th>Trade</th><th>Urgency</th><th>Peak</th><th>Status</th><th>Territories</th></tr></thead>
-            <tbody>{niches.map((n) => <tr key={n.id}><td>{n.name}</td><td>{n.industry || '—'}</td><td>{n.category || '—'}</td><td>{n.urgency || '—'}</td><td>{n.season || '—'}</td><td><Badge tone={tone[n.status]}>{n.status}</Badge></td><td>{territories.filter((x) => x.nicheId === n.id).length}</td></tr>)}</tbody>
+            <thead><tr><th>Niche</th><th>Score</th>{CRITERIA.map(([k, , label]) => <th key={k}>{label}</th>)}<th>Job price</th><th>They need it</th><th>Website</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {shown.map((n) => (
+                <tr key={n.id}>
+                  <td><button className="textlink" onClick={() => edit(n)}>{n.name}</button><div className="muted">{[n.industry, n.category].filter(Boolean).join(' › ')}</div></td>
+                  <td><Score n={n} /></td>
+                  {CRITERIA.map(([k]) => <td key={k}>{n.scores[k] || '—'}</td>)}
+                  <td>{n.ticket ? money(n.ticket) : '—'}</td>
+                  <td>{URGENCIES[n.urgency] || n.urgency || '—'}</td>
+                  <td>{siteOf(n)?.name || '—'}</td>
+                  <td><Move n={n} /></td>
+                  <td><div className="row"><Buttons n={n} /></div></td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
-      )}
+      ))}
+
+      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit niche' : 'Add niche'} wide>
+        {form && (
+          <form className="form" onSubmit={save}>
+            <div className="pair">
+              <NewService value={{ industry: form.industry, trade: form.category, name: form.name }} onChange={(v) => setForm({ ...form, industry: v.industry, category: v.trade, name: v.name })} />
+              <label>Where it stands
+                <select value={form.status} onChange={set('status')}>{Object.entries(NICHE_STATUSES).map(([s, label]) => <option key={s} value={s}>{label}</option>)}</select>
+              </label>
+            </div>
+            <label>Note (optional)
+              <textarea rows={2} maxLength={5000} value={form.note} onChange={set('note')} placeholder="Where you came across it, or why it looks good" />
+            </label>
+            <div className="pair">
+              <label>How soon customers need it
+                <select value={form.urgency} onChange={set('urgency')}><option value="">Not sure</option>{Object.entries(URGENCIES).map(([u, label]) => <option key={u} value={u}>{label}</option>)}</select>
+              </label>
+              <label>Usual job price
+                <input type="number" min="0" step="1" value={form.ticket} onChange={set('ticket')} placeholder="$" />
+              </label>
+              <label>Busy season
+                <input maxLength={100} value={form.season} onChange={set('season')} placeholder="Year round" />
+              </label>
+              <label>Its website
+                <select value={form.siteId} onChange={set('siteId')}><option value="">None yet</option>{websites.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+              </label>
+            </div>
+            <fieldset className="labels">
+              <div><b>Score it (optional)</b><p className="muted">5 is best. Calls, need and SBA loan count double. A 1 or 2 on rules holds the total down to 2.</p></div>
+              {CRITERIA.map(([k, , label, help]) => <Rate key={k} label={label} help={help} value={form.scores[k]} onChange={(v) => setForm({ ...form, scores: { ...form.scores, [k]: v } })} />)}
+            </fieldset>
+            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}</p>
+            {err && <div className="err" role="alert">{err}</div>}
+            <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save niche'}</button>
+          </form>
+        )}
+      </Modal>
+
+      <Modal open={!!doomed} onClose={() => setDoomed(null)} title={`Delete ${doomed?.name}?`}>
+        {doomed && (usedBy(doomed) ? (
+          <div className="form">
+            <p>Businesses or cities in HQ still use this niche, so it can't be deleted. Mark it as Passed to set it aside.</p>
+            {err && <div className="err" role="alert">{err}</div>}
+            <button className="btn" disabled={busy} onClick={() => move(doomed, 'Dropped')}>Mark as Passed</button>
+            <button className="btn ghost" onClick={() => setDoomed(null)}>Leave it</button>
+          </div>
+        ) : (
+          <div className="form">
+            <p>This takes it off your list in HQ and Airtable, with its scores and note.{siteOf(doomed) ? ' Its website stays on the ' : ''}{siteOf(doomed) && <Link className="textlink" to="/websites">Websites page</Link>}{siteOf(doomed) ? '.' : ''}</p>
+            {err && <div className="err" role="alert">{err}</div>}
+            <button className="btn" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete niche'}</button>
+            <button className="btn ghost" onClick={() => setDoomed(null)}>Keep it</button>
+          </div>
+        ))}
+      </Modal>
     </>
   )
 }

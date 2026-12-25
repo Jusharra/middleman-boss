@@ -1,4 +1,5 @@
 import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
+import { CRITERIA } from '../../src/lib/niches.js'
 import { webAddress } from '../../src/lib/url.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
@@ -54,6 +55,7 @@ export function shape(raw, now = new Date()) {
 
   const niches = raw.Niches.map(({ id, fields: f }) => ({
     id, name: f.Niche || '', category: f.Category || '', industry: f.Industry || '', urgency: f.Urgency || '', season: f['Peak Season'] || '', status: f.Status || 'Not set',
+    ticket: f['Avg Ticket'] || 0, siteId: f.Site?.[0] || '', note: f.Notes || '', scores: Object.fromEntries(CRITERIA.map(([key, field]) => [key, f[field] || 0])),
   }))
 
   const websites = raw.Sites.map(({ id, fields: f }) => {

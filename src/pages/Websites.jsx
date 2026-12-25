@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useData } from '../lib/data'
-import { SITE_STATUSES } from '../lib/stages'
+import { SITE_GOAL as GOAL, SITE_STATUSES } from '../lib/stages'
 import { webAddress } from '../lib/url'
 import { Badge, Modal, PageHead, ViewToggle } from '../components/ui'
 
-const GOAL = 10
 const tone = (s) => ({ Live: 'green', Building: 'gold' })[s]
 const SiteLink = ({ w }) => (w.url ? <a className="link" href={w.url} target="_blank" rel="noreferrer">{w.url.replace(/^https?:\/\/(www\.)?/, '')}</a> : 'Not added')
 const RepoLink = ({ w }) => (w.repo ? <a className="link" href={`https://github.com/${w.repo}`} target="_blank" rel="noreferrer">{w.repo}</a> : 'Not added')

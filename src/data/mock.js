@@ -11,17 +11,18 @@ function rng(seed) {
 const r = rng(42)
 const pick = (arr) => arr[Math.floor(r() * arr.length)]
 
+const noScores = { calls: 0, need: 0, partners: 0, ranking: 0, loan: 0, rules: 0, solo: 0 }
 export const niches = [
-  { id: 'n1', name: 'Water Heater', industry: 'Home Services', category: 'Plumbing', urgency: 'High', season: 'Winter', status: 'Active' },
-  { id: 'n2', name: 'Sewer Line', industry: 'Home Services', category: 'Plumbing', urgency: 'High', season: 'Year round', status: 'Active' },
-  { id: 'n3', name: 'Electric Gate', industry: 'Home Services', category: 'Gates / Fence / Metal', urgency: 'Medium', season: 'Year round', status: 'Researching' },
-  { id: 'n4', name: 'Chimney', industry: 'Construction', category: 'Chimney / Masonry', urgency: 'Medium', season: 'Fall', status: 'Researching' },
-  { id: 'n5', name: 'Epoxy Flooring', industry: 'Construction', category: 'Flooring', urgency: 'Low', season: 'Spring', status: 'Idea' },
-  { id: 'n6', name: 'Cabinet Installation', industry: 'Construction', category: 'Cabinets', urgency: 'Low', season: 'Year round', status: 'Idea' },
-  { id: 'n7', name: 'Sandblasting', industry: 'Construction', category: 'Sandblasting', urgency: 'Low', season: 'Year round', status: 'Idea' },
-  { id: 'n8', name: 'Porta Potty', industry: 'Events / Rentals', category: 'Portable Toilets', urgency: 'Medium', season: 'Summer', status: 'Active' },
-  { id: 'n9', name: 'Roadside Assistance', industry: 'Automotive', category: 'Towing / Roadside', urgency: 'High', season: 'Year round', status: 'Active' },
-]
+  { id: 'n1', name: 'Water Heater', industry: 'Home Services', category: 'Plumbing', urgency: 'Emergency', season: 'Winter', status: 'Active', ticket: 1500, siteId: 'w1', scores: { calls: 4, need: 5, partners: 4, ranking: 3, loan: 4, rules: 4, solo: 4 } },
+  { id: 'n2', name: 'Sewer Line', industry: 'Home Services', category: 'Plumbing', urgency: 'Emergency', season: 'Year round', status: 'Active', scores: { calls: 3, need: 5, partners: 4 } },
+  { id: 'n3', name: 'Electric Gate', industry: 'Home Services', category: 'Gates / Fence / Metal', urgency: 'Urgent', season: 'Year round', status: 'Researching' },
+  { id: 'n4', name: 'Chimney', industry: 'Construction', category: 'Chimney / Masonry', urgency: 'Urgent', season: 'Fall', status: 'Researching' },
+  { id: 'n5', name: 'Epoxy Flooring', industry: 'Construction', category: 'Flooring', urgency: 'Planned', season: 'Spring', status: 'Researching' },
+  { id: 'n6', name: 'Cabinet Installation', industry: 'Construction', category: 'Cabinets', urgency: 'Planned', season: 'Year round', status: 'Researching' },
+  { id: 'n7', name: 'Sandblasting', industry: 'Construction', category: 'Sandblasting', urgency: 'Planned', season: 'Year round', status: 'Researching' },
+  { id: 'n8', name: 'Porta Potty', industry: 'Events / Rentals', category: 'Portable Toilets', urgency: 'Urgent', season: 'Summer', status: 'Paused', siteId: 'w3' },
+  { id: 'n9', name: 'Roadside Assistance', industry: 'Automotive', category: 'Towing / Roadside', urgency: 'Emergency', season: 'Year round', status: 'Active', siteId: 'w2' },
+].map((n) => ({ ticket: 0, siteId: '', note: '', ...n, scores: { ...noScores, ...n.scores } }))
 
 export const listings = [
   { id: 'g1', name: 'Demo Roadside Repair', url: '', account: 'demo.roadside@example.com', status: 'Verified', note: '' },
