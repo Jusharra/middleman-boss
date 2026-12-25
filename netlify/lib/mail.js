@@ -23,7 +23,7 @@ const MAX_BYTES = 300_000
 const HELP = {
   Gmail: "Gmail didn't accept that password. It has to be an app password, not your normal Gmail password",
   Yahoo: "Yahoo didn't accept that password. It has to be an app password, not your normal Yahoo password",
-  Hostinger: "Hostinger didn't accept that password. Use the password of the mailbox itself, not your Hostinger login",
+  Hostinger: "Hostinger didn't accept that password. Make a new one under Third-party app passwords for this mailbox",
 }
 const explain = (e, { provider, google }) => {
   if (e instanceof MailError) return e

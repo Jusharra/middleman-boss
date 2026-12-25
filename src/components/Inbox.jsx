@@ -105,7 +105,7 @@ function InboxForm({ inbox, onClose }) {
   const { niches, inboxes, live } = useData()
   const { run, busy, err } = useMail()
   const [sure, setSure] = useState(false)
-  const [google, setGoogle] = useState(Boolean(inbox?.google))
+  const [google, setGoogle] = useState(!inbox || Boolean(inbox.google))
   const redirect = `${window.location.origin}/api/google/callback`
   const signIn = async () => {
     const out = await run({ ...form, action: 'google' })
@@ -130,7 +130,7 @@ function InboxForm({ inbox, onClose }) {
     if (await run({ action: 'remove', id: inbox.id }, (d) => ({ inboxes: d.inboxes.filter((i) => i.id !== inbox.id), emails: d.emails.filter((e) => e.inboxId !== inbox.id) }))) onClose()
   }
   const secret = <label>{how.secret}<input type="password" autoComplete="off" required={live && !inbox} disabled={!live} placeholder={!live ? 'Turned off in this preview' : inbox ? 'Only if it changed' : ''} value={form.password} onChange={set('password')} />{live && <small>HQ encrypts it before saving and never shows it again.</small>}</label>
-  const setup = <div className="msg"><b>Set this up once for this Gmail</b><ol className="steps">{googleSteps(form.mailbox).map(([name, href, what], i) => <li key={what}>{href && <><a className="link" href={href} target="_blank" rel="noreferrer">{name} <ExternalLink size={13} /></a>{' '}</>}{what}{i === 1 && <input readOnly aria-label="Redirect address" value={redirect} onFocus={(e) => e.target.select()} />}</li>)}</ol></div>
+  const setup = <div className="msg"><b>Set this up once for this Gmail. After that, it is one click.</b><ol className="steps">{googleSteps(form.mailbox).map(([name, href, what], i) => <li key={what}>{href && <><a className="link" href={href} target="_blank" rel="noreferrer">{name} <ExternalLink size={13} /></a>{' '}</>}{what}{i === 1 && <input readOnly aria-label="Redirect address" value={redirect} onFocus={(e) => e.target.select()} />}</li>)}</ol></div>
   const keys = <>
     <label>Client ID<input autoComplete="off" required={live && !inbox} disabled={!live} placeholder="…apps.googleusercontent.com" value={form.clientId} onChange={set('clientId')} /></label>
     <label>Client secret<input type="password" autoComplete="off" required={live && !inbox} disabled={!live} value={form.clientSecret} onChange={set('clientSecret')} />{live && <small>HQ encrypts it before saving and never shows it again.</small>}</label>
@@ -140,9 +140,9 @@ function InboxForm({ inbox, onClose }) {
       {!inbox && <>
         <div className="chips">{Object.keys(PROVIDERS).map((p) => <button type="button" key={p} aria-pressed={form.provider === p} className={'chip' + (form.provider === p ? ' on' : '')} onClick={() => setForm({ ...form, provider: p })}>{p === 'Hostinger' ? 'My domain (Hostinger)' : p}</button>)}</div>
         <label>Email address<input required type="email" placeholder={how.hint} value={form.mailbox} onChange={set('mailbox')} /></label>
-        {form.provider === 'Gmail' && <div className="chips">{[[false, 'App password'], [true, 'Sign in with Google']].map(([v, name]) => <button type="button" key={name} aria-pressed={google === v} className={'chip' + (google === v ? ' on' : '')} onClick={() => setGoogle(v)}>{name}</button>)}</div>}
+        {form.provider === 'Gmail' && <div className="chips">{[[true, 'Sign in with Google'], [false, 'App password']].map(([v, name]) => <button type="button" key={name} aria-pressed={google === v} className={'chip' + (google === v ? ' on' : '')} onClick={() => setGoogle(v)}>{name}</button>)}</div>}
         {viaGoogle ? <>{setup}{keys}</> : <>
-        <div className="msg"><b>Get the password</b><ol className="steps">{how.steps.map((s) => <li key={s}>{s}</li>)}</ol><a className="link" href={how.where} target="_blank" rel="noreferrer">Open that page <ExternalLink size={13} /></a>{form.provider === 'Gmail' && <p>Google says it isn't available? <button type="button" className="textlink" onClick={() => setGoogle(true)}>Sign in with Google instead</button></p>}</div>
+        <div className="msg"><b>Get the password</b><ol className="steps">{how.steps.map((s) => <li key={s}>{s}</li>)}</ol><a className="link" href={how.where} target="_blank" rel="noreferrer">Open that page <ExternalLink size={13} /></a></div>
         {secret}</>}
       </>}
       <label>What is this inbox for?<input required list="mail-services" placeholder="Roadside Assistance" value={form.service} onChange={set('service')} /></label>

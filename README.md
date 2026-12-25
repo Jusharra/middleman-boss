@@ -28,7 +28,7 @@ Start a free trial by moving a business to the Free Trial stage, on its page or 
 
 ## Business email
 
-Inboxes are added on the Outreach page. Gmail and Yahoo need an app password; Hostinger uses the mailbox password. A Gmail account without app passwords can sign in with Google instead: the form explains how to make an OAuth client in Google's Personal mode, one per Gmail account, with `/api/google/callback` as its redirect address. The password is encrypted with a key made from `SESSION_SECRET` before it is saved in the Airtable Inboxes table, and never goes back to the page. If `SESSION_SECRET` changes, type the passwords in again.
+Inboxes are added on the Outreach page. Yahoo and Hostinger need an app password, because neither offers a sign-in that this site can use. Gmail signs in with Google (an app password also works where Google allows it): the form explains how to make an OAuth client in Google's Personal mode, one per Gmail account, with `/api/google/callback` as its redirect address. The password is encrypted with a key made from `SESSION_SECRET` before it is saved in the Airtable Inboxes table, and never goes back to the page. If `SESSION_SECRET` changes, type the passwords in again.
 
 The `check-mail` function reads each inbox over IMAP every 15 minutes without marking anything as read. The rules in `netlify/lib/sort.js` pick what HQ keeps: Netlify form emails, emails from leads and partners, emails about the inbox's service, a few companies the business runs on, and any words you asked for. Only those are opened and saved in the Emails table. The first check looks back 30 days. A reply is sent, or saved as a draft, only when you click.
 

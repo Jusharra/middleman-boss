@@ -15,7 +15,7 @@ export const KINDS = {
 export const PROVIDERS = {
   Gmail: { hint: 'you@gmail.com', secret: 'App password', where: 'https://myaccount.google.com/apppasswords', steps: ['Open App passwords and make one called "HQ".', 'Paste the 16 letters below.'] },
   Yahoo: { hint: 'you@yahoo.com', secret: 'App password', where: 'https://login.yahoo.com/account/security', steps: ['Open Account Security in Yahoo.', 'Click Create app password and call it "HQ".', 'Paste the password it gives you below.'] },
-  Hostinger: { hint: 'partners@yourdomain.com', secret: 'Mailbox password', where: 'https://hpanel.hostinger.com/', steps: ['Use the password of that mailbox, not your Hostinger login.', 'If you forgot it, reset it in hPanel under Emails.'] },
+  Hostinger: { hint: 'partners@yourdomain.com', secret: 'App password', where: 'https://hpanel.hostinger.com/', steps: ['In Hostinger, open Emails, your domain, then Mailboxes.', 'Click the three dots next to the mailbox and choose Third-party app passwords.', 'Click Generate, call it "HQ", and paste the password below.'] },
 }
 
 // Some Google accounts have no app passwords. Google's Personal mode lets one person sign in to their own Gmail instead.
