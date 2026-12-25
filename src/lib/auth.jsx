@@ -22,7 +22,7 @@ export function AuthProvider({ children }) {
       .catch(() => ({ demo: false, user: null }))
       .then(({ demo, user }) => {
         setDemo(demo)
-        setUser(demo ? (session.get('demo-user') ? { login: 'demo' } : null) : user)
+        setUser(demo ? (import.meta.env.MODE === 'preview' || session.get('demo-user') ? { login: 'demo' } : null) : user)
         setReady(true)
       })
   }, [])

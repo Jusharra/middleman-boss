@@ -1,3 +1,4 @@
+import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
@@ -205,12 +206,33 @@ export function shape(raw, now = new Date()) {
   const outreach = activity.filter((a) => ['Email', 'Call', 'Text'].includes(a.type))
   const clock = (d) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(d))
 
+  const quiet = new Date(now.getTime() - FOLLOW_UP_DAYS * 86_400_000).toISOString()
+  // The password stays on the server. The page only learns whether the inbox works.
+  const inboxes = raw.Inboxes.filter((r) => r.fields.Password).map(({ id, fields: f }) => ({
+    id, mailbox: f.Mailbox || '', provider: f.Provider || '', service: f.Service || '', color: /^#[0-9a-f]{6}$/i.test(f.Color) ? f.Color : '#888888', on: Boolean(f.On),
+    checked: f['Last Checked'] || '', sign: f['Sign As'] || '', offer: f.Style || '', show: (f.Show || '').split(',').filter((k) => KINDS[k]), also: f['Always Show'] || '', problem: f.Problem || '',
+  }))
+  const emails = raw.Emails.filter(({ fields: f }) => inboxes.some((i) => i.mailbox === f.Mailbox)).map(({ id, createdTime, fields: f }) => {
+    const kind = KINDS[f.Kind] ? f.Kind : 'partner'
+    const date = f['Last Message At'] || createdTime
+    const status = EMAIL_STATUSES.includes(f.Status) ? f.Status : 'Waiting'
+    const late = status === 'Waiting' && kind === 'partner' && date < quiet
+    return {
+      id, kind, date, inboxId: inboxes.find((i) => i.mailbox === f.Mailbox).id, status: late ? 'Follow Up' : status, subject: f.Subject || '(no subject)',
+      name: f['From Name'] || f['From Email'] || '', email: f['From Email'] || '', phone: f.Phone || '', site: f.Site || '', service: f.Service || '',
+      partnerId: f.Partner?.[0] || '', partner: partnerName(f), summary: f.Summary || '', message: f.Message || '', next: f['Next Step'] || (late ? 'Send a short follow-up' : ''), reply: f['Suggested Reply'] || '',
+    }
+  }).sort((a, b) => b.date.localeCompare(a.date))
+
   const notifications = [
     ...activity.filter((a) => a.type === 'Meeting' && a.date >= now.toISOString() && day(new Date(a.date)) === today)
       .map((a) => ({ id: 'meet' + a.id, tone: 'gold', title: 'Meeting today', body: `${a.partner}, ${clock(a.date)}`, time: '', to: `/partners/${a.partnerId}` })),
     ...toPitch({ territories, partners }).map(({ t, p }) => ({
       id: 'trial' + t.id, tone: 'red', title: 'Free leads used up', body: `${p.company}, ${t.name}: ${p.email ? 'your email is ready to send' : 'give them a call'}`, time: '', to: '/outreach',
     })),
+    ...emails.filter((e) => e.status === 'Needs Reply')
+      .map((e) => ({ id: 'mail' + e.id, tone: 'red', title: e.kind === 'site' ? 'New website request' : e.kind === 'partner' ? 'Email needs your reply' : 'Business email', body: e.kind === 'site' ? [e.name, e.service, e.site].filter(Boolean).join(', ') : `${e.partner || e.name}: ${e.subject}`, time: day(new Date(e.date)), to: '/outreach' })),
+    ...inboxes.filter((i) => i.on && i.problem).map((i) => ({ id: 'box' + i.id, tone: 'red', title: 'An inbox stopped working', body: `${i.mailbox}: ${i.problem}`, time: '', to: '/outreach' })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
     ...clients.filter((c) => c.stage === 'New Lead')
@@ -219,6 +241,5 @@ export function shape(raw, now = new Date()) {
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
-
-  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications }
+  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes }
 }

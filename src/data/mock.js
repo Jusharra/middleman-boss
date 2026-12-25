@@ -98,6 +98,22 @@ export const availableNumbers = [
 ]
 
 export const outreach = []
+const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
+export const inboxes = [
+  { id: 'i4', provider: 'Yahoo', mailbox: 'main.sample@yahoo.com', service: 'Main business', color: '#3fbf7f', show: ['site', 'partner', 'business'], also: 'Your LLC name', on: true, checked: ago(0.4), sign: 'Your name', offer: '', problem: '' },
+  { id: 'i1', provider: 'Gmail', mailbox: 'roadside.sample@gmail.com', service: 'Roadside Assistance', color: '#c4122f', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Quick and casual. Tow drivers read on their phone, so three sentences at most.', problem: '' },
+  { id: 'i2', provider: 'Yahoo', mailbox: 'plumbing.sample@yahoo.com', service: 'Plumbing', color: '#5b8def', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Mention that calls are exclusive to one plumber per city.', problem: '' },
+  { id: 'i3', provider: 'Hostinger', mailbox: 'concierge@yourdomain.com', service: 'Lux concierge', color: '#d6b36a', show: ['partner', 'business'], on: true, checked: ago(0.4), sign: 'Your name, Concierge', offer: 'Polished and discreet. Never talk price in the first email.', problem: '' },
+]
+const mail = (id, inboxId, name, email, subject, status, hours, summary, next = '', reply = '') => ({ kind: 'partner', id, inboxId, name, email, subject, status, date: ago(hours), summary, next, reply, partnerId: '', partner: '', message: '', phone: '', site: '', service: '' })
+export const emails = [
+  { ...mail('e5', 'i4', 'Sample Customer', '', 'New request from your website', 'Needs Reply', 1, 'Flat tire in Fresno. 2019 Honda Civic, parked at a grocery store.', 'Call them back'), kind: 'site', site: 'Back To Action Roadside', service: 'Roadside Assistance', phone: '(559) 555-0142' },
+  { ...mail('e6', 'i4', 'State filing office', 'filings@example.com', 'Your LLC statement is due soon', 'Needs Reply', 20, 'The yearly statement for your LLC is due at the end of next month.', 'File it on the state website, no reply needed'), kind: 'business' },
+  mail('e1', 'i1', 'Sample Towing', 'driver@example.com', 'Re: Roadside calls in Fresno', 'Needs Reply', 2, 'He wants to try the free calls and asked which number they will come from.', 'Tell him how the free calls work', 'Hi,\n\nGreat, let\'s get you started. The calls will ring straight to your phone, and you\'ll hear a short message first so you know it\'s one of mine.\n\nWhat\'s the best number to send them to?\n\nThanks,\nYour name'),
+  mail('e2', 'i2', 'Sample Plumbing', 'office@example.com', 'Re: Water heater calls', 'Needs Reply', 5, 'They like the idea and asked what it costs once the free calls run out.', 'Explain the two ways to pay', 'Hi,\n\nThe first few calls are free. After that you can pay a commission on the jobs you close, or a flat monthly rate.\n\nI only work with one plumber per city, so the calls go to nobody else.\n\nWhich one would suit you better?\n\nThanks,\nYour name'),
+  mail('e3', 'i1', 'Sample Lockout', 'keys@example.com', 'Lockout calls near you', 'Follow Up', 98, 'You offered free calls 4 days ago. No answer yet.', 'Send a short follow-up', 'Hi,\n\nJust checking you saw this. I have lockout calls coming in near you and can send you a few for free.\n\nWant to try it this week?\n\nThanks,\nYour name'),
+  mail('e4', 'i3', 'Sample Charter', 'charter@example.com', 'Introduction', 'Waiting', 26, 'You introduced yourself yesterday and asked who handles partnerships.'),
+]
 export const activity = []
 
 export const notifications = [

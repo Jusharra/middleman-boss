@@ -1,11 +1,12 @@
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
+import { lastCheck } from '../lib/inbox'
 import { Badge, PageHead } from '../components/ui'
 
 export default function Settings() {
   const { user, demoMode, signOut } = useAuth()
-  const { live, error, phone } = useData()
-  const connections = [['Airtable', 'Data', live && !error], ['CallFire', phone.error || 'Numbers and calls', phone.connected], ['GitHub', 'Login', !demoMode]]
+  const { live, error, phone, inboxes } = useData()
+  const connections = [['Airtable', 'Data', live && !error], ['CallFire', phone.error || 'Numbers and calls', phone.connected], ['Email', inboxes.map((i) => i.mailbox).join(', ') || 'Add an inbox on the Outreach page', live && Boolean(lastCheck(inboxes))], ['GitHub', 'Login', !demoMode]]
 
   return (
     <>

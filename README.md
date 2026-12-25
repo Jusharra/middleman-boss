@@ -26,6 +26,12 @@ Never put the Airtable token or CallFire login in the front end or in chat.
 
 Start a free trial by moving a business to the Free Trial stage, on its page or on the Leads board: HQ asks for the number, the service and city, and how many leads are free. Running trials show on the Dashboard and on the business's card. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.
 
+## Business email
+
+Inboxes are added on the Outreach page. Gmail and Yahoo need an app password; Hostinger uses the mailbox password. The password is encrypted with a key made from `SESSION_SECRET` before it is saved in the Airtable Inboxes table, and never goes back to the page. If `SESSION_SECRET` changes, type the passwords in again.
+
+The `check-mail` function reads each inbox over IMAP every 15 minutes without marking anything as read. The rules in `netlify/lib/sort.js` pick what HQ keeps: Netlify form emails, emails from leads and partners, emails about the inbox's service, a few companies the business runs on, and any words you asked for. Only those are opened and saved in the Emails table. The first check looks back 30 days. A reply is sent, or saved as a draft, only when you click.
+
 ## Leads and partners
 
 Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.

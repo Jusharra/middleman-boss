@@ -1,0 +1,67 @@
+// Decides which emails HQ keeps. Pure, so it is easy to test. Whatever is not picked here is never opened or saved.
+import { isMain } from '../../src/lib/inbox.js'
+
+const FORMS = 'formresponses@netlify.com'
+const FREE = ['gmail.com', 'yahoo.com', 'ymail.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com', 'aol.com', 'icloud.com', 'me.com', 'att.net', 'comcast.net', 'sbcglobal.net', 'proton.me', 'protonmail.com']
+// Companies the business itself runs on, and California's business filings office.
+const RUNS_ON = ['netlify.com', 'hostinger.com', 'callfire.com', 'airtable.com', 'sos.ca.gov']
+const ROBOT = /^(no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|postmaster|bounce)/i
+const domain = (email = '') => email.split('@')[1] || ''
+const under = (d, list) => list.some((x) => d === x || d.endsWith('.' + x))
+
+export const wordsOf = (inbox) => (inbox['Always Show'] || '').split(',').map((w) => w.trim()).filter((w) => w.length > 2)
+// The words the mail server looks for: the ones you asked for, and the service, unless the inbox is for the whole business.
+export const searchWords = (inbox) => [...new Set([...wordsOf(inbox), ...(inbox.Service && !isMain(inbox.Service) ? [inbox.Service] : [])])]
+
+export function partnerOf(email, partners) {
+  if (!email) return undefined
+  const at = (p) => (p.fields.Email || '').trim().toLowerCase()
+  return partners.find((p) => at(p) === email) || (FREE.includes(domain(email)) ? undefined : partners.find((p) => at(p) && domain(at(p)) === domain(email)))
+}
+
+// Returns 'site', 'partner', 'business', or '' for an email that stays out of HQ.
+export function kindOf(mail, inbox, partners) {
+  if (!mail.email || mail.email === inbox.Mailbox?.toLowerCase()) return ''
+  const show = (inbox.Show || '').split(',')
+  const asked = wordsOf(inbox).some((w) => mail.words.includes(w))
+  const kind = mail.email === FORMS ? 'site'
+    : partnerOf(mail.email, partners) ? 'partner'
+      : under(domain(mail.email), RUNS_ON) && !mail.bulk ? 'business'
+        : inbox.Service && mail.words.includes(inbox.Service) && !mail.bulk && !ROBOT.test(mail.email) ? 'partner'
+          : ''
+  if (kind && show.includes(kind)) return kind
+  return asked ? kind || 'business' : ''
+}
+
+const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+// Reads the "Name: Ann" lines of a Netlify form email. The answer can also sit on the next line.
+export function formFields(text = '') {
+  const out = {}
+  const lines = text.split('\n').map((l) => l.trim().replace(/^[*•-]\s*/, '').replace(/\*/g, ''))
+  lines.forEach((line, i) => {
+    const [, key, value] = line.match(/^([A-Za-z][A-Za-z _-]{1,30}):\s*(.*)$/) || []
+    if (!key || /^https?$/i.test(key)) return
+    const next = lines.slice(i + 1).find(Boolean) || ''
+    const answer = value || (/^[A-Za-z][A-Za-z _-]{1,30}:/.test(next) ? '' : next)
+    if (answer) out[plain(key)] ||= answer.slice(0, 300)
+  })
+  return out
+}
+
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' } }
+export function siteOf(mail, sites) {
+  const all = `${mail.subject}\n${mail.text}`.toLowerCase()
+  const names = (f) => [host(f['Custom Domain']), host(f['Netlify URL']), host(f['Netlify URL']).replace(/\.netlify\.app$/, ''), (f['Site Name'] || '').toLowerCase()].filter((n) => n.length > 4)
+  return sites.find((s) => names(s.fields).some((n) => all.includes(n)))?.fields['Site Name'] || ''
+}
+
+export const NOT_SHOWN = ['name', 'fullname', 'firstname', 'phone', 'phonenumber', 'email', 'page', 'botfield', 'formname', 'ip', 'useragent', 'referrer', 'sitename', 'siteurl']
+export function request(mail, sites) {
+  const f = formFields(mail.text)
+  const phone = f.phone || f.phonenumber || mail.text.match(/\(?\b\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}\b/)?.[0] || ''
+  const details = Object.entries(f).filter(([k]) => !NOT_SHOWN.includes(k)).map(([, v]) => v)
+  return {
+    name: f.name || f.fullname || f.firstname || 'New request', phone, email: /^\S+@\S+\.\S+$/.test(f.email || '') ? f.email.toLowerCase() : '',
+    service: f.service || '', site: siteOf(mail, sites), summary: details.join('. ').slice(0, 400) || mail.subject,
+  }
+}

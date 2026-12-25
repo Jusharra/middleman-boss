@@ -62,7 +62,7 @@ export default function Layout() {
   }, [loc.pathname, loc.search])
 
   useEffect(() => {
-    if (!local.get('tour-seen')) {
+    if (import.meta.env.MODE !== 'preview' && !local.get('tour-seen')) {
       const t = setTimeout(() => setTour(true), 900)
       return () => clearTimeout(t)
     }
@@ -98,7 +98,7 @@ export default function Layout() {
         <NavLink to="/settings" className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
           <Gear size={17} className="ico" />Settings
         </NavLink>
-        {!live && <div className="demo">Sample data. {demoMode ? 'Set up GitHub login and Airtable' : 'Connect Airtable'} to see your own.</div>}
+        {!live && <div className="demo">{import.meta.env.MODE === 'preview' ? 'Preview with made-up emails. Nothing is connected or sent.' : <>Sample data. {demoMode ? 'Set up GitHub login and Airtable' : 'Connect Airtable'} to see your own.</>}</div>}
       </aside>
 
       <div className="content">

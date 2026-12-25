@@ -4,6 +4,7 @@ import { useData } from '../lib/data'
 import { gmailLink, mailLink, pitch, toPitch, waiting } from '../lib/outreach'
 import { digits } from '../lib/phone'
 import { local } from '../lib/store'
+import Inbox from '../components/Inbox'
 import { Badge, PageHead } from '../components/ui'
 
 const when = (d) => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' })
@@ -80,7 +81,10 @@ export default function Outreach() {
   return (
     <>
       <PageHead title="Outreach" sub="Emails and calls to the businesses you work with" />
-      <div className="rowline"><h2>Free leads used up</h2>{!!ready.length && <label className="signas">Sign emails as <input value={from} placeholder="Your name" maxLength="60" onChange={(e) => { setFrom(e.target.value); local.set('sign-as', e.target.value) }} /></label>}</div>
+
+      <Inbox />
+
+      <div className="rowline gap"><h2>Free leads used up</h2>{!!ready.length && <label className="signas">Sign emails as <input value={from} placeholder="Your name" maxLength="60" onChange={(e) => { setFrom(e.target.value); local.set('sign-as', e.target.value) }} /></label>}</div>
       {!ready.length && <div className="card muted">Nobody to pitch right now. When a partner uses up their free leads, their email shows up here for you to check and send.</div>}
       <div className="pitches">{ready.map((x) => <Pitch key={x.t.id} item={x} from={from} />)}</div>
 

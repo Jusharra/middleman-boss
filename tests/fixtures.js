@@ -22,6 +22,8 @@ export const base = () => ({
     row(rec(40), { 'Call Time': '2026-12-19T17:00:00.000Z', Duration: 95, 'Caller Number': '(701) 555-0111', Answered: true, Outcome: 'Booked', Territory: [ids.terr], 'Tracking Number': [ids.number] }),
     row(rec(41), { 'Call Time': '2026-12-20T17:00:00.000Z', 'Caller Number': '(701) 555-0112', Territory: [ids.terr], 'Tracking Number': [ids.number] }),
   ],
+  Emails: [row(rec(70), { Subject: 'Re: free calls', 'From Name': 'Pat', 'From Email': 'pat@north.example', Mailbox: 'me@example.com', Status: 'Needs Reply', 'Last Message At': '2026-12-20T16:00:00.000Z', Summary: 'Pat wants to know the price.', 'Suggested Reply': 'Hi Pat', Kind: 'partner', 'Thread ID': '<one@north.example>' })],
+  Inboxes: [row(rec(71), { Mailbox: 'me@example.com', On: true, Provider: 'Gmail', Service: 'Roadside Assistance', Password: 'v1.locked', Show: 'site,partner,business', 'Last Checked': '2026-12-20T17:00:00.000Z' })],
   Activities: [row(rec(50), { Activity: 'Call Ann back', Type: 'Task' })],
   'Revenue Ledger': [row(rec(60), { Date: '2026-12-05', Amount: 150, Status: 'Paid' }), row(rec(61), { Date: '2026-12-06', Amount: 300, Status: 'Owed' }), row(rec(62), { Period: '2026-11', Amount: 75, Status: 'Paid' })],
 })
