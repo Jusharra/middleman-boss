@@ -137,7 +137,7 @@ export default function Outreach() {
 
   return (
     <>
-      <PageHead title="Outreach" sub="Partner emails, free trials and offers">
+      <PageHead title="Outreach" sub="Business email, free trials and offers">
         <button className="btn add" onClick={() => setOpen(true)}><Plus size={16} /> Start a free trial</button>
       </PageHead>
       {started && <div className="okay bought" role="status"><span>The free trial is on. Make sure {started} forwards to your partner.</span><Link className="btn" to={`/numbers/${digits(started)}?tab=Voice+Settings`}>Check forwarding</Link></div>}
