@@ -126,24 +126,51 @@ export function Info({ text }) {
   )
 }
 
+// Puts the guide card beside the highlighted item, never on top of it: the first side with room wins.
+const GAP = 18
+const EDGE = 12
+const placeCard = (box, w, h) => {
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const clamp = (v, size, max) => Math.max(EDGE, Math.min(v, max - size - EDGE))
+  if (!box) return { left: clamp((vw - w) / 2, w, vw), top: clamp(120, h, vh) }
+  const left = clamp(box.left, w, vw)
+  const top = clamp(box.top, h, vh)
+  if (box.bottom + GAP + h + EDGE <= vh) return { left, top: box.bottom + GAP }
+  if (box.top - GAP - h >= EDGE) return { left, top: box.top - GAP - h }
+  if (box.right + GAP + w + EDGE <= vw) return { left: box.right + GAP, top }
+  if (box.left - GAP - w >= EDGE) return { left: box.left - GAP - w, top }
+  return { left, top: vh - h - EDGE }
+}
+
 export function Tour({ steps, open, onClose }) {
   const [i, setI] = useState(0)
   const [box, setBox] = useState(null)
-  useEffect(() => {
+  const [pos, setPos] = useState({ left: 0, top: 0 })
+  const card = useRef(null)
+  useLayoutEffect(() => {
     if (!open) return
-    const el = document.querySelector(`[data-tour="${steps[i].target}"]`)
-    const b = el?.getBoundingClientRect()
-    setBox(b && b.width && b.right > 0 ? b : null)
+    const place = () => {
+      const b = document.querySelector(`[data-tour="${steps[i].target}"]`)?.getBoundingClientRect()
+      const seen = b && b.width && b.right > 0 ? b : null
+      setBox(seen)
+      setPos(placeCard(seen, card.current.offsetWidth, card.current.offsetHeight))
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
   }, [i, open, steps])
   useEffect(() => { if (open) setI(0) }, [open])
   if (!open) return null
   const s = steps[i]
-  const left = box ? Math.min(window.innerWidth - 356, Math.max(16, box.left + (box.width > 260 ? 20 : box.width + 16))) : Math.max(12, window.innerWidth / 2 - 170)
-  const top = box ? Math.min(window.innerHeight - 220, Math.max(16, box.top)) : 120
   return (
     <div className="tour">
       {box && <div className="spot" style={{ left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 }} />}
-      <div className="tourcard" style={{ left, top }}>
+      <div ref={card} className="tourcard" style={pos}>
         <small>Step {i + 1} of {steps.length}</small>
         <h4>{s.title}</h4>
         <p>{s.text}</p>
