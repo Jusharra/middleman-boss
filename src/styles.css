@@ -281,3 +281,9 @@ progress{width:100%;height:8px;appearance:none;border:0;border-radius:8px;overfl
 .area h3{margin:0}.area .chip{display:inline-block;margin:0 6px 6px 0}.area .after,.grid3 .after{margin-top:12px}
 .modal.wide{width:min(720px,94vw)}.pair>label{min-width:0}.modal .pair select{width:100%;min-width:0}
 @media(max-width:720px){.board.deals{grid-auto-columns:84vw}.filters>*{flex:1 1 140px;min-width:0}.filters input{flex-basis:100%}.pair:has(label:nth-child(3)){grid-template-columns:minmax(0,1fr)}.pitch .grow{display:none}}
+
+/* partner email */
+.inbox{margin-bottom:30px}.inboxtop{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:16px;align-items:start;margin-bottom:16px}
+.inboxtop p.notes+p{margin-top:10px}.inboxes h3{margin:0}.email .rowline>div{min-width:0;overflow-wrap:anywhere}.email p{margin:0}.email .msg p{margin-top:6px}
+@media(max-width:900px){.inboxtop{grid-template-columns:minmax(0,1fr)}}
+.card .switch input[type=checkbox]{width:44px;height:24px}

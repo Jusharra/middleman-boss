@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ArrowLeft, Calendar, MessageSquare, Pencil, Phone, Trash2 } from 'lucide-react'
 import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, usePartners } from '../components/PartnerTools'
+import { EmailCard } from '../components/Inbox'
 import { Badge, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
@@ -84,13 +85,14 @@ function History({ p, tools }) {
 
 export default function PartnerPage() {
   const { id } = useParams()
-  const { partners, jobs } = useData()
+  const { partners, jobs, emails } = useData()
   const tools = usePartners()
   const nav = useNavigate()
   const [open, setOpen] = useState('')
   const p = partners.find((x) => x.id === id)
   if (!p) return <div className="card"><p>This business isn't on your list any more.</p><Link className="link" to="/partners">See all partners</Link></div>
   const rows = jobs.filter((j) => j.partnerId === p.id)
+  const mail = emails.filter((e) => e.partnerId === p.id)
   const close = () => setOpen('')
   const facts = [['Contact name', p.contact], ['Contact number', p.phone && <a href={`tel:+1${digits(p.phone)}`}>{p.phone}</a>], ['Email', p.email], ['Industry', p.industry], ['Trade', p.trade], ['Services', p.services.join(', ')], ['City', p.city], ['Value a month', p.value ? money(p.value) : ''], ['How you found them', p.source], ['Added', when(p.created)]]
 
@@ -142,6 +144,8 @@ export default function PartnerPage() {
           </>}
         </div>
       </div>
+
+      {!!mail.length && <><h2 className="gap">Emails</h2><div className="pitches">{mail.map((e) => <EmailCard key={e.id} e={e} showPartner={false} />)}</div></>}
 
       {open === 'edit' && <PartnerForm partner={p} onClose={close} onDone={(m) => { close(); tools.setMsg(m) }} />}
       {open === 'message' && <MessageForm p={p} tools={tools} onClose={close} onEdit={() => setOpen('edit')} />}

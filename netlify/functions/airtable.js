@@ -13,8 +13,9 @@ import { e164, pretty } from '../../src/lib/voice.js'
 
 export const config = { path: '/api/data' }
 
-const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger']
+const TABLES = ['Niches', 'Cities', 'Sites', 'Territories', 'Partners', 'Agreements', 'Opportunities', 'Phone Numbers', 'Activities', 'Revenue Ledger', 'Inboxes']
 const MAX_CALLS = 1000
+const MAX_EMAILS = 300
 const MAX_IMPORT = 200
 const MAX_IDS = 100
 
@@ -195,6 +196,28 @@ const actions = {
     for (const t of tasks.filter((r) => !r.fields.Done && r.fields.Activity === `${USED_UP}: ${area}`)) await update('Activities', t.id, { Done: true })
   },
 
+  // Done hides a conversation until the next new message in it.
+  async markEmail({ id, done }) {
+    if (!isId(id)) return 'Unknown email'
+    await update('Emails', id, { Status: done === true ? 'Done' : 'Needs Reply' })
+  },
+
+  // Says who a conversation is with, and keeps their address if there was none.
+  async linkEmail({ id, partnerId }) {
+    if (!isId(id) || !isId(partnerId)) return 'Unknown email or partner'
+    const [emails, partners] = await Promise.all([list('Emails'), list('Partners')])
+    const mail = emails.find((r) => r.id === id)?.fields
+    const partner = partners.find((r) => r.id === partnerId)?.fields
+    if (!mail || !partner) return 'That email or partner is no longer on the list'
+    await update('Emails', id, { Partner: [partnerId] })
+    if (!partner.Email && email(mail['From Email'])) await update('Partners', partnerId, { Email: email(mail['From Email']) })
+  },
+
+  async setInbox({ id, on }) {
+    if (!isId(id)) return 'Unknown inbox'
+    await update('Inboxes', id, { On: on === true })
+  },
+
   async moveLead({ id, stage }) {
     if (!isId(id) || !LEAD_STAGES.includes(stage)) return 'Unknown job or stage'
     await update('Opportunities', id, { Stage: stage })
@@ -283,8 +306,8 @@ export default async (req) => {
 
   try {
     if (req.method === 'GET') {
-      const [calls, ...rest] = await Promise.all([list('Calls', { sort: 'Call Time', max: MAX_CALLS }), ...TABLES.map((t) => list(t))])
-      return json(shape({ Calls: calls, ...Object.fromEntries(TABLES.map((t, i) => [t, rest[i]])) }))
+      const [calls, emails, ...rest] = await Promise.all([list('Calls', { sort: 'Call Time', max: MAX_CALLS }), list('Emails', { sort: 'Last Message At', max: MAX_EMAILS }), ...TABLES.map((t) => list(t))])
+      return json(shape({ Calls: calls, Emails: emails, ...Object.fromEntries(TABLES.map((t, i) => [t, rest[i]])) }))
     }
     if (req.method !== 'POST') return json({ error: 'Use GET or POST' }, 405)
     if (!req.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Send JSON' }, 415)

@@ -26,6 +26,10 @@ Never put the Airtable token or CallFire login in the front end or in chat.
 
 Start a free trial on the Outreach page. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.
 
+## Partner email
+
+A scheduled Claude task (not this site) reads the Gmail inboxes switched on in the Airtable Inboxes table, and keeps one row per partner conversation in Emails: a summary, the next step and a suggested reply saved as a Gmail draft. It never sends anything. This site shows those rows on Outreach and on each partner's page. Conversations are matched by the partner's email address.
+
 ## Leads and partners
 
 Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.
