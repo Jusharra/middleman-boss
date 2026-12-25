@@ -24,7 +24,7 @@ Never put the Airtable token or CallFire login in the front end or in chat.
 
 ## Free trials and outreach
 
-Start a free trial on the Outreach page. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.
+Start a free trial by moving a business to the Free Trial stage, on its page or on the Leads board: HQ asks for the number, the service and city, and how many leads are free. Running trials show on the Dashboard and on the business's card. Every 10 minutes the `log-calls` function saves that number's CallFire calls to Airtable, only from the moment the trial began. When the answered calls reach the free amount, the bell alerts you and Outreach has the email ready. HQ never sends it: it opens in your own email for you to send.
 
 ## Partner email
 

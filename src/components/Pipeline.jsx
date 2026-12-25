@@ -3,20 +3,25 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, Calendar, ChevronLeft, ChevronRight, MapPin, MessageSquare, Phone, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useData } from '../lib/data'
 import { HINTS, NO_FILTERS, SORTS, SOURCES, forExport, fromCsv, onlyNew, pick, stageName, stageTone, total } from '../lib/partners'
+import { trialOf } from '../lib/outreach'
 import { labelOf } from '../lib/services'
 import { digits } from '../lib/phone'
 import { Badge, PageHead, ViewToggle, downloadCsv, money, parseCsv } from './ui'
 import { ServiceMenus } from './Services'
-import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, usePartners } from './PartnerTools'
+import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, TrialForm, usePartners } from './PartnerTools'
 
 const Icon = ({ label, onClick, children }) => <button type="button" className="mini-icon" aria-label={label} title={label} onClick={onClick}>{children}</button>
 
 function Card({ p, act }) {
+  const trial = trialOf(useData(), p)
   return (
     <div className="lead card deal" draggable onDragStart={(e) => { e.dataTransfer.setData('id', p.id); e.dataTransfer.effectAllowed = 'move' }}>
       <div className="dealtop"><Face p={p} /><div><Link className="cover" to={`/partners/${p.id}`} draggable={false}>{p.company}</Link><small>{labelOf(p) || 'No industry yet'}</small></div></div>
       <small className="spot-line"><MapPin size={13} /> {p.city || 'No city yet'}</small>
       <div className="rowline"><span>{p.phone || <small>No number yet</small>}</span><b className="goldtxt">{money(p.value)}</b></div>
+      {p.stage === 'Free Trial' && (trial
+        ? <div><progress max={trial.given} value={trial.sent} aria-label="Free leads used" /><small>{trial.sent} of {trial.given} free leads sent</small></div>
+        : <button type="button" className="textlink setup" onClick={() => act('trial', p)}>Pick their number to start</button>)}
       <div className="dealicons">
         {p.phone ? <a className="mini-icon" href={`tel:+1${digits(p.phone)}`} aria-label={`Call ${p.company}`} title="Call" draggable={false}><Phone size={16} /></a> : <Icon label={`Add a number for ${p.company}`} onClick={() => act('edit', p)}><Phone size={16} className="off" /></Icon>}
         <Icon label={`Message ${p.company}`} onClick={() => act('message', p)}><MessageSquare size={16} /></Icon>
@@ -73,7 +78,7 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
   const extra = [f.site, f.source, f.contact, f.archived].filter(Boolean).length
   const filtered = extra || f.industry || f.trade || f.service || f.q || stage
 
-  const act = (what, p) => (what === 'archive' ? tools.archive([p.id], !p.archived) : setOpen({ what, p }))
+  const act = (what, p) => (what === 'archive' ? tools.archive([p.id], !p.archived) : what === 'trial' ? tools.setTrial(p) : setOpen({ what, p }))
   const drop = (e, s) => {
     e.preventDefault()
     setOver('')
@@ -156,6 +161,7 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
       {open?.what === 'message' && <MessageForm p={open.p} tools={tools} onClose={() => setOpen(null)} onEdit={() => setOpen({ what: 'edit', p: open.p })} />}
       {open?.what === 'meet' && <MeetingForm p={open.p} tools={tools} onClose={() => setOpen(null)} />}
       {open?.what === 'delete' && <DeleteBox rows={open.rows} tools={tools} onClose={() => { setOpen(null); setChosen(new Set()) }} />}
+      {tools.trial && <TrialForm p={tools.trial} tools={tools} />}
       <Toast msg={tools.msg} onClose={() => tools.setMsg('')} />
     </>
   )

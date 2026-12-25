@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
+import { running, toPitch, trialOf } from '../lib/outreach'
 import { isLead } from '../lib/partners'
 import { AreaChart, Badge, Count, Info, PageHead } from '../components/ui'
 
 export default function Dashboard() {
-  const { calls, partners, territories, revenueSeries, live } = useData()
+  const data = useData()
+  const { calls, partners, territories, revenueSeries, live } = data
   const answered = calls.filter((c) => c.status === 'Answered').length
   const revenue = revenueSeries[revenueSeries.length - 1].v
-  const trial = partners.filter((p) => p.stage === 'Free Trial' && !p.archived)
+  const trials = [...toPitch(data), ...running(data), ...partners.filter((p) => p.stage === 'Free Trial' && !p.archived && !trialOf(data, p)).map((p) => ({ p }))]
   const leads = partners.filter((p) => isLead(p) && !p.archived)
   const byTerritory = Object.entries(
     calls.reduce((a, c) => ((a[c.city || 'No city'] = (a[c.city || 'No city'] || 0) + 1), a), {}),
@@ -44,13 +46,17 @@ export default function Dashboard() {
 
       <div className="grid2">
         <div className="card reveal">
-          <h3>Free trial watch</h3>
-          {trial.length ? trial.map((p) => (
-            <div key={p.id} className="rowline">
-              <div><Link to={`/partners/${p.id}`}><b>{p.company}</b></Link><small>{p.freeAllowed ? `${p.freeUsed} of ${p.freeAllowed} free calls used` : 'No free-call limit set'}</small></div>
-              <Badge tone="gold">{p.freeAllowed && p.freeUsed >= p.freeAllowed ? 'Pitch now' : 'On trial'}</Badge>
+          <h3>Free trials</h3>
+          {!trials.length && <p className="muted">No free trials running. Move a business to Free Trial on the Leads page to start one.</p>}
+          {trials.map(({ t, p }) => (
+            <div key={t?.id || p.id}>
+              <div className="rowline">
+                <div><Link to={`/partners/${p.id}`}><b>{p.company}</b></Link><small>{t ? `${t.name}. ${t.sent} of ${t.given} free leads sent` : 'No phone number picked yet'}</small></div>
+                <Badge tone={!t ? 'gray' : t.sent >= t.given ? 'red' : 'gold'}>{!t ? 'Not started' : t.sent >= t.given ? 'Pitch now' : 'On trial'}</Badge>
+              </div>
+              {t && <progress max={t.given} value={t.sent} aria-label="Free leads used" />}
             </div>
-          )) : <p className="muted">No partners on a free trial.</p>}
+          ))}
           <Link to="/leads" className="link">All potential partners →</Link>
         </div>
         <div className="card reveal">
