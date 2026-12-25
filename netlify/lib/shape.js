@@ -93,18 +93,6 @@ export function shape(raw, now = new Date()) {
   const service = (f) => f.Service || f.Opportunity || ''
 
   const customers = raw.Opportunities.filter((r) => r.fields.Pipeline !== 'Partner Deals')
-  const leads = customers.map(({ id, createdTime, fields: f }) => ({
-    id,
-    name: f['Contact Name'] || f.Opportunity || 'Unnamed lead',
-    service: service(f),
-    city: place(f),
-    stage: f.Stage || 'New Lead',
-    value: f['Final Job Value'] || f.Value || 0,
-    partner: partnerName(f),
-    phone: f['Contact Phone'] || '',
-    date: day(new Date(createdTime)),
-  })).sort((a, b) => b.date.localeCompare(a.date))
-
   const jobs = customers.filter(({ fields: f }) => f.Partner && (f['Job Status'] || f['Final Job Value'])).map(({ id, createdTime, fields: f }) => ({
     id,
     partnerId: f.Partner[0],
@@ -166,9 +154,9 @@ export function shape(raw, now = new Date()) {
     }
   })
 
-  // One client per customer: finished jobs grouped by phone, then email, then name.
+  // One client per customer: their jobs grouped by phone, then email, then name.
   const people = {}
-  for (const r of customers.filter((x) => FINISHED.includes(x.fields.Stage))) {
+  for (const r of customers) {
     const f = r.fields
     const key = f['Contact Phone']?.replace(/\D/g, '') || f['Contact Email']?.toLowerCase() || f['Contact Name']?.toLowerCase() || r.id
     ;(people[key] ||= []).push(r)
@@ -178,16 +166,21 @@ export function shape(raw, now = new Date()) {
     const when = (r) => r.fields['Job Date'] || day(new Date(r.createdTime))
     const [last] = rows.sort((a, b) => when(b).localeCompare(when(a)))
     const f = last.fields
+    const finished = rows.filter((r) => FINISHED.includes(r.fields.Stage))
     return {
       id: last.id,
       name: f['Contact Name'] || f.Opportunity || 'Unnamed client',
+      phone: f['Contact Phone'] || '',
+      email: f['Contact Email'] || '',
       service: service(f),
       city: place(f),
       partner: partnerName(f),
-      spent: sum(rows, (r) => r.fields['Final Job Value'] || r.fields.Value),
+      stage: f.Stage || 'New Lead',
+      spent: sum(finished, (r) => r.fields['Final Job Value'] || r.fields.Value),
       last: when(last),
-      follow: rows.length > 1 ? 'Repeat customer' : doneFor.has(last.id) ? 'Followed up' : 'Follow up',
+      follow: !finished.length ? '' : finished.length > 1 ? 'Repeat customer' : doneFor.has(finished[0].id) ? 'Followed up' : 'Follow up',
       discount: Boolean(f['Repeat Discount Eligible']),
+      jobs: rows.map((r) => ({ id: r.id, service: service(r.fields), stage: r.fields.Stage || 'New Lead', value: r.fields['Final Job Value'] || r.fields.Value || 0, date: when(r) })),
     }
   }).sort((a, b) => b.last.localeCompare(a.last))
 
@@ -215,12 +208,12 @@ export function shape(raw, now = new Date()) {
     })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
-    ...leads.filter((l) => l.stage === 'New Lead')
-      .map((l) => ({ id: 'lead' + l.id, tone: 'gold', title: 'New customer lead', body: [l.name, l.service, l.city].filter(Boolean).join(', '), time: l.date })),
+    ...clients.filter((c) => c.stage === 'New Lead')
+      .map((c) => ({ id: 'client' + c.id, tone: 'gold', title: 'New client', body: [c.name, c.service, c.city].filter(Boolean).join(', '), time: c.last, to: `/clients?q=${encodeURIComponent(c.name)}` })),
     ...raw.Activities.filter(({ fields: f }) => f.Type === 'Task' && !f.Done && !f.Activity?.startsWith(USED_UP))
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
 
-  return { activity, outreach, niches, websites, territories, partners, jobs, calls, leads, numbers, clients, revenueSeries, notifications }
+  return { activity, outreach, niches, websites, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications }
 }

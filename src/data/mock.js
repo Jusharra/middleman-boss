@@ -81,17 +81,6 @@ export const calls = Array.from({ length: 48 }, (_, i) => {
   }
 })
 
-export const leads = [
-  { id: 'l1', name: 'Demo Customer A', service: 'Water heater replacement', city: 'Savannah GA', stage: 'New Lead', value: 1800, partner: '', date: '2026-12-24' },
-  { id: 'l2', name: 'Demo Customer B', service: 'Sewer line repair', city: 'Dayton OH', stage: 'Contacted', value: 4200, partner: 'Demo Drain Masters', date: '2026-12-23' },
-  { id: 'l3', name: 'Demo Customer C', service: 'Roof leak', city: 'Fresno CA', stage: 'Booked', value: 2400, partner: 'Demo Roofing Co', date: '2026-12-22' },
-  { id: 'l4', name: 'Demo Customer D', service: 'Water heater repair', city: 'Fargo ND', stage: 'Booked', value: 650, partner: 'Demo Plumbing Pros', date: '2026-12-21' },
-  { id: 'l5', name: 'Demo Customer E', service: 'Chimney sweep', city: 'Peoria IL', stage: 'Job Done', value: 380, partner: 'Demo Heating & Air', date: '2026-12-18' },
-  { id: 'l6', name: 'Demo Customer F', service: 'Sewer camera inspection', city: 'Beaumont TX', stage: 'Paid', value: 500, partner: 'Demo Drain Masters', date: '2026-12-15' },
-  { id: 'l7', name: 'Demo Customer G', service: 'Water heater replacement', city: 'Columbia SC', stage: 'New Lead', value: 2100, partner: '', date: '2026-12-24' },
-  { id: 'l8', name: 'Demo Customer H', service: 'Gate repair', city: 'Fresno CA', stage: 'Lost', value: 900, partner: '', date: '2026-12-12' },
-]
-
 export const numbers = [
   { id: 'nb1', number: '(559) 555-0110', site: 'Curbside Auto', city: 'Fresno CA', partnerId: 'p1', partner: 'Demo Roofing Co', forwardTo: '(559) 555-0199', status: 'Assigned - Paid', whisper: 'New lead from your website', calls: 98 },
   { id: 'nb2', number: '(559) 555-0111', site: 'Curbside Auto', city: 'Bakersfield CA', partnerId: 'p3', partner: 'Demo Drain Masters', forwardTo: '(661) 555-0142', status: 'Assigned - Paid', whisper: 'New lead from your website', calls: 71 },
@@ -113,7 +102,7 @@ export const activity = []
 export const notifications = [
   { id: 'n1', tone: 'gold', title: 'Free trial ends in 3 days', body: 'Demo Plumbing Pros: prepare the commission pitch', time: '8:00 AM' },
   { id: 'n2', tone: 'red', title: 'Free leads used up', body: 'Demo Plumbing Pros: your email is ready to send', time: 'Yesterday', to: '/outreach' },
-  { id: 'n3', tone: 'gold', title: 'New customer lead', body: 'Demo Customer G, water heater replacement, Columbia SC', time: 'Yesterday' },
+  { id: 'n3', tone: 'gold', title: 'New client', body: 'Demo Customer G, water heater replacement, Columbia SC', time: 'Yesterday', to: '/clients?q=Demo%20Customer%20G' },
   { id: 'n4', tone: 'gray', title: 'Invoice overdue', body: 'Follow up with Demo Roofing Co', time: 'Mon' },
 ]
 
@@ -123,8 +112,10 @@ export const revenueSeries = [
 ]
 
 export const clients = [
+  { id: 'k5', name: 'Demo Customer G', service: 'Water heater replacement', city: 'Columbia SC', partner: '', stage: 'New Lead', spent: 0, last: '2026-12-24', follow: '', discount: false },
+  { id: 'k6', name: 'Demo Customer C', service: 'Roof leak', city: 'Fresno CA', partner: 'Demo Roofing Co', stage: 'Booked', spent: 0, last: '2026-12-22', follow: '', discount: false },
   { id: 'k1', name: 'Demo Customer E', service: 'Chimney sweep', city: 'Peoria IL', partner: 'Demo Heating & Air', spent: 380, last: '2026-12-18', follow: 'Followed up', discount: true },
   { id: 'k2', name: 'Demo Customer F', service: 'Sewer camera inspection', city: 'Beaumont TX', partner: 'Demo Drain Masters', spent: 500, last: '2026-12-15', follow: 'Followed up', discount: true },
   { id: 'k3', name: 'Demo Customer J', service: 'Storm damage patch', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 3100, last: '2026-12-22', follow: 'Follow up', discount: true },
   { id: 'k4', name: 'Demo Customer K', service: 'Roof leak repair', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 2400, last: '2026-12-02', follow: 'Repeat customer', discount: true },
-]
+].map((c) => ({ phone: '', email: '', stage: 'Paid', jobs: [{ id: `${c.id}j`, service: c.service, stage: c.stage || 'Paid', value: c.spent, date: c.last }], ...c }))

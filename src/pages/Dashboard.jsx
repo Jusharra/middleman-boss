@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
+import { isLead } from '../lib/partners'
 import { AreaChart, Badge, Count, Info, PageHead } from '../components/ui'
 
 export default function Dashboard() {
-  const { calls, leads, partners, territories, revenueSeries, live } = useData()
+  const { calls, partners, territories, revenueSeries, live } = useData()
   const answered = calls.filter((c) => c.status === 'Answered').length
   const revenue = revenueSeries[revenueSeries.length - 1].v
   const trial = partners.filter((p) => p.stage === 'Free Trial' && !p.archived)
+  const leads = partners.filter((p) => isLead(p) && !p.archived)
   const byTerritory = Object.entries(
     calls.reduce((a, c) => ((a[c.city || 'No city'] = (a[c.city || 'No city'] || 0) + 1), a), {}),
   ).sort((a, b) => b[1] - a[1]).slice(0, 5)
@@ -17,7 +19,7 @@ export default function Dashboard() {
       <PageHead title="Dashboard" sub="Everything you own, at a glance" />
       <div className="grid4">
         <div className="card kpi tilt reveal"><small>Calls</small><b><Count value={calls.length} /></b><span className="up">{answered} answered</span></div>
-        <div className="card kpi tilt reveal"><small>Open leads</small><b><Count value={leads.filter((l) => !['Job Done', 'Won', 'Paid', 'Lost'].includes(l.stage)).length} /></b><span>{leads.length} total</span></div>
+        <div className="card kpi tilt reveal"><small>Leads</small><b><Count value={leads.length} /></b><span>Potential partners</span></div>
         <div className="card kpi tilt reveal"><small>Monthly revenue</small><b><Count value={revenue} prefix="$" /></b><span>{live ? 'Collected this month' : 'Sample figure'}</span></div>
         <div className="card kpi tilt reveal"><small>Territories</small><b><Count value={territories.length} /></b><span>{territories.filter((t) => t.stage === 'Building').length} building</span></div>
       </div>

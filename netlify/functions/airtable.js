@@ -178,15 +178,15 @@ const actions = {
   },
 
   async moveLead({ id, stage }) {
-    if (!isId(id) || !LEAD_STAGES.includes(stage)) return 'Unknown lead or stage'
+    if (!isId(id) || !LEAD_STAGES.includes(stage)) return 'Unknown job or stage'
     await update('Opportunities', id, { Stage: stage })
   },
 
   async addLeads({ rows }) {
-    if (!Array.isArray(rows) || !rows.length) return 'That file has no leads in it'
-    if (rows.length > MAX_IMPORT) return `Import up to ${MAX_IMPORT} leads at a time`
+    if (!Array.isArray(rows) || !rows.length) return 'That file has no clients in it'
+    if (rows.length > MAX_IMPORT) return `Import up to ${MAX_IMPORT} clients at a time`
     await create('Opportunities', rows.map((r) => {
-      const name = text(r.name) || 'Imported lead'
+      const name = text(r.name) || 'Imported client'
       const service = text(r.service)
       const value = Number(r.value)
       return {
@@ -277,7 +277,7 @@ export default async (req) => {
     return problem ? json({ error: problem }, 400) : json({ ok: true })
   } catch (e) {
     if (!(e instanceof AirtableError)) throw e
-    const partly = e.made ? `. ${e.made} leads were added before it stopped` : ''
+    const partly = e.made ? `. ${e.made} were added before it stopped` : ''
     return json({ error: e.message + partly }, 502)
   }
 }

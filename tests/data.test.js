@@ -36,21 +36,20 @@ test('money adds up', () => {
   assert.deepEqual(d.revenueSeries.map((x) => [x.m, x.v]), [['Jul', 0], ['Aug', 0], ['Sep', 0], ['Oct', 0], ['Nov', 75], ['Dec', 150]])
 })
 
-test('partner deals stay out of leads, and repeat customers are one client', () => {
+test('partner deals stay out of clients, and repeat customers are one client', () => {
   const d = shape(base(), now)
-  assert.deepEqual(d.leads.map((l) => l.name).sort(), ['Ann', 'Bob', 'Bob'])
-  assert.equal(d.clients.length, 1)
-  assert.deepEqual([d.clients[0].spent, d.clients[0].last, d.clients[0].follow], [3000, '2026-12-18', 'Repeat customer'])
+  assert.deepEqual(d.clients.map((c) => [c.name, c.jobs.length, c.stage, c.follow]), [['Ann', 1, 'New Lead', ''], ['Bob', 2, 'Job Done', 'Repeat customer']])
+  assert.deepEqual([d.clients[0].spent, d.clients[1].spent, d.clients[1].last], [0, 3000, '2026-12-18'])
 })
 
 test('alerts come from real records', () => {
-  assert.deepEqual(shape(base(), now).notifications.map((n) => n.title), ['Free leads used up', 'Commission unpaid', 'New customer lead', 'Call Ann back'])
+  assert.deepEqual(shape(base(), now).notifications.map((n) => n.title), ['Free leads used up', 'Commission unpaid', 'New client', 'Call Ann back'])
 })
 
 test('an empty base gives empty pages, not a crash', () => {
   const empty = Object.fromEntries(Object.keys(base()).map((t) => [t, []]))
   const d = shape(empty, now)
-  assert.equal(d.leads.length + d.partners.length + d.calls.length + d.notifications.length, 0)
+  assert.equal(d.clients.length + d.partners.length + d.calls.length + d.notifications.length, 0)
 })
 
 test('reading and writing need a sign-in', async () => {
@@ -75,7 +74,7 @@ test('bad changes are refused before Airtable sees them', async () => {
 test('an import is saved in batches of ten and its city survives', async () => {
   assert.equal((await ask({ action: 'addLeads', rows: Array.from({ length: 12 }, (_, i) => ({ name: 'P' + i, city: 'Bend OR', value: 90 })) })).status, 200)
   assert.deepEqual(fake.writes.map((w) => w.records.length), [10, 2])
-  assert.equal(shape(fake.tables, now).leads.find((l) => l.name === 'P3').city, 'Bend OR')
+  assert.equal(shape(fake.tables, now).clients.find((l) => l.name === 'P3').city, 'Bend OR')
 })
 
 test('adding a website, inside and outside the 10', async () => {

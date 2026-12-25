@@ -17,7 +17,7 @@ const nav = [
 const tourSteps = [
   { target: 'sidebar', title: 'Your command center', text: 'Overview shows your calls, leads and sites. Phone Numbers is where CallFire lives. Manage holds campaigns, clients, partners and assistants.' },
   { target: 'search', title: 'Search', text: 'Find any call, lead, partner or website from one box.' },
-  { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new leads and overdue invoices show up here.' },
+  { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new clients and overdue invoices show up here.' },
   { target: 'avatar', title: 'Your profile', text: 'See who is signed in, open settings, or sign out.' },
 ]
 
