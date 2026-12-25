@@ -15,7 +15,7 @@ export const loginOf = ({ fields: f }) => {
   const google = f.Password?.startsWith(MARK)
   const password = unseal(google ? f.Password.slice(MARK.length) : f.Password, f.Mailbox)
   if (!password) throw new MailError('HQ needs the password for this inbox again')
-  return { provider: f.Provider, mailbox: f.Mailbox, sign: f['Sign As'] || '', ...(google ? { google: JSON.parse(password) } : { password }) }
+  return { provider: f.Provider, mailbox: f.Mailbox, sign: f['Sign As'] || '', folder: f.Folder || '', ...(google ? { google: JSON.parse(password) } : { password }) }
 }
 
 export async function saveMails(inbox, mails, { rows, partners, sites }) {

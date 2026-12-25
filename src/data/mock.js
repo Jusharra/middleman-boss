@@ -100,10 +100,10 @@ export const availableNumbers = [
 export const outreach = []
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
 export const inboxes = [
-  { id: 'i4', provider: 'Yahoo', mailbox: 'main.sample@yahoo.com', service: 'Main business', color: '#3fbf7f', show: ['site', 'partner', 'business'], also: 'Your LLC name', on: true, checked: ago(0.4), sign: 'Your name', offer: '', problem: '' },
-  { id: 'i1', provider: 'Gmail', mailbox: 'roadside.sample@gmail.com', service: 'Roadside Assistance', color: '#c4122f', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Quick and casual. Tow drivers read on their phone, so three sentences at most.', problem: '' },
-  { id: 'i2', provider: 'Yahoo', mailbox: 'plumbing.sample@yahoo.com', service: 'Plumbing', color: '#5b8def', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Mention that calls are exclusive to one plumber per city.', problem: '' },
-  { id: 'i3', provider: 'Hostinger', mailbox: 'concierge@yourdomain.com', service: 'Lux concierge', color: '#d6b36a', show: ['partner', 'business'], on: true, checked: ago(0.4), sign: 'Your name, Concierge', offer: 'Polished and discreet. Never talk price in the first email.', problem: '' },
+  { id: 'i4', provider: 'Yahoo', mailbox: 'main.sample@yahoo.com', service: 'Main business', color: '#3fbf7f', show: ['site', 'partner', 'business'], also: 'Your LLC name', on: true, checked: ago(0.4), sign: 'Your name', offer: '', folder: '', problem: '' },
+  { id: 'i1', provider: 'Gmail', mailbox: 'roadside.sample@gmail.com', service: 'Roadside Assistance', color: '#c4122f', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Quick and casual. Tow drivers read on their phone, so three sentences at most.', folder: '', problem: '' },
+  { id: 'i2', provider: 'Yahoo', mailbox: 'plumbing.sample@yahoo.com', service: 'Plumbing', color: '#5b8def', show: ['partner'], on: true, checked: ago(0.4), sign: 'Your name', offer: 'Mention that calls are exclusive to one plumber per city.', folder: '', problem: '' },
+  { id: 'i3', provider: 'Hostinger', mailbox: 'concierge@yourdomain.com', service: 'Lux concierge', color: '#d6b36a', show: ['partner', 'business'], on: true, checked: ago(0.4), sign: 'Your name, Concierge', offer: 'Polished and discreet. Never talk price in the first email.', folder: '', problem: '' },
 ]
 const mail = (id, inboxId, name, email, subject, status, hours, summary, next = '', reply = '') => ({ kind: 'partner', id, inboxId, name, email, subject, status, date: ago(hours), summary, next, reply, partnerId: '', partner: '', message: '', phone: '', site: '', service: '' })
 export const emails = [

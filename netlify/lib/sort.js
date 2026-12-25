@@ -11,7 +11,7 @@ const under = (d, list) => list.some((x) => d === x || d.endsWith('.' + x))
 
 export const wordsOf = (inbox) => (inbox['Always Show'] || '').split(',').map((w) => w.trim()).filter((w) => w.length > 2)
 // The words the mail server looks for: the ones you asked for, and the service, unless the inbox is for the whole business.
-export const searchWords = (inbox) => [...new Set([...wordsOf(inbox), ...(inbox.Service && !isMain(inbox.Service) ? [inbox.Service] : [])])]
+export const searchWords = (inbox) => (inbox.Folder ? [] : [...new Set([...wordsOf(inbox), ...(inbox.Service && !isMain(inbox.Service) ? [inbox.Service] : [])])])
 
 export function partnerOf(email, partners) {
   if (!email) return undefined
@@ -29,6 +29,8 @@ export function kindOf(mail, inbox, partners) {
       : under(domain(mail.email), RUNS_ON) && !mail.bulk ? 'business'
         : inbox.Service && mail.words.includes(inbox.Service) && !mail.bulk && !ROBOT.test(mail.email) ? 'partner'
           : ''
+  // You put it in the folder yourself, so nothing in there is left out.
+  if (inbox.Folder) return kind || (isMain(inbox.Service) || mail.bulk || ROBOT.test(mail.email) ? 'business' : 'partner')
   if (kind && show.includes(kind)) return kind
   return asked ? kind || 'business' : ''
 }

@@ -18,8 +18,8 @@ const isEmail = (v) => /^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/.test(v)
 const row = async (table, id) => (await list(table)).find((r) => r.id === id)
 
 const settings = (r) => ({
-  Service: text(r.service, 80), 'Sign As': text(r.sign, 100), Style: text(r.offer, 2000), 'Always Show': text(r.also, 300),
-  Show: Object.keys(KINDS).filter((k) => r.show?.includes?.(k)).join(','),
+  Service: text(r.service, 80), 'Sign As': text(r.sign, 100), Style: text(r.offer, 2000), 'Always Show': text(r.also, 300), Folder: text(r.folder, 100),
+  Show: Object.keys(KINDS).filter((k) => text(r.folder) || r.show?.includes?.(k)).join(','),
 })
 const missing = (f) => (!f.Service ? 'Say what this inbox is for' : !f.Show && !f['Always Show'] ? 'Pick at least one kind of email to show' : '')
 const clean = (provider, password) => (provider === 'Hostinger' ? String(password ?? '') : String(password ?? '').replace(/\s/g, '')).slice(0, 200)
@@ -37,7 +37,7 @@ const actions = {
     if (missing(fields)) return missing(fields)
     const all = await list('Inboxes')
     if (all.some((i) => i.fields.Mailbox?.toLowerCase() === address)) return 'That inbox is already connected'
-    await testLogin({ provider, mailbox: address, password: pass })
+    await testLogin({ provider, mailbox: address, password: pass, folder: fields.Folder })
     const [id] = await create('Inboxes', [{ ...fields, Mailbox: address, Provider: provider, Password: seal(pass, address), On: true, Color: freeColor(all) }])
     return { id }
   },
@@ -72,10 +72,12 @@ const actions = {
     if (missing(fields)) return missing(fields)
     const pass = clean(f.Provider, password)
     if (pass) {
-      await testLogin({ provider: f.Provider, mailbox: f.Mailbox, password: pass })
+      await testLogin({ provider: f.Provider, mailbox: f.Mailbox, password: pass, folder: fields.Folder })
       Object.assign(fields, { Password: seal(pass, f.Mailbox), Problem: '' })
     }
-    if (['Service', 'Show', 'Always Show'].some((k) => (f[k] || '') !== fields[k])) fields['Read Up To'] = ''
+    else if (fields.Folder && f.On && (fields.Folder !== f.Folder || f.Problem)) await testLogin({ ...loginOf(inbox), folder: fields.Folder })
+    if (fields.Folder && f.On) fields.Problem = ''
+    if (['Folder', 'Service', 'Show', 'Always Show'].some((k) => (f[k] || '') !== fields[k])) fields['Read Up To'] = ''
     await update('Inboxes', id, fields)
   },
 

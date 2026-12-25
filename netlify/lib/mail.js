@@ -49,7 +49,17 @@ async function withMailbox(login, work) {
   }
 }
 
-export const testLogin = (login) => withMailbox(login, async (client) => void (await client.mailboxOpen('INBOX', { readOnly: true })))
+// Opens the one folder this inbox reads, or the inbox itself. A folder that is missing is only made while you connect or edit.
+async function openFolder(client, { folder }, make) {
+  if (!folder) return client.mailboxOpen('INBOX', { readOnly: true })
+  const name = folder.toLowerCase()
+  const found = (await client.list()).find((f) => f.path.toLowerCase() === name || f.name.toLowerCase() === name)
+  if (found?.specialUse || name === 'inbox') throw new MailError(`"${folder}" already holds other mail. Pick a name for a new folder`)
+  if (!found && !make) throw new MailError(`HQ can't find the folder "${folder}" anymore. Edit this inbox and save it to make the folder again`)
+  return client.mailboxOpen(found ? found.path : (await client.mailboxCreate(folder)).path, { readOnly: true })
+}
+
+export const testLogin = (login) => withMailbox(login, async (client) => void (await openFolder(client, login, true)))
 
 // The new part of a message, without the older ones quoted under it.
 export const newText = (text = '') => text.replace(/\r/g, '').split(/\n(?=On [^\n]{0,200}(?:\n[^\n]{0,100})?wrote:|-{2,} ?Original Message|_{10,})/)[0]
@@ -58,7 +68,7 @@ export const newText = (text = '') => text.replace(/\r/g, '').split(/\n(?=On [^\
 // Looks at who wrote and what about for every email since `upTo`. `keep` gets that list and says which ones to open.
 export function readNew(login, { upTo, words }, keep) {
   return withMailbox(login, async (client) => {
-    await client.mailboxOpen('INBOX', { readOnly: true })
+    await openFolder(client, login)
     const box = String(client.mailbox.uidValidity)
     const [oldBox, oldUid] = (upTo || '').split(':')
     const last = oldBox === box ? Number(oldUid) || 0 : 0

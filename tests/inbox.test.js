@@ -93,6 +93,9 @@ test('only business email is kept', () => {
   assert.equal(kind(from('bank@bank.example', { words: ['Example LLC'] })), 'business')
   assert.equal(kind(from('me@example.com', { words: ['Example LLC'] })), '')
   assert.equal(kind(from('pat@north.example'), { ...inbox, Show: 'site' }), '')
+  assert.equal(kind(from('someone@gmail.com'), { ...inbox, Folder: 'HQ' }), 'partner')
+  assert.equal(kind(from('ads@tow.example', { bulk: true }), { ...inbox, Folder: 'HQ' }), 'business')
+  assert.equal(kind(from('formresponses@netlify.com'), { ...inbox, Folder: 'HQ' }), 'site')
 })
 
 const FORM = 'You have a new form submission\n\nName: Ann Lee\nPhone: (555) 010-0100\nService: Flat Tire\nLocation:\nMain St\nPage: https://north-plumbing.example/x\n'

@@ -29,6 +29,14 @@ export const googleSteps = (mailbox) => {
   ]
 }
 
+// How to send the right emails to the folder HQ reads.
+export const FORM_SENDER = 'formresponses@netlify.com'
+export const folderSteps = (provider, folder) => ({
+  Gmail: ['In Gmail on a computer, click the options icon in the search bar.', `Put ${FORM_SENDER} in From, or words in Subject, then click Create filter.`, `Tick Apply the label and choose ${folder}. To bring in older emails too, tick the box that applies the filter to matching conversations.`],
+  Yahoo: ['In Yahoo Mail, open Settings, More Settings, then Filters.', `Add a filter for the sender ${FORM_SENDER}, or for words in the subject.`, `Choose the folder ${folder} and save.`],
+  Hostinger: ['Open your mailbox in Hostinger webmail and find Filters in its settings.', `Add a filter for the sender ${FORM_SENDER}, or for words in the subject.`, `Have it move those emails to the folder ${folder}.`],
+}[provider])
+
 export const MAIN = 'Main business'
 // An inbox for the whole business has no single service to look for.
 export const isMain = (service = '') => /^main\b/i.test(service.trim())
