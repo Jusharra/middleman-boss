@@ -95,11 +95,11 @@ export const numbers = [
 ]
 
 export const availableNumbers = [
-  { number: '(912) 555-0141', area: '912', city: 'Savannah GA' },
-  { number: '(912) 555-0156', area: '912', city: 'Savannah GA' },
-  { number: '(701) 555-0123', area: '701', city: 'Fargo ND' },
-  { number: '(803) 555-0188', area: '803', city: 'Columbia SC' },
-  { number: '(937) 555-0164', area: '937', city: 'Dayton OH' },
+  { number: '(912) 555-0141', city: 'Savannah', state: 'GA', zip: '', tollFree: false },
+  { number: '(912) 555-0156', city: 'Savannah', state: 'GA', zip: '', tollFree: false },
+  { number: '(701) 555-0123', city: 'Fargo', state: 'ND', zip: '', tollFree: false },
+  { number: '(803) 555-0188', city: 'Columbia', state: 'SC', zip: '', tollFree: false },
+  { number: '(937) 555-0164', city: 'Dayton', state: 'OH', zip: '', tollFree: false },
 ]
 
 export const notifications = [

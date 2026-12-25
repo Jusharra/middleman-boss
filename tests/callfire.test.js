@@ -17,16 +17,21 @@ const ask = (query = '', cookie = sessionCookie({ id: 1, login: 'boss' }).split(
 const read = async (query) => (await ask(query)).json()
 
 test('CallFire needs a sign-in', async () => {
-  for (const q of ['', '?near=912', '?recording=5']) assert.equal((await ask(q, '')).status, 401)
+  for (const q of ['', '?find=local&area=912', '?recording=5']) assert.equal((await ask(q, '')).status, 401)
   assert.equal(fake.sent.length, 0)
 })
 
-test('searching by area code and ZIP', async () => {
-  assert.deepEqual(await read('?near=912'), { numbers: [{ number: '(912) 555-0141', city: 'Savannah GA' }] })
-  await ask('?near=31401')
-  assert.deepEqual(fake.sent.map((s) => s.url.search), ['?limit=20&prefix=1912', '?limit=20&zipcode=31401'])
+test('searching sends CallFire what it can filter, and picks the rest here', async () => {
+  const { numbers, looked } = await read('?find=local&area=912')
+  assert.deepEqual([looked, numbers[0]], [2, { number: '(912) 555-0141', city: 'Savannah', state: 'GA', zip: '31401', tollFree: false }])
+  await ask('?find=local&zip=31401')
+  await ask('?find=local&city=Savannah&state=ga')
+  await ask('?find=local&area=912&digits=555&match=starts')
+  assert.deepEqual(fake.sent.map((s) => s.url.search), ['?limit=100&prefix=1912', '?limit=100&zipcode=31401', '?limit=100&city=Savannah&state=GA', '?limit=100&prefix=1912555'])
   assert.equal(fake.sent[0].auth, `Basic ${btoa('me:pw')}`)
-  assert.equal((await ask('?near=9')).status, 400)
+  assert.deepEqual((await read('?find=local&area=912&digits=20&match=ends')).numbers.map((n) => n.number), ['(912) 555-7020'])
+  assert.deepEqual((await read('?find=tollfree&area=877')).numbers.map((n) => n.number), ['(877) 555-0142'])
+  for (const bad of ['local', 'local&area=9', 'local&zip=1', 'local&state=Cal', 'local&area=912&digits=x', 'tollfree&area=912', 'cars']) assert.equal((await ask(`?find=${bad}`)).status, 400)
 })
 
 test('the account gives numbers with their settings, and every page of calls', async () => {

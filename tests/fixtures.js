@@ -70,10 +70,14 @@ export function fakeCallfire() {
     '/v2/numbers/leases': leases,
     '/v2/numbers/leases/configs': [{ number: '15595550110', configType: 'TRACKING', callTrackingConfig: { transferNumbers: ['15595550199'], whisperSoundId: 9, recorded: true } }, { number: '17015550199' }],
     '/v2/calls': calls,
-    '/v2/numbers/local': [{ number: '19125550141', region: { city: 'SAVANNAH', state: 'GA' } }],
+    '/v2/numbers/local': [{ number: '19125550141', region: { city: 'SAVANNAH', state: 'GA', zipcode: '31401' } }, { number: '19125557020', region: { city: 'SAVANNAH', state: 'GA', zipcode: '31405' } }],
+    '/v2/numbers/tollfree': [{ number: '18775550142' }, { number: '18705550142' }],
+    '/v2/orders': [{ id: 1, created: 1, localNumbers: { unitCost: 10, fulfilled: ['15595550110'] } }],
   }
   const configs = lists['/v2/numbers/leases/configs']
   const library = (lists['/v2/campaigns/sounds'] = [{ id: 9, name: 'Lead whisper', status: 'ACTIVE', lengthInSeconds: 3 }])
+  const orders = lists['/v2/orders']
+  let next = null
   const hooks = (lists['/v2/webhooks'] = [])
   const addSound = (name) => {
     library.push({ id: 100 + library.length, name, status: 'ACTIVE' })
@@ -89,6 +93,17 @@ export function fakeCallfire() {
     if (/^\/v2\/campaigns\/sounds\/\d+\.mp3$/.test(url.pathname)) return new Response('mp3')
     if (url.pathname === '/v2/webhooks' && method === 'POST') return Response.json({ id: hooks.push({ id: hooks.length + 1, ...body }) }, { status: 201 })
     if (method === 'DELETE') return new Response(hooks.splice(hooks.findIndex((h) => url.pathname.endsWith(`/${h.id}`)), 1) && null)
+    if (url.pathname === '/v2/me/billing/plan-usage') return Response.json({ totalRemainingCredits: 42 })
+    if (url.pathname === '/v2/orders/numbers') {
+      const [number] = body.numbers
+      orders.push({ id: orders.length + 1, created: orders.length + 1, status: 'FINISHED', totalCost: 10, localNumbers: { unitCost: 10, fulfilled: [number] }, ...next })
+      if (!next) {
+        leases.push({ number, status: 'ACTIVE', region: { city: 'SAVANNAH', state: 'GA' } })
+        configs.push({ number })
+      }
+      return Response.json({ id: orders.length }, { status: 201 })
+    }
+    if (/^\/v2\/orders\/\d+$/.test(url.pathname)) return Response.json(orders[url.pathname.split('/').pop() - 1])
     const [, kind, number] = url.pathname.match(/^\/v2\/numbers\/leases\/(configs\/)?(\d{11})$/) || []
     if (number) {
       const from = kind ? configs : leases
@@ -104,5 +119,5 @@ export function fakeCallfire() {
     const at = Number(url.searchParams.get('offset') || 0)
     return Response.json({ items: all.slice(at, at + Number(url.searchParams.get('limit'))), totalCount: all.length })
   }
-  return { handler, sent, configs, leases, hooks }
+  return { handler, sent, configs, leases, hooks, failNext: (order) => { next = order } }
 }
