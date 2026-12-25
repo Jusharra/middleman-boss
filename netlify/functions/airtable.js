@@ -1,22 +1,12 @@
 // Server-side proxy to Airtable. The token never reaches the browser.
 // GET /.netlify/functions/airtable?table=Calls
-// Refuses every request unless it carries a valid Supabase session for ADMIN_EMAIL.
+// Refuses every request unless it carries a valid GitHub sign-in (see auth.js).
+import { getUser } from '../lib/session.js'
+
 const BASE = process.env.AIRTABLE_BASE_ID
 
-async function isAdmin(req) {
-  const url = process.env.VITE_SUPABASE_URL
-  const key = process.env.VITE_SUPABASE_ANON_KEY
-  const admin = process.env.ADMIN_EMAIL
-  const auth = req.headers.get('authorization')
-  if (!url || !key || !admin || !auth) return false
-  const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: auth } })
-  if (!res.ok) return false
-  const user = await res.json()
-  return user.email?.toLowerCase() === admin.toLowerCase()
-}
-
 export default async (req) => {
-  if (!(await isAdmin(req))) return Response.json({ error: 'Not signed in' }, { status: 401 })
+  if (!getUser(req)) return Response.json({ error: 'Not signed in' }, { status: 401 })
   const token = process.env.AIRTABLE_TOKEN
   if (!token || !BASE) return Response.json({ error: 'Airtable is not configured' }, { status: 501 })
 

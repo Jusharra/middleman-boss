@@ -3,7 +3,7 @@ import { local } from '../lib/store'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import gsap from 'gsap'
 import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass } from 'lucide-react'
-import { useAuth, demoMode } from '../lib/auth'
+import { useAuth } from '../lib/auth'
 import { notifications } from '../data/mock'
 import { findAll } from '../lib/search'
 import { Tour } from './ui'
@@ -18,7 +18,7 @@ const tourSteps = [
   { target: 'sidebar', title: 'Your command center', text: 'Overview shows your calls, leads and sites. Phone Numbers is where CallFire lives. Manage holds campaigns, clients, partners and assistants.' },
   { target: 'search', title: 'Search', text: 'Find any call, lead, partner or website from one box.' },
   { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new leads and overdue invoices show up here.' },
-  { target: 'avatar', title: 'Your profile', text: 'Change your password, link your email, or sign out.' },
+  { target: 'avatar', title: 'Your profile', text: 'See who is signed in, open settings, or sign out.' },
 ]
 
 // 3D tilt that follows the pointer on any .tilt or .click card
@@ -35,7 +35,7 @@ const untilt = (e) => {
 }
 
 export default function Layout() {
-  const { user, signOut } = useAuth()
+  const { user, signOut, demoMode } = useAuth()
   const loc = useLocation()
   const nav2 = useNavigate()
   const main = useRef(null)
@@ -96,7 +96,7 @@ export default function Layout() {
         <NavLink to="/settings" className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
           <Gear size={17} className="ico" />Settings
         </NavLink>
-        {demoMode && <div className="demo">Demo data. Connect Airtable and Supabase to go live.</div>}
+        {demoMode && <div className="demo">Demo data. Connect Airtable and GitHub login to go live.</div>}
       </aside>
 
       <div className="content">
@@ -147,14 +147,12 @@ export default function Layout() {
           </div>
           <div className="pop">
             <button data-tour="avatar" className="avatar" onClick={() => { setMenu(!menu); setBell(false) }}>
-              {(user?.email || 'J')[0].toUpperCase()}
+              {(user?.login || 'J')[0].toUpperCase()}
             </button>
             {menu && (
               <div className="popmenu">
-                <div className="who">{user?.email}</div>
+                <div className="who">{user?.login}</div>
                 <button onClick={() => nav2('/settings')}>Profile settings</button>
-                <button onClick={() => nav2('/settings#password')}>Change password</button>
-                <button onClick={() => nav2('/settings#email')}>Link email</button>
                 <button onClick={signOut}>Sign out</button>
               </div>
             )}

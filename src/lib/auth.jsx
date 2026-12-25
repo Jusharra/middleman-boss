@@ -1,62 +1,48 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { session } from './store'
-import { createClient } from '@supabase/supabase-js'
-
-const url = import.meta.env.VITE_SUPABASE_URL
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY
-export const supabase = url && key ? createClient(url, key) : null
-export const demoMode = !supabase
 
 const Ctx = createContext(null)
 export const useAuth = () => useContext(Ctx)
 
+// The server answers 501 until GitHub login is set up. The shareable preview and `npm run dev` have no server at all.
+async function whoAmI() {
+  if (import.meta.env.MODE === 'preview' || import.meta.env.DEV) return { demo: true }
+  const res = await fetch('/api/auth/me')
+  if (res.status === 501) return { demo: true }
+  return { demo: false, user: res.ok ? (await res.json()).user : null }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [demoMode, setDemo] = useState(false)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    if (!supabase) {
-      setUser(session.get('demo-user') ? { email: 'you@demo.local' } : null)
-      setReady(true)
-      return
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null)
-      setReady(true)
-    })
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null))
-    return () => sub.subscription.unsubscribe()
+    whoAmI()
+      .catch(() => ({ demo: false, user: null }))
+      .then(({ demo, user }) => {
+        setDemo(demo)
+        setUser(demo ? (session.get('demo-user') ? { login: 'demo' } : null) : user)
+        setReady(true)
+      })
   }, [])
 
   const api = {
     user,
     ready,
-    async signIn(email, password) {
-      if (!supabase) {
-        session.set('demo-user', '1')
-        setUser({ email: 'you@demo.local' })
-        return {}
-      }
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      return { error: error?.message }
+    demoMode,
+    signIn() {
+      if (!demoMode) return window.location.assign('/api/auth/login')
+      session.set('demo-user', '1')
+      setUser({ login: 'demo' })
     },
     async signOut() {
-      if (!supabase) {
-        session.del('demo-user')
-        setUser(null)
-        return
+      if (demoMode) session.del('demo-user')
+      else {
+        const res = await fetch('/api/auth/logout', { method: 'POST' })
+        if (!res.ok) return
       }
-      await supabase.auth.signOut()
-    },
-    async changePassword(password) {
-      if (!supabase) return { error: 'Demo mode: connect Supabase to change your password.' }
-      const { error } = await supabase.auth.updateUser({ password })
-      return { error: error?.message }
-    },
-    async linkEmail(email) {
-      if (!supabase) return { error: 'Demo mode: connect Supabase to change your email.' }
-      const { error } = await supabase.auth.updateUser({ email })
-      return { error: error?.message }
+      setUser(null)
     },
   }
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
