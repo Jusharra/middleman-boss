@@ -30,8 +30,8 @@ export const listings = [
 ]
 
 export const websites = [
-  { id: 'w1', name: 'Appliance Heros', repo: 'Jusharra/applianceheros', status: 'Building', cities: 3, territories: 3, url: '', note: 'Water heater city pages', counts: true },
-  { id: 'w2', name: 'Curbside Auto', repo: 'Jusharra/curbside-auto', status: 'Live', cities: 3, territories: 0, url: '', note: 'About 169 calls in roughly two months (your report)', counts: true },
+  { id: 'w1', name: 'Appliance Heros', repo: 'Jusharra/applianceheros', status: 'Building', cities: 3, territories: 3, url: 'https://centralvalleyapplianceheros.netlify.app', note: 'Water heater city pages', counts: true },
+  { id: 'w2', name: 'Curbside Auto', repo: 'Jusharra/curbside-auto', status: 'Live', cities: 3, territories: 0, url: 'https://24hourroadsiderepair.netlify.app', note: 'About 169 calls in roughly two months (your report)', counts: true },
   { id: 'w3', name: 'Porta Potty', repo: 'Jusharra/portapotty', status: 'Building', cities: 1, territories: 0, url: '', note: 'Central Valley', counts: true },
   { id: 'w4', name: 'Lux Connoisseurs', repo: 'Jusharra/concierge-connect', status: 'Live', cities: 0, territories: 0, url: 'https://luxconnoisseurs.com', note: '', counts: false },
 ]

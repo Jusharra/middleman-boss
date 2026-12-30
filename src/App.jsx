@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import Calls from './pages/Calls'
 import Leads from './pages/Leads'
 import Websites from './pages/Websites'
+import WebsiteDashboard from './pages/WebsiteDashboard'
 import Listings from './pages/Listings'
 import Rankings from './pages/Rankings'
 import Numbers from './pages/Numbers'
@@ -33,6 +34,7 @@ function Gate() {
           <Route path="calls" element={<Calls />} />
           <Route path="leads" element={<Leads />} />
           <Route path="websites" element={<Websites />} />
+          <Route path="websites/:siteId" element={<WebsiteDashboard />} />
           <Route path="listings" element={<Listings />} />
           <Route path="rankings" element={<Rankings />} />
           <Route path="numbers" element={<Numbers />} />

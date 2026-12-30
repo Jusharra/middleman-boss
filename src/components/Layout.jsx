@@ -5,6 +5,7 @@ import gsap from 'gsap'
 import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Target, Users, Handshake, Bot, Settings as Gear, Bell, Menu, Compass, Calculator, Mail, MapPin, TrendingUp } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
+import { websiteSnapshot } from '../data/websiteSnapshot'
 import { findAll } from '../lib/search'
 import { Tour } from './ui'
 
@@ -98,7 +99,7 @@ export default function Layout() {
         <NavLink to="/settings" className={({ isActive }) => 'navlink' + (isActive ? ' active' : '')}>
           <Gear size={17} className="ico" />Settings
         </NavLink>
-        {!live && <div className="demo">{import.meta.env.MODE === 'preview' ? 'Preview with made-up emails. Nothing is connected or sent.' : <>Sample data. {demoMode ? 'Set up GitHub login and Airtable' : 'Connect Airtable'} to see your own.</>}</div>}
+        {!live && <div className="demo">{import.meta.env.MODE === 'preview' ? (websiteSnapshot ? 'Local preview · HQ snapshot' : 'Local preview · Sample data') : <>Sample data. {demoMode ? 'Set up GitHub login and Airtable' : 'Connect Airtable'} to see your own.</>}</div>}
       </aside>
 
       <div className="content">
@@ -163,7 +164,7 @@ export default function Layout() {
         </header>
         {error && <div className="err stale">{error}. You may be looking at older data. <button className="link" onClick={data.load}>Try again</button></div>}
         <main ref={main} onPointerMove={tilt} onPointerOut={untilt}>
-          <Outlet key={loc.pathname + loc.search} />
+            <Outlet key={loc.pathname === '/websites' ? loc.pathname : loc.pathname + loc.search} />
         </main>
       </div>
       <Tour steps={tourSteps} open={tour} onClose={closeTour} />

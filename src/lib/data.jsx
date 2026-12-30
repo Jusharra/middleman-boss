@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as mock from '../data/mock'
+import { websiteSnapshot } from '../data/websiteSnapshot'
 import { useAuth } from './auth'
 import { withPhone } from './phone'
 
@@ -19,7 +20,7 @@ async function ask(options) {
 // Sample data shows only in demo mode or before Airtable is connected. If Airtable fails, the pages say so instead.
 export function DataProvider({ children }) {
   const { demoMode } = useAuth()
-  const [data, setData] = useState(demoMode ? mock : null)
+  const [data, setData] = useState(demoMode ? { ...mock, ...websiteSnapshot?.data } : null)
   const [live, setLive] = useState(false)
   const [error, setError] = useState('')
   const [phone, setPhone] = useState({ loading: !demoMode })
