@@ -1,10 +1,11 @@
 import { webAddress } from './url.js'
+import { templateStyles } from './siteTemplateStyles.js'
 
 export const templates = [
   {
     id: 'water-heater',
     name: 'Appliance Heroes · Water heaters',
-    label: 'Repair and replacement',
+    label: 'Split introduction, service list, and wide quote form',
     categories: ['Business', 'Layouts'],
     palette: 'evergreen',
     layout: 'split',
@@ -14,9 +15,9 @@ export const templates = [
     ],
     faq: { question: 'Should I repair or replace my water heater?', answer: 'Ask for an assessment of the issue, the age of the unit, and the cost of repair compared with replacement.' },
   },
-  { id: 'project', name: 'Project Showcase', label: 'Concrete, drywall and project-based trades', categories: ['Business', 'Layouts'], palette: 'brick', layout: 'project' },
-  { id: 'response', name: 'Quick Response', label: 'Roadside and other call-first services', categories: ['Business', 'Landing'], palette: 'midnight', layout: 'response' },
-  { id: 'blank', name: 'Start from scratch', label: 'Add your own service content', categories: ['Custom'], palette: 'slate', layout: 'split' },
+  { id: 'project', name: 'Project Showcase', label: 'Wide project photography for cabinets, concrete, and drywall', categories: ['Business', 'Layouts'], palette: 'brick', layout: 'project' },
+  { id: 'response', name: 'Quick Response', label: 'Prominent phone controls for roadside and call-first services', categories: ['Business', 'Landing'], palette: 'midnight', layout: 'response' },
+  { id: 'blank', name: 'Start from scratch', label: 'Add your own service content', categories: ['Custom'], palette: 'slate', layout: 'starter' },
 ]
 
 export const palettes = {
@@ -37,6 +38,7 @@ const digits = (value) => String(value ?? '').replace(/\D/g, '')
 export function newDraft(brief, templateId, id) {
   const template = templates.find((item) => item.id === templateId) ?? templates.at(-1)
   const place = `${brief.city}, ${brief.state}`
+  const useWaterHeaterCopy = template.id === 'water-heater' && /\bwater[\s-]+heaters?\b/i.test(brief.keyword)
   return {
     id,
     templateId: template.id,
@@ -48,8 +50,8 @@ export function newDraft(brief, templateId, id) {
     domain: brief.domain,
     phone: brief.phone,
     territoryId: `${id}:${slugify(place)}`,
-    headline: template.id === 'water-heater' ? `Water heater help in ${place}` : `${brief.keyword} in ${place}`,
-    intro: template.id === 'water-heater'
+    headline: useWaterHeaterCopy ? `Water heater help in ${place}` : `${brief.keyword} in ${place}`,
+    intro: useWaterHeaterCopy
       ? 'No hot water or a unit that keeps breaking down? Tell us what happened so we can help you find the next step.'
       : `Tell us what you need and where you are in ${place}.`,
     coverage: '',
@@ -62,8 +64,8 @@ export function newDraft(brief, templateId, id) {
     logo: '',
     locations: [],
     pageContent: {},
-    services: (template.services ?? [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
-    faq: template.faq ?? { question: '', answer: '' },
+    services: (useWaterHeaterCopy ? template.services : [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
+    faq: useWaterHeaterCopy ? template.faq : { question: '', answer: '' },
     testimonial: { quote: '', credit: '' },
     project: { title: '', caption: '', before: '', after: '' },
     photo: '',
@@ -112,29 +114,8 @@ export function testAttribution(draft, pageId, kind) {
   }
 }
 
-const styles = `
-*{box-sizing:border-box}
-:root{color:var(--ink);background:var(--light);font:15px/1.55 system-ui,sans-serif}
-body{margin:0}a{color:inherit}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:600;line-height:1.05}
-header,footer{background:var(--header);color:#fff}.wrap{max-width:1120px;margin:auto;padding:0 30px}
-header .wrap{min-height:76px;display:flex;justify-content:space-between;align-items:center;gap:20px}
-.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:750;line-height:1.25}.brand img{width:auto;max-width:112px;height:44px;object-fit:contain;background:#fff;border-radius:5px;padding:3px}.monogram{display:grid;place-items:center;background:var(--accent);color:var(--on-accent);border-radius:10px;width:38px;height:38px;flex:none;font-family:Georgia,serif;font-size:22px}
-.call,.primary{display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border-radius:7px;background:var(--accent);color:var(--on-accent);font-weight:750;text-decoration:none;border:0;cursor:pointer;font-size:13px;white-space:nowrap}
-.hero{background:linear-gradient(120deg,var(--hero),var(--tint));color:var(--on-hero);padding:49px 0 54px}.hero .wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);align-items:start;gap:32px}
-.location{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:13px;opacity:.86}.hero h1{font-size:clamp(34px,5.6vw,67px);text-wrap:balance}.hero p{margin:15px 0;max-width:39ch}.hero img{display:block;max-width:100%;max-height:210px;border-radius:10px;object-fit:cover;margin-top:20px}
-form{padding:17px;background:#fff;border-radius:12px;color:var(--ink);display:grid;gap:9px}form h2{font-size:25px}form label{display:grid;gap:3px;font-size:12px;font-weight:650}input,textarea{font:inherit;min-width:0;border:1px solid #c8d6d1;border-radius:6px;padding:7px 9px;background:#fff}textarea{resize:vertical}form small{color:#516661}form [role=status]:empty{display:none}
-.section{padding:35px 0}.section h2{font-size:31px;margin-bottom:16px}.section p{max-width:65ch}.links,.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.service,details,.evidence{display:block;padding:15px;border:1px solid #d9e3db;border-radius:9px;background:#fff}.service{text-decoration:none}.service h3{font-size:15px}.service p{font-size:13px;margin-top:6px;color:#4f635f}.service:hover{border-color:#34816d}summary{cursor:pointer}details p{margin-top:7px}.projects figure{margin:0}.projects img{width:100%;height:150px;object-fit:cover;border-radius:5px}blockquote{margin:0 0 8px}
-.areas{display:flex;flex-wrap:wrap;gap:8px}.areas a{padding:7px 11px;border:1px solid #d9e3db;border-radius:7px;background:#fff}
-footer{padding:23px 0;font-size:13px}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer nav{display:flex;flex-wrap:wrap;gap:16px}
-address{font-style:normal;white-space:pre-line;margin:6px 0}
-.edit{background:#fff5d8;border:0;border-radius:5px;padding:4px 8px;color:#342302;cursor:pointer;font:600 11px system-ui;margin:0 0 7px}
-.project .hero{text-align:center}.project .hero .wrap{grid-template-columns:1fr;max-width:740px}.project .hero p,.project .hero img{margin:14px auto}.project .hero form{text-align:left;width:min(460px,100%);margin:auto}.project .monogram{border-radius:0}
-.response h1,.response h2,.response .monogram{font-family:system-ui,sans-serif;font-weight:850;letter-spacing:-.035em}.response header{position:sticky;top:0;z-index:2}.response .hero .wrap{align-items:center}.response .call{border-radius:40px}.response .hero form{border-top:6px solid var(--accent)}
-@media(max-width:590px){.wrap{padding:0 17px}header .wrap{min-height:62px;gap:9px}.call{padding:8px 9px}.hero{padding:24px 0 29px}.hero .wrap,.links{grid-template-columns:1fr;gap:16px}.hero h1{font-size:36px}.section{padding:24px 0}}
-`
-
-const image = (src, alt) => /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src)
-  ? `<img src="${escape(src)}" alt="${escape(alt)}">` : ''
+const image = (src, alt, className = '') => /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src)
+  ? `<img src="${escape(src)}" alt="${escape(alt)}"${className ? ` class="${className}"` : ''}>` : ''
 
 function previewScript(id) {
   const channel = JSON.stringify(id).replace(/</g, '\\u003c')
@@ -160,7 +141,7 @@ document.querySelector('form').addEventListener('submit', event => {
 </script>`
 }
 
-export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft) } = {}) {
+export function renderGeneratedPage(draft, page, { preview = false, editControls = preview, pages = generatedPages(draft) } = {}) {
   const template = templates.find((item) => item.id === draft.templateId) ?? templates.at(-1)
   const palette = Object.hasOwn(palettes, draft.palette) ? draft.palette : template.palette
   const colors = palettes[palette]
@@ -180,7 +161,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const callable = /^1?\d{10}$/.test(phone)
   const publicAddress = draft.showAddress && draft.businessAddress?.trim() ? `<address>${escape(draft.businessAddress)}</address>` : ''
   const base = webAddress(draft.domain)
-  const edit = (key, label) => preview ? `<button type="button" class="edit" data-edit="${key}">Edit ${label}</button>` : ''
+  const edit = (key, label) => editControls ? `<button type="button" class="edit" data-edit="${key}">Edit ${label}</button>` : ''
   const link = (target, text, extra = '') => `<a href="${target.path}" ${preview ? `data-page="${escape(target.id)}"` : ''} ${extra}>${text}</a>`
   const callLink = (text, style = '') => callable ? `<a ${style} href="tel:+${phone.length === 10 ? '1' : ''}${phone}" ${preview ? 'data-call' : ''}>${escape(text)}</a>` : ''
   const call = callLink(draft.callText || 'Call for help', 'class="call"')
@@ -194,29 +175,44 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const logo = image(draft.logo, '') || `<span class="monogram" aria-hidden="true">${escape(draft.name.slice(0, 1))}</span>`
   const projects = [image(project.before, 'Before the project'), image(project.after, 'After the project')]
     .map((photo, index) => photo && `<figure>${photo}<figcaption>${index === 0 ? 'Before' : 'After'}</figcaption></figure>`).join('')
+  const locationPages = pages.filter((item) => item.group === 'location')
+  const servicePages = pages.filter((item) => item.group === 'service')
+  const menuItem = (target, label = target.label) => link(target, escape(label), target.id === page.id ? 'aria-current="page"' : '')
+  const menuGroup = (label, targets) => targets.length ? `<details class="menu-group"><summary>${label}</summary><div class="menu-list">${targets.map((target) => menuItem(target)).join('')}</div></details>` : ''
+  const menu = `<nav class="menu" aria-label="Main menu">${menuItem(pages[0], 'Home')}${menuGroup('Services', servicePages)}${menuGroup('Service areas', locationPages)}${menuItem(contact)}</nav>`
+  const quoteLink = `<a class="quote-link" href="#quote" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
+  const heroPhoto = page.id === 'contact' ? '' : image(page.group ? localContent.photo : draft.photo, `${draft.name} service photo`, 'hero-photo')
+  const heroMedia = heroPhoto ? `<figure class="hero-media">${heroPhoto}</figure>` : ''
+  const heroCopy = `<div class="hero-copy">${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
+    <span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p class="hero-intro">${escape(description)}</p>
+    <div class="hero-actions">${template.layout === 'response' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
+    ${page.id === 'contact' ? (template.layout === 'response' ? '' : `<p>${callLink(displayPhone)}</p>`) + publicAddress : ''}<p id="call-feedback" role="status"></p></div>`
+  const services = `<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${servicePages
+    .map((item) => link(item, `<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')).join('')}</div></section>`
+  const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
+  const projectHero = `<section class="project-hero"><div class="wrap">${heroCopy}${heroMedia}</div></section><section class="project-intake"><div class="wrap">${quote}</div></section>`
+  const splitHero = `<section class="split-hero"><div class="wrap">${heroCopy}<div class="split-side">${heroMedia}${services}</div></div></section><section class="split-intake"><div class="wrap">${quote}</div></section>`
+  const responseHero = `<section class="response-hero"><div class="wrap">${heroCopy}${quote}</div>${heroMedia ? `<div class="wrap">${heroMedia}</div>` : ''}</section>`
+  const starterHero = `<section class="starter-hero"><div class="wrap"><div>${heroCopy}${heroMedia}</div>${quote}</div></section>`
+  const hero = { project: projectHero, split: splitHero, response: responseHero, starter: starterHero }[template.layout]
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)} | ${escape(draft.name)}</title><meta name="description" content="${escape(description)}">
 ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:; form-action \'none\'">' : ''}
 ${preview || !base ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
-<style>${theme}${styles}</style></head><body class="${template.layout}">
-<header><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${call}</div></header>
-<section class="hero"><div class="wrap"><div>${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
-<span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
-${page.id === 'contact' ? callLink(displayPhone) + publicAddress : (page.group === 'location' ? '' : link(pages[1], 'Service area')) + image(page.group ? localContent.photo : draft.photo, `${draft.name} service photo`)}
-<p id="call-feedback" role="status"></p></div>${quote}</div></section>
-<main class="wrap">
-<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${pages.filter((item) => item.service)
-    .map((item) => link(item, `<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')).join('')}</div></section>
+<style>${theme}${templateStyles}</style></head><body class="${template.layout}">
+<header><div class="wrap brand-row">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${call}${menu}</div></header>
+<main>${hero}<div class="wrap">
+${template.layout === 'project' ? projectSection : ''}${template.layout === 'split' ? '' : services}
 ${coverage ? `<section class="section"><h2>Local service coverage</h2><p>${escape(coverage)}</p></section>` : ''}
 ${localContent.stat && localContent.statSource ? `<section class="section"><h2>Local information</h2><div class="evidence"><p>${escape(localContent.stat)}</p><small>Source: ${escape(localContent.statSource)}</small></div></section>` : ''}
 ${localContent.caseTitle && localContent.caseText ? `<section class="section"><h2>${escape(localContent.caseTitle)}</h2><p>${escape(localContent.caseText)}</p></section>` : ''}
-${draft.faq.question && draft.faq.answer ? `<section class="section">${edit('faq', 'FAQs')}<h2>Frequently asked questions</h2><details><summary>${escape(draft.faq.question)}</summary><p>${escape(draft.faq.answer)}</p></details></section>` : ''}
+${draft.faq.question && draft.faq.answer ? `<section class="section">${edit('faq', 'FAQs')}<h2>Frequently asked questions</h2><details class="faq"><summary>${escape(draft.faq.question)}</summary><p>${escape(draft.faq.answer)}</p></details></section>` : ''}
 ${draft.testimonial.quote && draft.testimonial.credit ? `<section class="section">${edit('proof', 'testimonials')}<h2>What customers say</h2><div class="evidence"><blockquote>${escape(draft.testimonial.quote)}</blockquote><small>${escape(draft.testimonial.credit)}</small></div></section>` : ''}
-${project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''}
-${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
-</main>
-<footer><div class="wrap"><div><strong>${escape(draft.name)}</strong>${publicAddress}</div>
+${template.layout === 'project' ? '' : projectSection}
+${locationPages.some((item) => item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${locationPages.filter((item) => item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
+</div></main>
+<footer><div class="wrap footer-row"><div><strong>${escape(draft.name)}</strong>${publicAddress}</div>
 <nav aria-label="Footer">${link(pages[1], escape(place))}${link(contact, 'Contact')}${callLink(displayPhone)}<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a></nav></div></footer>
 ${preview ? previewScript(draft.id) : ''}
 </body></html>`

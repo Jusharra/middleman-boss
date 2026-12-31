@@ -17,14 +17,9 @@
 .builder-template h3 { margin: 12px 0 1px }
 .builder-template p { margin: 0 0 12px }
 .builder-template .row { flex-wrap: wrap }
-.builder-template-art { min-height: 174px; padding: 22px; border-radius: 8px; background: linear-gradient(135deg,var(--thumb-hero),var(--thumb-tint)); color: #f4fff8; display: flex; flex-direction: column; justify-content: center; gap: 8px }
-.builder-template-art span { color: #d6eade; font-size: 10px; letter-spacing: .08em }
-.builder-template-art b { font: 600 30px/1.03 Georgia,serif }
-.builder-template-art i { width: 55px; height: 7px; background: var(--thumb-accent); border-radius: 5px; margin-top: 4px }
-.builder-template-art.project { color: #38251d; align-items: center; text-align: center }
-.builder-template-art.project span { color: #60422f }
-.builder-template-art.response b { font-family: system-ui,sans-serif; font-weight: 850 }
-.builder-template-art.blank { align-items: center; background: var(--panel); border: 1px dashed #d6b36a60; color: var(--gold) }
+.builder-template-art { height: 174px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel) }
+.builder-template-art iframe { display: block; width: 250%; height: 250%; border: 0; transform: scale(.4); transform-origin: top left; pointer-events: none }
+.builder-template-art.blank { display: grid; place-items: center; border-style: dashed; color: var(--gold) }
 .builder-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px }
 .builder-toolbar > div:first-child { flex: 1 1 180px; min-width: 0 }
 .builder-toolbar h3,.builder-test h3 { margin: 0 }

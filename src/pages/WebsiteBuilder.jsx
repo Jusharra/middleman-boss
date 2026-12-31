@@ -82,6 +82,7 @@ export default function WebsiteBuilder() {
   const [step, setStep] = useState(1)
   const [category, setCategory] = useState('All')
   const [templatePreview, setTemplatePreview] = useState(null)
+  const [templatePageId, setTemplatePageId] = useState('home')
   const [section, setSection] = useState('homepage')
   const [pageId, setPageId] = useState('home')
   const [phonePageId, setPhonePageId] = useState('home')
@@ -94,6 +95,7 @@ export default function WebsiteBuilder() {
   const [newLocation, setNewLocation] = useState({ city: '', state: '' })
   const [locationError, setLocationError] = useState('')
   const frame = useRef(null)
+  const templateFrame = useRef(null)
   const pages = useMemo(() => draft ? generatedPages(draft) : [], [draft])
   const page = pages.find((item) => item.id === pageId) ?? pages[0]
   const phonePage = pages.find((item) => item.id === phonePageId) ?? pages[0]
@@ -135,6 +137,16 @@ export default function WebsiteBuilder() {
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   }, [draft, page, pages, setup])
+
+  useEffect(() => {
+    if (!templatePreview) return
+    const receive = (event) => {
+      if (event.source !== templateFrame.current?.contentWindow || event.data?.builder !== templatePreview.id) return
+      if (event.data.kind === 'page' && generatedPages(templatePreview).some((item) => item.id === event.data.value)) setTemplatePageId(event.data.value)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [templatePreview])
 
   const set = (key) => (value) => setDraft((old) => ({ ...old, [key]: value }))
   const nested = (group, key) => (value) => setDraft((old) => ({ ...old, [group]: { ...old[group], [key]: value } }))
@@ -205,12 +217,31 @@ export default function WebsiteBuilder() {
     setTemplatePreview(null)
   }
 
+  function compareTemplate(id) {
+    const template = templates.find((item) => item.id === id)
+    const snapshot = setup ? newDraft({ ...brief, phone: sampleNumber }, id, 'template-preview')
+      : { ...draft, templateId: id, palette: id === draft.templateId ? draft.palette : template.palette, phone: draft.phone || sampleNumber }
+    setTemplatePageId('home')
+    setTemplatePreview(snapshot)
+  }
+
+  function applyTemplatePreview() {
+    const template = templates.find((item) => item.id === templatePreview.templateId)
+    if (setup) selectTemplate(template)
+    else {
+      setDraft((current) => ({ ...current, templateId: template.id, palette: templatePreview.palette }))
+      setTemplatePreview(null)
+    }
+  }
+
   const templateSource = templates.find((template) => template.id === draft?.templateId)
   const gallery = templates.filter((template) => category === 'All' || template.categories.includes(category))
   const selections = [...niches].sort((a, b) => [a.industry, a.category, a.name].join(' ').localeCompare([b.industry, b.category, b.name].join(' ')))
   const niche = niches.find((item) => item.id === draft?.nicheId)
   const editable = { maxLength: 240 }
   const files = draft && showFiles ? generatedSiteFiles(draft) : {}
+  const comparisonPages = templatePreview ? generatedPages(templatePreview) : []
+  const comparisonPage = comparisonPages.find((item) => item.id === templatePageId) ?? comparisonPages[0]
 
   if (restoring) return <p className="muted">Opening your website draft…</p>
 
@@ -248,16 +279,20 @@ export default function WebsiteBuilder() {
             {templateCategories.map((item) => <button className={`chip${category === item ? ' on' : ''}`} aria-pressed={category === item} key={item} onClick={() => setCategory(item)}>{item}</button>)}
           </div>
           <div className="builder-gallery">
-            {gallery.map((template) => <article className="card builder-template" key={template.id}>
-              <div className={`builder-template-art ${template.id}`} style={{ '--thumb-hero': palettes[template.palette].hero, '--thumb-tint': palettes[template.palette].tint, '--thumb-accent': palettes[template.palette].accent }}>
-                {template.id === 'blank' ? <Plus size={38} /> : <><span>{brief.city}, {brief.state}</span><b>{template.name.split(' · ').at(-1)}</b><i /></>}
+            {gallery.map((template) => {
+              const snapshot = newDraft({ ...brief, phone: sampleNumber }, template.id, 'template-thumbnail')
+              return <article className="card builder-template" key={template.id}>
+              <div className={`builder-template-art ${template.id}`} aria-hidden="true">
+                {template.id === 'blank' ? <Plus size={38} /> : <iframe title={`${template.name} thumbnail`} loading="lazy" tabIndex={-1} sandbox=""
+                  srcDoc={renderGeneratedPage(snapshot, generatedPages(snapshot)[0])} />}
               </div>
               <h3>{template.name}</h3><p className="muted">{template.label}</p>
               <div className="row">
                 <button className="btn" onClick={() => selectTemplate(template)}>{template.id === 'blank' ? 'Start from scratch' : 'Choose this template'}</button>
-                {template.id !== 'blank' && <button className="btn ghost" onClick={() => setTemplatePreview(newDraft({ ...brief, phone: sampleNumber }, template.id, 'template-preview'))}>Preview template</button>}
+                {template.id !== 'blank' && <button className="btn ghost" onClick={() => compareTemplate(template.id)}>Preview template</button>}
               </div>
-            </article>)}
+              </article>
+            })}
           </div>
         </>}
       </>}
@@ -271,6 +306,7 @@ export default function WebsiteBuilder() {
             <button aria-pressed={device === 'mobile'} className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')}><Smartphone size={16} /> Mobile</button>
           </div>
           <button className="btn ghost" onClick={() => setShowFiles(true)}>Site files</button>
+          <button className="btn ghost" onClick={() => compareTemplate(draft.templateId)}>Compare templates</button>
           <WebsiteSitePreview key={draft.id} draft={draft} />
         </div>
         <div className="builder-workspace">
@@ -403,8 +439,11 @@ export default function WebsiteBuilder() {
       </>}
       <Modal open={!!templatePreview} onClose={() => setTemplatePreview(null)} title="Template preview" wide>
         {templatePreview && <div className="form">
-          <iframe title="Template website preview" className="builder-template-frame" sandbox="" srcDoc={renderGeneratedPage(templatePreview, generatedPages(templatePreview)[0])} />
-          <button className="btn builder-icon-button" onClick={() => selectTemplate(templates.find((item) => item.id === templatePreview.templateId))}>Choose this template</button>
+          <label>Template design<select value={templatePreview.templateId} onChange={(event) => compareTemplate(event.target.value)}>
+            {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+          </select></label>
+          <iframe ref={templateFrame} title="Template website preview" className="builder-template-frame" sandbox="allow-scripts allow-forms" srcDoc={renderGeneratedPage(templatePreview, comparisonPage, { preview: true, editControls: false, pages: comparisonPages })} />
+          <button className="btn builder-icon-button" onClick={applyTemplatePreview}>Choose this template</button>
         </div>}
       </Modal>
       <Modal open={showFiles} onClose={() => setShowFiles(false)} title="Generated site files" wide>

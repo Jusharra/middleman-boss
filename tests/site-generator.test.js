@@ -82,11 +82,27 @@ test('an uploaded logo appears on every public page and rejects external image U
   assert.doesNotMatch(generatedSiteFiles({ ...draft, logo: 'https://example.com/file.png' })['index.html'], /file\.png/)
 })
 
-test('each starter layout and palette changes the generated appearance', () => {
+test('the layouts place service content and quote forms in different sections', () => {
   const project = newDraft(draft, 'project', 'project-draft')
   const response = newDraft(draft, 'response', 'response-draft')
   assert.match(generatedSiteFiles(project)['index.html'], /--hero:#f0d8c6[\s\S]*<body class="project">/)
   assert.match(generatedSiteFiles(response)['index.html'], /--hero:#15243d[\s\S]*<body class="response">/)
+  assert.match(generatedSiteFiles(draft)['index.html'], /class="split-hero"[\s\S]*<h2>Services<\/h2>[\s\S]*class="split-intake"[\s\S]*<form id="quote">/)
+  assert.match(generatedSiteFiles(project)['index.html'], /class="project-hero"[\s\S]*class="project-intake"[\s\S]*<form id="quote">/)
+  assert.match(generatedSiteFiles(response)['index.html'], /class="response-hero"[\s\S]*<form id="quote">[\s\S]*<h2>Services<\/h2>/)
+})
+
+test('a layout can be used in another niche without importing water heater copy', () => {
+  const cabinet = newDraft({ ...draft, name: 'Dayton Kitchen Cabinets', keyword: 'Kitchen cabinets', city: 'Dayton', state: 'OH' }, 'water-heater', 'cabinet')
+  assert.deepEqual(cabinet.services.map(({ title }) => title), ['Kitchen cabinets'])
+  const files = generatedSiteFiles(cabinet)
+  assert.doesNotMatch(files['index.html'], /water heater/i)
+  const menu = files['index.html'].match(/<nav class="menu" aria-label="Main menu">(.*?)<\/nav>/)[1]
+  assert.match(menu, /aria-current="page">Home/)
+  for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.slice(1)}index.html`], href)
+  const preview = renderGeneratedPage(cabinet, generatedPages(cabinet)[0], { preview: true, editControls: false })
+  assert.match(preview, /data-page="service-1"/)
+  assert.doesNotMatch(preview, /<button[^>]*data-edit=/)
 })
 
 test('a draft without a domain does not generate canonical URLs or indexable output', () => {
