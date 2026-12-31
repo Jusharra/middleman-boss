@@ -7,3 +7,9 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# The pull-request preview serves the generated site directly.
+[context.deploy-preview]
+  command = "node -e \"require('node:fs').accessSync('draft-site-preview/index.html')\""
+  publish = "draft-site-preview"
+  functions = "draft-site-preview/functions"
