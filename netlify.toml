@@ -7,3 +7,9 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Review harness for this draft PR only. It does not deploy HQ functions.
+[context.deploy-preview]
+  command = "npm run build:preview"
+  publish = "dist-preview"
+  functions = "dist-preview/functions"
