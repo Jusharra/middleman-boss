@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, ArrowUpDown, ChevronRight, Plus, Search } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { SITE_GOAL as GOAL, SITE_STATUSES } from '../lib/stages'
 import { session } from '../lib/store'
@@ -137,7 +137,8 @@ export default function Websites() {
     <div className="websites-page">
       <section className="card websites-collection">
         <PageHead title="Website Collection" sub={`${counted} of ${GOAL} sites${others ? ` · ${others} outside the ${GOAL}` : ''}`}>
-          <button className="btn website-icon-button" onClick={() => open(blank)}><Plus size={17} /> Create New Website</button>
+          <button className="btn ghost" onClick={() => open(blank)}>Register existing site</button>
+          <Link className="btn website-icon-button" to="/websites/new"><Plus size={17} /> Create New Website</Link>
         </PageHead>
         <button className="website-transfers" onClick={() => setTransferOpen(true)}>
           <span className="website-transfer-icon"><ArrowLeftRight size={19} /></span>

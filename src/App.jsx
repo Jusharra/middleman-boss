@@ -1,7 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
 import Layout from './components/Layout'
+import { GoogleDriveConnectionProvider } from './components/GoogleDriveConnection'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Calls from './pages/Calls'
@@ -22,18 +24,22 @@ import PartnerPage from './pages/PartnerPage'
 import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
+const WebsiteBuilder = lazy(() => import('./pages/WebsiteBuilder'))
+
 function Gate() {
   const { user, ready } = useAuth()
   if (!ready) return <div className="boot">Loading…</div>
   if (!user) return <Login />
   return (
     <DataProvider>
+      <GoogleDriveConnectionProvider>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="calls" element={<Calls />} />
           <Route path="leads" element={<Leads />} />
           <Route path="websites" element={<Websites />} />
+          <Route path="websites/new" element={<Suspense fallback={<p className="muted">Opening Website Builder…</p>}><WebsiteBuilder /></Suspense>} />
           <Route path="websites/:siteId" element={<WebsiteDashboard />} />
           <Route path="listings" element={<Listings />} />
           <Route path="rankings" element={<Rankings />} />
@@ -51,6 +57,7 @@ function Gate() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </GoogleDriveConnectionProvider>
     </DataProvider>
   )
 }

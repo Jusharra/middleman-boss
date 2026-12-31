@@ -2,6 +2,7 @@ import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { lastCheck } from '../lib/inbox'
 import { Badge, PageHead } from '../components/ui'
+import { GoogleDriveConnectionRow } from '../components/GoogleDriveConnection'
 
 export default function Settings() {
   const { user, demoMode, signOut } = useAuth()
@@ -23,6 +24,7 @@ export default function Settings() {
           {connections.map(([n, d, on]) => (
             <div key={n} className="rowline"><div><b>{n}</b><small>{d}</small></div><Badge tone={on ? 'green' : 'gray'}>{on ? 'Connected' : 'Not connected'}</Badge></div>
           ))}
+          <GoogleDriveConnectionRow />
         </div>
       </div>
     </>
