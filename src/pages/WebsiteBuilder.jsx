@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from
 import { Link } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
+import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import { useData } from '../lib/data'
 import { readBuilderDraft, writeBuilderDraft } from '../lib/builderStorage'
 import { local } from '../lib/store'
@@ -270,6 +271,7 @@ export default function WebsiteBuilder() {
             <button aria-pressed={device === 'mobile'} className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')}><Smartphone size={16} /> Mobile</button>
           </div>
           <button className="btn ghost" onClick={() => setShowFiles(true)}>Site files</button>
+          <WebsiteSitePreview key={draft.id} draft={draft} />
         </div>
         <div className="builder-workspace">
           <aside className="card builder-fields"><nav aria-label="Edit site sections">
