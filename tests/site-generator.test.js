@@ -89,6 +89,31 @@ test('each starter layout and palette changes the generated appearance', () => {
   assert.match(generatedSiteFiles(response)['index.html'], /--hero:#15243d[\s\S]*<body class="response">/)
 })
 
+test('the site templates keep the menu, homepage quote, and uploaded photo in their generated layouts', () => {
+  const photo = 'data:image/png;base64,iVBORw0KGgo='
+  for (const id of ['water-heater', 'project', 'response', 'blank']) {
+    const site = { ...newDraft(draft, id, `draft-${id}`), photo }
+    const files = generatedSiteFiles(site)
+    const markup = files['index.html']
+    const menu = /<nav class="site-menu" aria-label="Main menu">(.*?)<\/nav>/.exec(markup)[1]
+    for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.slice(1)}index.html`], href)
+    assert.match(menu, /<summary>Services<\/summary>.*<summary>Locations<\/summary>/)
+    assert.match(markup, /href="tel:\+18035550142"/)
+    assert.match(markup, /<form id="quote">/)
+    assert.ok(markup.includes(`src="${photo}"`))
+    if (id === 'response') assert.match(markup, /class="quote-band".*<form id="quote">/)
+    if (id === 'project' || id === 'water-heater') assert.match(markup, /class="hero-background"/)
+  }
+})
+
+test('a water-heater design can start a cabinet draft without unrelated niche text', () => {
+  const cabinets = newDraft({ ...draft, city: 'Dayton', state: 'OH', name: 'Dayton Kitchen Cabinets', keyword: 'Kitchen cabinets' }, 'water-heater', 'cabinet-draft')
+  const site = generatedSiteFiles(cabinets)
+  assert.match(site['index.html'], /<h1>Kitchen cabinets in Dayton, OH<\/h1>/)
+  assert.doesNotMatch(site['index.html'], /water heater/i)
+  assert.ok(site['dayton-oh/kitchen-cabinets/index.html'])
+})
+
 test('a draft without a domain does not generate canonical URLs or indexable output', () => {
   const files = generatedSiteFiles({ ...draft, domain: '' })
   assert.equal(files['sitemap.xml'], undefined)

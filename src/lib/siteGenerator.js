@@ -1,4 +1,5 @@
 import { webAddress } from './url.js'
+import { generatedSiteDesigns } from './generatedSiteDesigns.js'
 
 export const templates = [
   {
@@ -16,7 +17,7 @@ export const templates = [
   },
   { id: 'project', name: 'Project Showcase', label: 'Concrete, drywall and project-based trades', categories: ['Business', 'Layouts'], palette: 'brick', layout: 'project' },
   { id: 'response', name: 'Quick Response', label: 'Roadside and other call-first services', categories: ['Business', 'Landing'], palette: 'midnight', layout: 'response' },
-  { id: 'blank', name: 'Start from scratch', label: 'Add your own service content', categories: ['Custom'], palette: 'slate', layout: 'split' },
+  { id: 'blank', name: 'Start from scratch', label: 'Add your own service content', categories: ['Custom'], palette: 'slate', layout: 'starter' },
 ]
 
 export const palettes = {
@@ -37,6 +38,7 @@ const digits = (value) => String(value ?? '').replace(/\D/g, '')
 export function newDraft(brief, templateId, id) {
   const template = templates.find((item) => item.id === templateId) ?? templates.at(-1)
   const place = `${brief.city}, ${brief.state}`
+  const waterHeater = template.id === 'water-heater' && /\bwater[\s-]+heaters?\b/i.test(brief.keyword)
   return {
     id,
     templateId: template.id,
@@ -48,8 +50,8 @@ export function newDraft(brief, templateId, id) {
     domain: brief.domain,
     phone: brief.phone,
     territoryId: `${id}:${slugify(place)}`,
-    headline: template.id === 'water-heater' ? `Water heater help in ${place}` : `${brief.keyword} in ${place}`,
-    intro: template.id === 'water-heater'
+    headline: waterHeater ? `Water heater help in ${place}` : `${brief.keyword} in ${place}`,
+    intro: waterHeater
       ? 'No hot water or a unit that keeps breaking down? Tell us what happened so we can help you find the next step.'
       : `Tell us what you need and where you are in ${place}.`,
     coverage: '',
@@ -62,8 +64,8 @@ export function newDraft(brief, templateId, id) {
     logo: '',
     locations: [],
     pageContent: {},
-    services: (template.services ?? [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
-    faq: template.faq ?? { question: '', answer: '' },
+    services: (waterHeater ? template.services : [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
+    faq: waterHeater ? template.faq : { question: '', answer: '' },
     testimonial: { quote: '', credit: '' },
     project: { title: '', caption: '', before: '', after: '' },
     photo: '',
@@ -128,13 +130,13 @@ form{padding:17px;background:#fff;border-radius:12px;color:var(--ink);display:gr
 footer{padding:23px 0;font-size:13px}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer nav{display:flex;flex-wrap:wrap;gap:16px}
 address{font-style:normal;white-space:pre-line;margin:6px 0}
 .edit{background:#fff5d8;border:0;border-radius:5px;padding:4px 8px;color:#342302;cursor:pointer;font:600 11px system-ui;margin:0 0 7px}
-.project .hero{text-align:center}.project .hero .wrap{grid-template-columns:1fr;max-width:740px}.project .hero p,.project .hero img{margin:14px auto}.project .hero form{text-align:left;width:min(460px,100%);margin:auto}.project .monogram{border-radius:0}
-.response h1,.response h2,.response .monogram{font-family:system-ui,sans-serif;font-weight:850;letter-spacing:-.035em}.response header{position:sticky;top:0;z-index:2}.response .hero .wrap{align-items:center}.response .call{border-radius:40px}.response .hero form{border-top:6px solid var(--accent)}
+.project .monogram{border-radius:0}
+.response h1,.response h2,.response .monogram{font-family:system-ui,sans-serif;font-weight:850;letter-spacing:-.035em}.response header{position:sticky;top:0;z-index:2}
 @media(max-width:590px){.wrap{padding:0 17px}header .wrap{min-height:62px;gap:9px}.call{padding:8px 9px}.hero{padding:24px 0 29px}.hero .wrap,.links{grid-template-columns:1fr;gap:16px}.hero h1{font-size:36px}.section{padding:24px 0}}
 `
 
-const image = (src, alt) => /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src)
-  ? `<img src="${escape(src)}" alt="${escape(alt)}">` : ''
+const image = (src, alt, className = '') => /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src)
+  ? `<img src="${escape(src)}" alt="${escape(alt)}"${className ? ` class="${className}"` : ''}>` : ''
 
 function previewScript(id) {
   const channel = JSON.stringify(id).replace(/</g, '\\u003c')
@@ -194,29 +196,50 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const logo = image(draft.logo, '') || `<span class="monogram" aria-hidden="true">${escape(draft.name.slice(0, 1))}</span>`
   const projects = [image(project.before, 'Before the project'), image(project.after, 'After the project')]
     .map((photo, index) => photo && `<figure>${photo}<figcaption>${index === 0 ? 'Before' : 'After'}</figcaption></figure>`).join('')
+  const services = pages.filter((item) => item.group === 'service')
+  const locations = pages.filter((item) => item.group === 'location')
+  const menuLink = (item, label = item.label) => link(item, escape(label), item.id === page.id ? 'aria-current="page"' : '')
+  const menuGroup = (label, group) => group.length ? `<details><summary>${label}</summary><div class="menu-links">${group.map((item) => menuLink(item)).join('')}</div></details>` : ''
+  const menu = `<nav class="site-menu" aria-label="Main menu">${menuLink(pages[0], 'Home')}${menuGroup('Services', services)}${menuGroup('Locations', locations)}${menuLink(contact)}</nav>`
+  const quoteLink = `<a href="#quote" class="primary quote-link" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
+  const photo = page.id === 'contact' ? '' : page.group ? localContent.photo : draft.photo
+  const usePhotoBackground = template.layout === 'split' || template.layout === 'project'
+  const backdrop = usePhotoBackground ? image(photo, '', 'hero-background') : ''
+  const media = usePhotoBackground ? '' : image(photo, `${draft.name} service photo`, 'hero-media')
+  const callFirst = template.layout === 'response'
+  const heroCopy = `<div class="hero-copy">${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
+    <span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
+    ${page.id === 'contact' ? callLink(displayPhone) + publicAddress : ''}
+    <div class="hero-actions">${callFirst && page.id !== 'contact' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
+    <p id="call-feedback" role="status"></p></div>`
+  const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
+  const serviceLinks = services.map((item) => {
+    const picture = template.layout === 'project' ? image(draft.pageContent?.[item.id]?.photo, '') : ''
+    return link(item, `${picture}<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')
+  }).join('')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)} | ${escape(draft.name)}</title><meta name="description" content="${escape(description)}">
 ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:; form-action \'none\'">' : ''}
 ${preview || !base ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
-<style>${theme}${styles}</style></head><body class="${template.layout}">
-<header><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${call}</div></header>
-<section class="hero"><div class="wrap"><div>${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
-<span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
-${page.id === 'contact' ? callLink(displayPhone) + publicAddress : (page.group === 'location' ? '' : link(pages[1], 'Service area')) + image(page.group ? localContent.photo : draft.photo, `${draft.name} service photo`)}
-<p id="call-feedback" role="status"></p></div>${quote}</div></section>
-<main class="wrap">
-<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${pages.filter((item) => item.service)
-    .map((item) => link(item, `<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')).join('')}</div></section>
+<style>${theme}${styles}${generatedSiteDesigns}</style></head><body class="${template.layout}">
+<header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call}</div></header>
+<main>
+<section class="hero${backdrop ? ' has-photo' : ''}${callFirst && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${callFirst ? media : quote}</div></section>
+${callFirst ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` : ''}
+${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${menuLink(pages[1], 'Service area')}</div></div>` : ''}
+<div class="wrap">
+${template.layout === 'project' ? projectSection : ''}
+<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${serviceLinks}</div></section>
 ${coverage ? `<section class="section"><h2>Local service coverage</h2><p>${escape(coverage)}</p></section>` : ''}
 ${localContent.stat && localContent.statSource ? `<section class="section"><h2>Local information</h2><div class="evidence"><p>${escape(localContent.stat)}</p><small>Source: ${escape(localContent.statSource)}</small></div></section>` : ''}
 ${localContent.caseTitle && localContent.caseText ? `<section class="section"><h2>${escape(localContent.caseTitle)}</h2><p>${escape(localContent.caseText)}</p></section>` : ''}
 ${draft.faq.question && draft.faq.answer ? `<section class="section">${edit('faq', 'FAQs')}<h2>Frequently asked questions</h2><details><summary>${escape(draft.faq.question)}</summary><p>${escape(draft.faq.answer)}</p></details></section>` : ''}
 ${draft.testimonial.quote && draft.testimonial.credit ? `<section class="section">${edit('proof', 'testimonials')}<h2>What customers say</h2><div class="evidence"><blockquote>${escape(draft.testimonial.quote)}</blockquote><small>${escape(draft.testimonial.credit)}</small></div></section>` : ''}
-${project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''}
+${template.layout === 'project' ? '' : projectSection}
 ${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
-</main>
-<footer><div class="wrap"><div><strong>${escape(draft.name)}</strong>${publicAddress}</div>
+</div></main>
+<footer><div class="wrap"><div class="footer-brand"><strong>${escape(draft.name)}</strong>${publicAddress}</div>
 <nav aria-label="Footer">${link(pages[1], escape(place))}${link(contact, 'Contact')}${callLink(displayPhone)}<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a></nav></div></footer>
 ${preview ? previewScript(draft.id) : ''}
 </body></html>`
