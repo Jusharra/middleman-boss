@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { generatedSiteFiles, newDraft } from '../src/lib/siteGenerator.js'
+import { cloneDraft, generatedSiteFiles, newDraft } from '../src/lib/siteGenerator.js'
+import { previewFiles } from '../netlify/lib/sitePreview.js'
 
 const cases = [
   { slug: 'water-heaters', template: 'water-heater', photo: 'service', name: 'Columbia Water Heater Co.', city: 'Columbia', state: 'SC', keyword: 'Water heater repair',
@@ -16,6 +17,18 @@ const cases = [
     services: [{ id: 'jump-start', title: 'Battery Jump Start', text: 'Tell us whether the vehicle cranks and whether you can safely reach the battery.' }, { id: 'flat-tire', title: 'Flat Tire Help', text: 'Let us know which tire is flat and whether your vehicle has a spare.' }] },
 ]
 
+const direct = process.argv.includes('--direct')
+let original
+function renderExample(slug, draft) {
+  const files = direct ? previewFiles(draft) : generatedSiteFiles(draft)
+  for (const [file, value] of Object.entries(files)) {
+    const path = join('dist-preview', direct ? 'direct-output' : 'examples', slug, file)
+    mkdirSync(dirname(path), { recursive: true })
+    const content = !direct && file.endsWith('.html') ? value.replace(/href="\/(?!\/)/g, `href="/examples/${slug}/`) : value
+    writeFileSync(path, content)
+  }
+}
+
 for (const sample of cases) {
   const draft = newDraft({ ...sample, phone: '(937) 555-0142', domain: '' }, sample.template, sample.slug)
   draft.headline = sample.headline
@@ -25,11 +38,19 @@ for (const sample of cases) {
   draft.locations = [{ id: 'nearby', city: sample.area, state: sample.location }]
   if (sample.services) draft.services = sample.services
   draft.photo = `data:image/webp;base64,${readFileSync(new URL(`../review-assets/${sample.photo}.webp`, import.meta.url)).toString('base64')}`
-
-  for (const [file, value] of Object.entries(generatedSiteFiles(draft))) {
-    const path = join('dist-preview', 'examples', sample.slug, file)
-    mkdirSync(dirname(path), { recursive: true })
-    const content = file.endsWith('.html') ? value.replace(/href="\/(?!\/)/g, `href="/examples/${sample.slug}/`) : value
-    writeFileSync(path, content)
+  if (sample.template === 'project') {
+    draft.businessAddress = '100 Example Way\nDayton, OH (demo address)'
+    draft.showAddress = true
+    draft.faq = { question: 'What should I share for a cabinet estimate?', answer: 'Send room dimensions, details about appliances you plan to keep, and photos or drawings if you have them.' }
+    draft.testimonial = { quote: 'This is where an approved customer review will appear.', credit: 'Illustrative placeholder, no customer review supplied' }
+    draft.project = { title: 'Kitchen cabinet project', caption: 'Illustrative design photo. The live site can use your own approved before-and-after photos.', before: '', after: draft.photo }
+    original = draft
   }
+  renderExample(sample.slug, draft)
 }
+
+const copy = cloneDraft(original, { name: 'Troy Cabinet Studio', city: 'Troy', state: 'OH' }, 'cabinet-clone')
+copy.headline = 'Cabinet design and installation in Troy'
+copy.intro = 'Planning a kitchen update in Troy? Share your measurements and the features you want to keep as you plan your cabinet layout.'
+copy.phone = '(937) 555-0149'
+renderExample('cabinet-clone', copy)
