@@ -15,4 +15,12 @@ export const generatedSiteDesigns = `
 @media(max-width:780px){.site-header .wrap{grid-template-columns:minmax(0,1fr) auto;gap:8px 14px}.site-menu{grid-column:1/-1;grid-row:2;font-size:12px;gap:14px;flex-wrap:wrap}.site-menu details:last-of-type .menu-links{right:auto}.response .quote-band form{grid-template-columns:repeat(2,minmax(0,1fr))}.response .quote-band form label:last-of-type{grid-column:1/-1}}
 @media(max-width:650px){.split .hero .wrap,.project .hero .wrap,.response .hero .wrap{grid-template-columns:minmax(0,1fr)}.split .hero .wrap,.project .hero .wrap{gap:17px}.response .hero .hero-media{max-height:200px}.project .hero.has-photo::before{background:#21150e60}.hero .wrap{padding-inline:17px}.site-menu .menu-links{min-width:145px;max-width:180px}.hero h1{line-height:1.08}.response .quote-band .primary{justify-self:start}}
 @media(max-width:360px){.site-menu{gap:9px}.brand img{max-width:70px}.site-header .call{white-space:normal}.site-menu .menu-links{max-width:150px}}
+.reviews .review-quote{max-width:70ch;margin:0 0 14px;padding:18px 20px;border-left:4px solid var(--accent);background:#fff}.reviews blockquote{font-size:18px}.reviews figcaption{font-size:13px;font-weight:700}.reviews>a{display:inline-block;text-underline-offset:4px}
+@media(max-width:540px){
+  .site-menu{position:relative;gap:5px 14px;border-top:1px solid currentColor;padding-top:4px}
+  .site-menu>a,.site-menu summary{display:flex;align-items:center;min-height:42px}
+  .site-menu summary::after{content:'▾';margin-left:4px}.site-menu details{position:static}
+  .site-menu .menu-links,.site-menu details:last-of-type .menu-links{left:0;right:0;top:100%;width:auto;max-width:none;box-sizing:border-box}
+  .site-menu .menu-links a{padding-block:11px}
+}
 `

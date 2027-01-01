@@ -66,9 +66,20 @@ export function newDraft(brief, templateId, id) {
     pageContent: {},
     services: (waterHeater ? template.services : [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
     faq: waterHeater ? template.faq : { question: '', answer: '' },
-    testimonial: { quote: '', credit: '' },
+    testimonial: { quote: '', credit: '', source: '' },
     project: { title: '', caption: '', before: '', after: '' },
     photo: '',
+  }
+}
+
+export function cloneDraft(source, brief, id) {
+  const draft = newDraft({ ...brief, nicheId: source.nicheId, keyword: source.keyword, domain: '', phone: '' }, source.templateId, id)
+  return {
+    ...draft,
+    clonedFrom: source.id,
+    palette: source.palette,
+    services: source.services.map(({ title }, index) => ({ id: `service-${index + 1}`, title, text: '' })),
+    faq: { question: '', answer: '' },
   }
 }
 
@@ -213,6 +224,12 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
     <div class="hero-actions">${callFirst && page.id !== 'contact' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
     <p id="call-feedback" role="status"></p></div>`
   const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
+  const review = draft.testimonial || {}
+  const address = webAddress(review.source)
+  const reviewUrl = address && /^(?:g\.page|maps\.app\.goo\.gl|(?:www\.|maps\.|search\.)?google\.com)$/i.test(new URL(address).hostname) ? address : ''
+  const reviewLink = reviewUrl ? `<a href="${escape(reviewUrl)}" rel="noopener noreferrer">Read reviews on Google</a>` : ''
+  const reviewQuote = review.quote && review.credit ? `<figure class="review-quote"><blockquote>${escape(review.quote)}</blockquote><figcaption>${escape(review.credit)}</figcaption></figure>` : ''
+  const reviews = reviewQuote || reviewLink ? `<section class="section reviews" aria-labelledby="reviews-title">${edit('proof', 'reviews')}<h2 id="reviews-title">Customer reviews</h2>${reviewQuote}${reviewLink}</section>` : ''
   const serviceLinks = services.map((item) => {
     const picture = template.layout === 'project' ? image(draft.pageContent?.[item.id]?.photo, '') : ''
     return link(item, `${picture}<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')
@@ -230,12 +247,12 @@ ${callFirst ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` :
 ${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${menuLink(pages[1], 'Service area')}</div></div>` : ''}
 <div class="wrap">
 ${template.layout === 'project' ? projectSection : ''}
-<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${serviceLinks}</div></section>
+${page.id === 'home' && serviceLinks ? `<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${serviceLinks}</div></section>` : ''}
 ${coverage ? `<section class="section"><h2>Local service coverage</h2><p>${escape(coverage)}</p></section>` : ''}
 ${localContent.stat && localContent.statSource ? `<section class="section"><h2>Local information</h2><div class="evidence"><p>${escape(localContent.stat)}</p><small>Source: ${escape(localContent.statSource)}</small></div></section>` : ''}
 ${localContent.caseTitle && localContent.caseText ? `<section class="section"><h2>${escape(localContent.caseTitle)}</h2><p>${escape(localContent.caseText)}</p></section>` : ''}
 ${draft.faq.question && draft.faq.answer ? `<section class="section">${edit('faq', 'FAQs')}<h2>Frequently asked questions</h2><details><summary>${escape(draft.faq.question)}</summary><p>${escape(draft.faq.answer)}</p></details></section>` : ''}
-${draft.testimonial.quote && draft.testimonial.credit ? `<section class="section">${edit('proof', 'testimonials')}<h2>What customers say</h2><div class="evidence"><blockquote>${escape(draft.testimonial.quote)}</blockquote><small>${escape(draft.testimonial.credit)}</small></div></section>` : ''}
+${page.id === 'home' ? reviews : ''}
 ${template.layout === 'project' ? '' : projectSection}
 ${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
 </div></main>

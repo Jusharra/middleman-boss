@@ -29,6 +29,8 @@
 .builder-toolbar > div:first-child { flex: 1 1 180px; min-width: 0 }
 .builder-toolbar h3,.builder-test h3 { margin: 0 }
 .builder-toolbar p,.builder-test p { margin: 1px 0 0 }
+.builder-release,.builder-release-result { display: grid; gap: 5px; justify-items: start }
+.builder-release-result .row { gap: 5px; flex-wrap: wrap }
 .builder-page-select { display: flex; align-items: center; gap: 7px; color: var(--gold); min-width: 0 }
 .builder-page-select select { max-width: min(205px, 70vw) }
 .builder-devices button { display: inline-flex; align-items: center; gap: 5px }

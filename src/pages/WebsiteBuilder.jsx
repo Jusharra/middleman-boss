@@ -3,10 +3,11 @@ import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from
 import { Link } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
+import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import { useData } from '../lib/data'
-import { readBuilderDraft, writeBuilderDraft } from '../lib/builderStorage'
+import { readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
 import { local } from '../lib/store'
-import { generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, templates, testAttribution } from '../lib/siteGenerator'
+import { cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, templates, testAttribution } from '../lib/siteGenerator'
 import { webAddress } from '../lib/url'
 import './websiteBuilder.css'
 
@@ -88,6 +89,10 @@ export default function WebsiteBuilder() {
   const [events, setEvents] = useState([])
   const [error, setError] = useState('')
   const [showFiles, setShowFiles] = useState(false)
+  const [draftList, setDraftList] = useState(null)
+  const [cloneBrief, setCloneBrief] = useState(null)
+  const [draftError, setDraftError] = useState('')
+  const [savingClone, setSavingClone] = useState(false)
   const [restoring, setRestoring] = useState(true)
   const [storageError, setStorageError] = useState('')
   const [newLocation, setNewLocation] = useState({ city: '', state: '' })
@@ -204,6 +209,43 @@ export default function WebsiteBuilder() {
     setTemplatePreview(null)
   }
 
+  function openDraft(next) {
+    setDraft(next)
+    setEvents([])
+    setPageId('home')
+    setPhonePageId('home')
+    setSection('homepage')
+    setSetup(false)
+    setDraftList(null)
+  }
+
+  async function showDrafts() {
+    setDraftError('')
+    try {
+      if (draft) await writeBuilderDraft(draft)
+      setDraftList(await readBuilderDrafts())
+    } catch { setDraftError('HQ could not open drafts in this browser.') }
+  }
+
+  async function saveClone(event) {
+    event.preventDefault()
+    const next = { name: cloneBrief.name.trim(), city: cloneBrief.city.trim(), state: cloneBrief.state.trim().toUpperCase() }
+    if (!next.name || !slugify(next.city) || !/^[A-Z]{2}$/.test(next.state)) {
+      setDraftError('Enter a website name, city, and two-letter state.')
+      return
+    }
+    setSavingClone(true)
+    setDraftError('')
+    try {
+      await writeBuilderDraft(draft)
+      const copy = cloneDraft(draft, next, crypto.randomUUID())
+      await writeBuilderDraft(copy)
+      openDraft(copy)
+      setCloneBrief(null)
+    } catch { setDraftError('HQ could not save the clone in this browser.') }
+    finally { setSavingClone(false) }
+  }
+
   const templateSource = templates.find((template) => template.id === draft?.templateId)
   const gallery = templates.filter((template) => category === 'All' || template.categories.includes(category))
   const selections = [...niches].sort((a, b) => [a.industry, a.category, a.name].join(' ').localeCompare([b.industry, b.category, b.name].join(' ')))
@@ -218,6 +260,7 @@ export default function WebsiteBuilder() {
       <Link className="website-back" to="/websites"><ArrowLeft size={16} /> Websites</Link>
       <PageHead title="Website Builder" sub="Create and preview a niche site in HQ.">
         <Badge tone="gold">Local draft</Badge>
+        <button className="btn ghost" onClick={showDrafts}>Saved drafts</button>
         {setup && draft && <button className="btn ghost" onClick={() => setSetup(false)}>Resume current draft</button>}
         {!setup && <button className="btn ghost builder-icon-button" onClick={begin}><Plus size={15} /> New draft</button>}
       </PageHead>
@@ -262,6 +305,7 @@ export default function WebsiteBuilder() {
       </>}
       {!setup && draft && <>
         {storageError && <p className="err" role="status">{storageError}</p>}
+        {draftError && !cloneBrief && <p className="err" role="alert">{draftError}</p>}
         <div className="builder-toolbar card">
           <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location pages</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Preview page" value={page.id} onChange={(event) => setPageId(event.target.value)}><PageOptions pages={pages} /></select></label>
@@ -270,6 +314,8 @@ export default function WebsiteBuilder() {
             <button aria-pressed={device === 'mobile'} className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')}><Smartphone size={16} /> Mobile</button>
           </div>
           <button className="btn ghost" onClick={() => setShowFiles(true)}>Site files</button>
+          <button className="btn ghost" onClick={() => { setDraftError(''); setCloneBrief({ name: '', city: draft.city, state: draft.state }) }}>Clone draft</button>
+          <WebsiteSitePreview key={draft.id} draft={draft} />
         </div>
         <div className="builder-workspace">
           <aside className="card builder-fields"><nav aria-label="Edit site sections">
@@ -364,8 +410,9 @@ export default function WebsiteBuilder() {
             </>}
             {section === 'proof' && <>
               <PhotoField label="Approved homepage photo" assetKey="homepage-photo" value={draft.photo} onChange={set('photo')} />
-              <Field label="Testimonial" value={draft.testimonial.quote} onChange={nested('testimonial', 'quote')} multiline rows={2} maxLength={800} />
-              <Field label="Testimonial credit" value={draft.testimonial.credit} onChange={nested('testimonial', 'credit')} {...editable} />
+              <Field label="Approved review or testimonial" value={draft.testimonial.quote} onChange={nested('testimonial', 'quote')} multiline rows={2} maxLength={800} />
+              <Field label="Reviewer credit" value={draft.testimonial.credit} onChange={nested('testimonial', 'credit')} {...editable} />
+              <Field label="Google reviews link" value={draft.testimonial.source || ''} onChange={nested('testimonial', 'source')} type="url" maxLength={500} placeholder="https://g.page/…" />
               <Field label="Project title" value={draft.project.title} onChange={nested('project', 'title')} {...editable} />
               <Field label="Project caption" value={draft.project.caption} onChange={nested('project', 'caption')} multiline rows={2} maxLength={800} />
               <PhotoField label="Before photo" assetKey="homepage-before" value={draft.project.before} onChange={nested('project', 'before')} />
@@ -406,9 +453,24 @@ export default function WebsiteBuilder() {
         </div>}
       </Modal>
       <Modal open={showFiles} onClose={() => setShowFiles(false)} title="Generated site files" wide>
-        <p className="muted">Static output for GitHub and Netlify. {files['sitemap.xml'] ? 'The sitemap uses the draft domain.' : 'Set a draft domain to generate a sitemap.'}</p>
+        <p className="muted">Static HTML for Netlify. {files['sitemap.xml'] ? 'The sitemap uses the draft domain.' : 'Set a draft domain to generate a sitemap.'}</p>
         <ul className="builder-files">{Object.keys(files).map((file) => <li key={file}><code>{file}</code></li>)}</ul>
         {files['sitemap.xml'] && <details><summary>View sitemap</summary><pre>{files['sitemap.xml']}</pre></details>}
+      </Modal>
+      <Modal open={draftList !== null} onClose={() => setDraftList(null)} title="Saved drafts">
+        {draftList?.length ? <div className="form">{draftList.map((item) => <button key={item.id} className="btn ghost" onClick={() => openDraft(item)}>{item.name} · {item.city}, {item.state}</button>)}</div> : <p className="muted">No drafts saved in this browser.</p>}
+      </Modal>
+      <Modal open={!!cloneBrief} onClose={() => { if (!savingClone) setCloneBrief(null) }} title="Clone website draft">
+        {cloneBrief && <form className="form" onSubmit={saveClone}>
+          <p className="muted">Start a separate site with this design and service list. Add its local copy, photos, reviews, domain, and tracking number.</p>
+          <Field label="New website name" value={cloneBrief.name} onChange={(name) => setCloneBrief((old) => ({ ...old, name }))} maxLength={90} required />
+          <div className="builder-pair">
+            <Field label="Launch city" value={cloneBrief.city} onChange={(city) => setCloneBrief((old) => ({ ...old, city }))} maxLength={80} required />
+            <Field label="State" value={cloneBrief.state} onChange={(state) => setCloneBrief((old) => ({ ...old, state }))} maxLength={2} required />
+          </div>
+          {draftError && <p className="err" role="alert">{draftError}</p>}
+          <button type="submit" className="btn" disabled={savingClone}>{savingClone ? 'Saving clone…' : 'Create clone'}</button>
+        </form>}
       </Modal>
       </WebsiteDriveProvider>
     </div>
