@@ -27,4 +27,11 @@ async function draftTransaction(mode, operation) {
 }
 
 export const readBuilderDraft = () => draftTransaction('readonly', (drafts) => drafts.get('current'))
-export const writeBuilderDraft = (draft) => draftTransaction('readwrite', (drafts) => drafts.put(draft, 'current'))
+export const readBuilderDrafts = async () => {
+  const items = await draftTransaction('readonly', (drafts) => drafts.getAll())
+  return [...new Map(items.filter((item) => item?.id).map((item) => [item.id, item])).values()]
+}
+export const writeBuilderDraft = (draft) => draftTransaction('readwrite', (drafts) => {
+  drafts.put(draft, `draft:${draft.id}`)
+  return drafts.put(draft, 'current')
+})

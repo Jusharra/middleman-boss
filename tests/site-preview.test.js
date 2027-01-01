@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { newDraft } from '../src/lib/siteGenerator.js'
-import { githubPreviewClient, previewFiles } from '../netlify/lib/sitePreview.js'
+import { cloneDraft, newDraft, generatedSiteFiles } from '../src/lib/siteGenerator.js'
+import { netlifyPreviewClient, previewFiles } from '../netlify/lib/sitePreview.js'
+
+const deployId = '683672130ceb19ae00164a16'
+const siteId = 'ae832be5-02f7-45ec-ab84-0f928cc109de'
+const ready = { id: deployId, site_id: siteId, state: 'ready', deploy_ssl_url: 'https://683672130ceb19ae00164a16--example.netlify.app', context: 'deploy-preview' }
 
 function draft() {
   const value = newDraft({ name: 'Dayton Concrete', city: 'Dayton', state: 'OH', keyword: 'concrete repair', domain: 'https://example.com', phone: '' }, 'project', 'test-draft')
@@ -9,62 +13,67 @@ function draft() {
   return value
 }
 
-test('exports existing page routes, SEO and deduplicated media with preview protections', () => {
-  const site = draft()
-  const output = previewFiles(site)
-  assert.equal(output.assets.size, 1)
-  const pages = output.tree.filter(({ path }) => path.endsWith('.html'))
-  assert.deepEqual(pages.map(({ path }) => path), ['site/index.html', 'site/dayton-oh/index.html', 'site/dayton-oh/concrete-repair/index.html', 'site/contact/index.html'])
-  for (const { content } of pages) {
-    assert.match(content, /rel="canonical"/)
-    assert.match(content, /src="\/assets\/[a-f0-9]{24}\.png"/)
-    assert.match(content, /<button class="primary" disabled>/)
-  }
-  const headers = output.tree.find(({ path }) => path === 'site/_headers').content
-  assert.match(headers, /X-Robots-Tag: noindex, nofollow/)
-  assert.match(headers, /form-action 'none'/)
-  assert.equal(previewFiles({ ...site }).revision, output.revision)
-  assert.notEqual(previewFiles({ ...site, headline: 'Updated headline' }).revision, output.revision)
+test('preview packages the existing routes, deduplicates media, and excludes indexable controls', () => {
+  const files = previewFiles(draft())
+  assert.deepEqual(Object.keys(files).filter((path) => path.endsWith('.html')), ['index.html', 'dayton-oh/index.html', 'dayton-oh/concrete-repair/index.html', 'contact/index.html'])
+  assert.equal(Object.keys(files).filter((path) => path.startsWith('assets/')).length, 1)
+  assert.match(files['index.html'], /rel="canonical"/)
+  assert.match(files['index.html'], /src="\/assets\/[a-f0-9]{24}\.png"/)
+  assert.match(files['index.html'], /<button class="primary" disabled>/)
+  assert.match(files._headers, /X-Robots-Tag: noindex, nofollow/)
+  assert.match(files._headers, /form-action 'none'/)
+  assert.match(files['robots.txt'], /Disallow: \//)
+  assert.equal(files['sitemap.xml'], undefined)
 })
 
-test('one click writes only a preview ref and opens a draft pull request; retries reuse it', async () => {
+test('deploys static files directly as a Netlify draft and checks the resulting URL', async () => {
   const calls = []
-  let pull
-  const request = async (uri, options) => {
-    const url = new URL(uri)
-    const path = url.pathname.replace('/repos/owner/preview', '')
-    const body = options.body && JSON.parse(options.body)
-    calls.push({ path, method: options.method, body })
-    if (!path) return Response.json({ visibility: 'private', default_branch: 'main' })
-    if (path === '/pulls' && options.method === 'GET') return Response.json(pull ? [pull] : [])
-    if (path.startsWith('/git/ref/heads/hq-preview/')) return new Response(null, { status: 404 })
-    if (path === '/git/ref/heads/main') return Response.json({ object: { sha: 'base-sha' } })
-    if (path === '/git/blobs') return Response.json({ sha: 'logo-sha' })
-    if (path === '/git/trees') return Response.json({ sha: 'tree-sha' })
-    if (path === '/git/commits') return Response.json({ sha: 'commit-sha' })
-    if (path === '/git/refs') return Response.json({ ref: body.ref })
-    if (path === '/pulls' && options.method === 'POST') {
-      pull = { number: 42, head: { ref: body.head, repo: { full_name: 'owner/preview' }, sha: 'commit-sha' } }
-      return Response.json(pull)
+  let digest
+  const request = async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body })
+    assert.match(url, /^https:\/\/api\.netlify\.com\/api\/v1\//)
+    if (options.method === 'POST') {
+      const manifest = JSON.parse(options.body)
+      assert.equal(manifest.draft, true)
+      digest = manifest.files['/index.html']
+      assert.match(digest, /^[a-f0-9]{40}$/)
+      return Response.json({ ...ready, state: 'uploading', required: [digest] })
     }
-    if (path === '/pulls/42') return Response.json(pull)
-    if (path === '/commits/commit-sha/status') return Response.json({ statuses: [{ context: 'netlify/example/deploy-preview', state: 'success' }] })
-    assert.fail(path)
+    if (options.method === 'PUT') return new Response(null, { status: 200 })
+    return Response.json(ready)
   }
-  const client = githubPreviewClient({ repo: 'owner/preview', token: 'dummy', netlifySite: 'example', request })
-  const created = await client.create(draft(), 8)
-  assert.equal(created.previewUrl, 'https://deploy-preview-42--example.netlify.app')
-  assert.match(calls.find(({ path }) => path === '/git/refs').body.ref, /^refs\/heads\/hq-preview\//)
-  assert.equal(calls.find(({ path, method }) => path === '/pulls' && method === 'POST').body.draft, true)
-  assert.deepEqual(await client.create(draft(), 8), created)
-  assert.equal(calls.filter(({ path }) => path === '/git/refs').length, 1)
-  assert.equal((await client.status(42)).state, 'ready')
+  const client = netlifyPreviewClient({ siteId, token: 'example', request })
+  assert.deepEqual(await client.create(draft()), { id: deployId, state: 'building' })
+  assert.match(calls[1].url, new RegExp(`/deploys/${deployId}/files/index.html$`))
+  assert.match(calls[1].body.toString(), /<h1>concrete repair in Dayton, OH<\/h1>/)
+  assert.equal((await client.status(deployId)).previewUrl, ready.deploy_ssl_url)
 })
 
-test('refuses a public repository before transmitting artifacts', async () => {
-  let calls = 0
-  const client = githubPreviewClient({ repo: 'owner/preview', token: 'dummy', netlifySite: 'example',
-    request: async () => { calls++; return Response.json({ visibility: 'public', default_branch: 'main' }) } })
-  await assert.rejects(client.create(draft(), 8), /require a private/)
-  assert.equal(calls, 1)
+test('rejects a Netlify production result or a deploy from another site', async () => {
+  for (const deploy of [{ ...ready, context: 'production' }, { ...ready, site_id: 'other' }, { ...ready, published_at: '2026-12-31' }]) {
+    const client = netlifyPreviewClient({ siteId, token: 'example', request: async () => Response.json(deploy) })
+    await assert.rejects(client.create(draft()), /did not return an unpublished deploy/)
+  }
+})
+
+test('cloning starts independent local routes and leaves source details behind', () => {
+  const source = { ...draft(), phone: '9375550142', businessAddress: 'Private address', testimonial: { quote: 'Original review', credit: 'Original customer' }, locations: [{ id: 'old-town', city: 'Kettering', state: 'OH' }] }
+  const copy = cloneDraft(source, { name: 'Troy Concrete', city: 'Troy', state: 'OH' }, 'clone-id')
+  assert.equal(copy.clonedFrom, source.id)
+  assert.equal(copy.templateId, source.templateId)
+  assert.equal(copy.territoryId, 'clone-id:troy-oh')
+  assert.deepEqual(copy.services.map(({ title }) => title), source.services.map(({ title }) => title))
+  const files = generatedSiteFiles(copy)
+  assert.ok(files['troy-oh/concrete-repair/index.html'])
+  assert.doesNotMatch(files['index.html'], /Dayton|Original review|Private address|9375550142/)
+  assert.ok(generatedSiteFiles(source)['kettering-oh/index.html'])
+})
+
+test('homepage reviews link to the review source and do not repeat across service pages', () => {
+  const source = { ...draft(), testimonial: { quote: 'Approved review text', credit: 'Reviewer', source: 'https://g.page/r/example/review' } }
+  const files = generatedSiteFiles(source)
+  assert.match(files['index.html'], /<h2 id="reviews-title">Customer reviews<\/h2>/)
+  assert.match(files['index.html'], /https:\/\/g\.page\/r\/example\/review/)
+  assert.doesNotMatch(files['dayton-oh/concrete-repair/index.html'], /Approved review text|<h2>Services<\/h2>/)
+  assert.match(files['dayton-oh/concrete-repair/index.html'], /<summary>Services<\/summary>/)
 })

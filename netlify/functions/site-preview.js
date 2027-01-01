@@ -1,5 +1,5 @@
 import { getUser } from '../lib/session.js'
-import { githubPreviewClient, previewFiles } from '../lib/sitePreview.js'
+import { netlifyPreviewClient, previewFiles } from '../lib/sitePreview.js'
 
 export const config = { path: '/api/site-preview' }
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -8,16 +8,16 @@ const maxDraftBytes = 4_000_000
 export default async (req) => {
   const user = getUser(req)
   if (!user) return json({ error: 'Sign in to HQ first.' }, 401)
-  const { HQ_PREVIEW_GITHUB_REPO: repo, HQ_PREVIEW_GITHUB_TOKEN: token, HQ_PREVIEW_NETLIFY_SITE: netlifySite } = process.env
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !token || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(netlifySite || '')) {
-    return json({ error: 'Connect the private preview repository and its Netlify project before generating a preview.' }, 503)
+  const { HQ_PREVIEW_NETLIFY_SITE_ID: siteId, HQ_PREVIEW_NETLIFY_TOKEN: token } = process.env
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(siteId || '') || !token) {
+    return json({ error: 'Connect the Netlify preview project before generating a preview.' }, 503)
   }
   const url = new URL(req.url)
-  const client = githubPreviewClient({ repo, token, netlifySite })
+  const client = netlifyPreviewClient({ siteId, token })
   if (req.method === 'GET') {
-    const number = url.searchParams.get('number')
-    if (!/^[1-9]\d{0,9}$/.test(number || '')) return json({ error: 'Choose a valid preview.' }, 400)
-    try { return json(await client.status(Number(number))) }
+    const id = url.searchParams.get('id')
+    if (!/^[a-f0-9]{24}$/i.test(id || '')) return json({ error: 'Choose a valid preview.' }, 400)
+    try { return json(await client.status(id)) }
     catch (error) { return json({ error: error.message }, 502) }
   }
   if (req.method !== 'POST') return json({ error: 'Use GET or POST.' }, 405)
@@ -35,6 +35,6 @@ export default async (req) => {
   } catch (error) {
     return json({ error: error instanceof TypeError ? 'The website draft is incomplete.' : error.message }, 400)
   }
-  try { return json({ ...await client.create(draft, user.id, output), state: 'building' }, 202) }
+  try { return json(await client.create(draft, output), 202) }
   catch (error) { return json({ error: error.message }, 502) }
 }
