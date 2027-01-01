@@ -1,6 +1,41 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cloneDraft, newDraft, generatedSiteFiles } from '../src/lib/siteGenerator.js'
+import { cloneDraft, newDraft, generatedSiteFiles, suggestedTemplate } from '../src/lib/siteGenerator.js'
+
+test('cabinet drafts and their clones use the approved studio design in packaged previews', () => {
+  const brief = { name: 'Dayton Cabinet Studio', city: 'Dayton', state: 'OH', keyword: 'Custom kitchen cabinets' }
+  assert.equal(suggestedTemplate(brief.keyword).id, 'cabinet')
+  const original = newDraft(brief, 'cabinet', 'cabinet-original')
+  const draft = { ...original, businessAddress: 'Source address', phone: '(937) 555-0142' }
+  const copy = cloneDraft(draft, { name: 'Troy Cabinet Studio', city: 'Troy', state: 'OH' }, 'cabinet-copy')
+  for (const [site, city] of [[draft, 'dayton'], [copy, 'troy']]) {
+    const files = previewFiles(site)
+    const homepage = files['index.html']
+    assert.match(homepage, /<body class="project">/)
+    const photo = homepage.match(/src="\/(assets\/[a-f0-9]+\.webp)" alt="" class="hero-background"/)?.[1]
+    assert.ok(photo && Buffer.isBuffer(files[photo]))
+    assert.ok(files[`${city}-oh/cabinet-installation/index.html`])
+    assert.match(homepage, /<summary>Locations<\/summary>/)
+  }
+  assert.equal(copy.phone, '')
+  assert.equal(copy.businessAddress, '')
+  assert.match(previewFiles(copy)['index.html'], /Cabinet design and installation in Troy/)
+})
+
+test('water heaters and tree removal each have their own design and service starter pages', () => {
+  const common = { name: 'Service Company', city: 'Columbus', state: 'OH' }
+  for (const [keyword, design, layout, page] of [
+    ['Water heater repair', 'water-heater', 'split', 'water-heater-replacement'],
+    ['Tree removal service', 'tree', 'canopy', 'tree-removal'],
+  ]) {
+    assert.equal(suggestedTemplate(keyword).id, design)
+    const files = previewFiles(newDraft({ ...common, keyword }, design, 'template-draft'))
+    assert.ok(files[`columbus-oh/${page}/index.html`])
+    assert.match(files['index.html'], new RegExp(`<body class="${layout}">`))
+    assert.match(files['index.html'], /<form id="quote">/)
+    assert.ok(Object.keys(files).some((path) => /^assets\/.*\.webp$/.test(path)))
+  }
+})
 import { netlifyPreviewClient, previewFiles } from '../netlify/lib/sitePreview.js'
 
 const deployId = '683672130ceb19ae00164a16'

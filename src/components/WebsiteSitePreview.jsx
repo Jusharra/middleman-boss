@@ -43,7 +43,7 @@ export default function WebsiteSitePreview({ draft }) {
     setPolling(false)
     setError('')
     try {
-      const next = demo ? { state: 'ready', previewUrl: draft.clonedFrom ? '/examples/cabinet-clone/' : '/examples/custom-cabinets/' } : await previewRequest('/api/site-preview', {
+      const next = await previewRequest('/api/site-preview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
       })
       setResult(next)
@@ -55,14 +55,15 @@ export default function WebsiteSitePreview({ draft }) {
     }
   }
 
+  if (demo) return null
+
   return <div className="builder-release">
     <button type="button" className="btn builder-icon-button" disabled={busy || polling} onClick={generate}>
       {busy ? 'Generating preview…' : polling ? 'Building Netlify preview…' : 'Generate Netlify preview'}
     </button>
-    {demo && !result && <small className="muted">Demo opens a prebuilt sample site.</small>}
     {error && <small className="err" role="alert">{error}</small>}
     {result && <div className="builder-release-result">
-      <small className="muted" role="status">{demo ? 'Sample preview ready.' : result.state === 'ready' ? 'Netlify preview ready.' : result.state === 'failed' ? 'The Netlify preview failed. Try generating again.' : 'Netlify is preparing the unpublished preview.'}</small>
+      <small className="muted" role="status">{result.state === 'ready' ? 'Netlify preview ready.' : result.state === 'failed' ? 'The Netlify preview failed. Try generating again.' : 'Netlify is preparing the unpublished preview.'}</small>
       <div className="row">
         {result.state === 'ready' && <a className="btn ghost builder-icon-button" href={result.previewUrl} target="_blank" rel="noreferrer">Open Netlify preview <ExternalLink size={13} /></a>}
         {result.state === 'building' && !polling && <button className="btn ghost" type="button" onClick={() => { setError(''); setPolling(true) }}>Check status</button>}

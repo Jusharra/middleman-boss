@@ -20,6 +20,8 @@
 .builder-template-art { min-height: 174px; padding: 22px; border-radius: 8px; background: linear-gradient(135deg,var(--thumb-hero),var(--thumb-tint)); color: #f4fff8; display: flex; flex-direction: column; justify-content: center; gap: 8px }
 .builder-template-art span { color: #d6eade; font-size: 10px; letter-spacing: .08em }
 .builder-template-art b { font: 600 30px/1.03 Georgia,serif }
+.builder-template-art:has(img) { padding: 0; overflow: hidden }
+.builder-template-art img { display: block; width: 100%; height: 174px; object-fit: cover }
 .builder-template-art i { width: 55px; height: 7px; background: var(--thumb-accent); border-radius: 5px; margin-top: 4px }
 .builder-template-art.project { color: #38251d; align-items: center; text-align: center }
 .builder-template-art.project span { color: #60422f }

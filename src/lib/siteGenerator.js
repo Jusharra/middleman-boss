@@ -1,5 +1,10 @@
 import { webAddress } from './url.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
+import templatePhotos from './templatePhotos.json' with { type: 'json' }
+
+const waterHeaterKeyword = /\b(?:water[\s-]+heaters?|hot[\s-]+water)\b/i
+const cabinetKeyword = /\bcabinet(?:s|ry)?\b/i
+const treeKeyword = /\b(?:tree[\s-]+(?:removal|trimming|pruning|services?)|arborist|stump grinding)\b/i
 
 export const templates = [
   {
@@ -9,11 +14,37 @@ export const templates = [
     categories: ['Business', 'Layouts'],
     palette: 'evergreen',
     layout: 'split',
+    matches: waterHeaterKeyword,
+    headline: (place) => `Water heater repair and replacement in ${place}`,
+    intro: 'Has the hot water stopped, or is there water around the tank? Tell us what changed and whether your unit runs on gas or electricity.',
     services: [
       { title: 'Water Heater Repair', text: 'Describe the issue, the age of your unit, and whether it is leaking or has stopped heating. Ask what your visit will include.' },
       { title: 'Water Heater Replacement', text: 'Ask about compatible sizes, fuel types, and what removal and installation include before choosing a replacement.' },
     ],
     faq: { question: 'Should I repair or replace my water heater?', answer: 'Ask for an assessment of the issue, the age of the unit, and the cost of repair compared with replacement.' },
+  },
+  {
+    id: 'cabinet', name: 'Cabinet Studio', label: 'Cabinet design and installation',
+    categories: ['Business', 'Layouts'], palette: 'brick', layout: 'project', matches: cabinetKeyword,
+    headline: () => 'Custom cabinets built around your kitchen',
+    intro: 'Plan a kitchen with storage that fits the way you cook. Share room measurements or a few photos to start a conversation about layout, finishes, and installation.',
+    services: [
+      { title: 'Cabinet Design', text: 'Start with room dimensions, appliance locations, and what you want your storage to do.' },
+      { title: 'Cabinet Installation', text: 'Share details about existing cabinetry, room access, and the finish you have in mind.' },
+    ],
+    faq: { question: 'What should I share for a cabinet estimate?', answer: 'Include room dimensions, the appliances you plan to keep, and any photos or drawings you have.' },
+  },
+  {
+    id: 'tree', name: 'Tree Service', label: 'Tree removal, pruning, and stump grinding',
+    categories: ['Business', 'Layouts'], palette: 'canopy', layout: 'canopy', matches: treeKeyword,
+    headline: (place, keyword) => `${keyword} in ${place}`,
+    intro: 'Tell us about the tree, how close it is to buildings, and whether equipment can reach it. Include a photo taken from a safe spot if you have one.',
+    services: [
+      { title: 'Tree Removal', text: 'Share the approximate size, condition, and access around the tree.' },
+      { title: 'Tree Trimming', text: 'Describe the branches you are concerned about and what is directly below them.' },
+      { title: 'Stump Grinding', text: 'Include the width of the stump and the narrowest access point to the yard.' },
+    ],
+    faq: { question: 'What details help with a tree removal estimate?', answer: 'The tree’s approximate height, nearby buildings, and the width of the access path all help.' },
   },
   { id: 'project', name: 'Project Showcase', label: 'Concrete, drywall and project-based trades', categories: ['Business', 'Layouts'], palette: 'brick', layout: 'project' },
   { id: 'response', name: 'Quick Response', label: 'Roadside and other call-first services', categories: ['Business', 'Landing'], palette: 'midnight', layout: 'response' },
@@ -25,6 +56,20 @@ export const palettes = {
   brick: { name: 'Clay & cream', ink: '#37251e', header: '#38251d', hero: '#f0d8c6', tint: '#faf0e4', light: '#fcf6ec', accent: '#a3442c' },
   midnight: { name: 'Midnight & amber', ink: '#18263f', header: '#121c30', hero: '#15243d', tint: '#26395a', light: '#f6f8fc', accent: '#f9c450' },
   slate: { name: 'Slate & blue', ink: '#1d2e45', header: '#203047', hero: '#243751', tint: '#375771', light: '#f5f8fc', accent: '#c1ddfb' },
+  canopy: { name: 'Olive & linen', ink: '#202b1b', header: '#26331f', hero: '#eae4d5', tint: '#eee9df', light: '#f9f6ed', accent: '#d4ad68' },
+}
+
+export function suggestedTemplate(keyword) {
+  return templates.find((template) => template.matches?.test(keyword))
+}
+
+function resolveTemplate(templateId, keyword) {
+  if (templateId === 'project' && cabinetKeyword.test(keyword)) return suggestedTemplate(keyword)
+  return templates.find((template) => template.id === templateId) ?? templates.at(-1)
+}
+
+export function templatePhoto(template, keyword) {
+  return template.matches?.test(keyword) ? templatePhotos[template.id] : ''
 }
 
 export const slugify = (value) => String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -36,9 +81,10 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => (
 const digits = (value) => String(value ?? '').replace(/\D/g, '')
 
 export function newDraft(brief, templateId, id) {
-  const template = templates.find((item) => item.id === templateId) ?? templates.at(-1)
+  const template = resolveTemplate(templateId, brief.keyword)
   const place = `${brief.city}, ${brief.state}`
-  const waterHeater = template.id === 'water-heater' && /\bwater[\s-]+heaters?\b/i.test(brief.keyword)
+  const niche = template.matches?.test(brief.keyword) ? template : null
+  const services = niche?.services || [{ title: brief.keyword, text: '' }]
   return {
     id,
     templateId: template.id,
@@ -50,10 +96,8 @@ export function newDraft(brief, templateId, id) {
     domain: brief.domain,
     phone: brief.phone,
     territoryId: `${id}:${slugify(place)}`,
-    headline: waterHeater ? `Water heater help in ${place}` : `${brief.keyword} in ${place}`,
-    intro: waterHeater
-      ? 'No hot water or a unit that keeps breaking down? Tell us what happened so we can help you find the next step.'
-      : `Tell us what you need and where you are in ${place}.`,
+    headline: niche ? niche.headline(place, brief.keyword) : `${brief.keyword} in ${place}`,
+    intro: niche?.intro || `Tell us what you need and where you are in ${place}.`,
     coverage: '',
     callText: 'Call for help',
     quoteText: 'Request a quote',
@@ -64,8 +108,8 @@ export function newDraft(brief, templateId, id) {
     logo: '',
     locations: [],
     pageContent: {},
-    services: (waterHeater ? template.services : [{ title: brief.keyword, text: '' }]).map((service, index) => ({ ...service, id: `service-${index + 1}` })),
-    faq: waterHeater ? template.faq : { question: '', answer: '' },
+    services: services.map((service, index) => ({ ...service, id: `service-${index + 1}` })),
+    faq: niche?.faq || { question: '', answer: '' },
     testimonial: { quote: '', credit: '', source: '' },
     project: { title: '', caption: '', before: '', after: '' },
     photo: '',
@@ -78,6 +122,7 @@ export function cloneDraft(source, brief, id) {
     ...draft,
     clonedFrom: source.id,
     palette: source.palette,
+    headline: draft.templateId === 'cabinet' ? `Cabinet design and installation in ${brief.city}` : draft.headline,
     services: source.services.map(({ title }, index) => ({ id: `service-${index + 1}`, title, text: '' })),
     faq: { question: '', answer: '' },
   }
@@ -174,7 +219,7 @@ document.querySelector('form').addEventListener('submit', event => {
 }
 
 export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft) } = {}) {
-  const template = templates.find((item) => item.id === draft.templateId) ?? templates.at(-1)
+  const template = resolveTemplate(draft.templateId, draft.keyword)
   const palette = Object.hasOwn(palettes, draft.palette) ? draft.palette : template.palette
   const colors = palettes[palette]
   const theme = `:root{--ink:${colors.ink};--header:${colors.header};--hero:${colors.hero};--tint:${colors.tint};--light:${colors.light};--accent:${colors.accent};--on-accent:${palette === 'brick' ? '#fff' : '#192e30'};--on-hero:${palette === 'brick' ? colors.ink : '#fff'}}`
@@ -184,6 +229,8 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const pageHeading = page.service?.title || draft.keyword
   const title = page.id === 'contact' ? `Contact ${draft.name}`
     : page.group ? localContent.headline || `${pageHeading} in ${place}` : draft.headline
+  const localizedTitle = template.id === 'cabinet' && page.id === 'home' && !title.toLowerCase().includes(page.city.toLowerCase())
+    ? `${title} in ${place}` : title
   const description = page.id === 'contact' ? `Call or ask for a quote for service in ${place}.`
     : page.group ? localContent.intro || page.service?.text || (page.id === 'city' ? draft.intro : '') : draft.intro
   const coverage = page.group ? localContent.coverage || (page.id === 'city' ? draft.coverage : '') : draft.coverage
@@ -213,11 +260,12 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const menuGroup = (label, group) => group.length ? `<details><summary>${label}</summary><div class="menu-links">${group.map((item) => menuLink(item)).join('')}</div></details>` : ''
   const menu = `<nav class="site-menu" aria-label="Main menu">${menuLink(pages[0], 'Home')}${menuGroup('Services', services)}${menuGroup('Locations', locations)}${menuLink(contact)}</nav>`
   const quoteLink = `<a href="#quote" class="primary quote-link" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
-  const photo = page.id === 'contact' ? '' : page.group ? localContent.photo : draft.photo
+  const photo = page.id === 'contact' ? '' : (page.group ? localContent.photo : draft.photo) || templatePhoto(template, draft.keyword)
   const usePhotoBackground = template.layout === 'split' || template.layout === 'project'
   const backdrop = usePhotoBackground ? image(photo, '', 'hero-background') : ''
   const media = usePhotoBackground ? '' : image(photo, `${draft.name} service photo`, 'hero-media')
   const callFirst = template.layout === 'response'
+  const quoteBelow = callFirst || template.layout === 'canopy'
   const heroCopy = `<div class="hero-copy">${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
     <span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
     ${page.id === 'contact' ? callLink(displayPhone) + publicAddress : ''}
@@ -236,14 +284,14 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   }).join('')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)} | ${escape(draft.name)}</title><meta name="description" content="${escape(description)}">
+<title>${escape(localizedTitle)} | ${escape(draft.name)}</title><meta name="description" content="${escape(description)}">
 ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:; form-action \'none\'">' : ''}
 ${preview || !base ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
 <style>${theme}${styles}${generatedSiteDesigns}</style></head><body class="${template.layout}">
-<header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call}</div></header>
+<header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call || quoteLink}</div></header>
 <main>
-<section class="hero${backdrop ? ' has-photo' : ''}${callFirst && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${callFirst ? media : quote}</div></section>
-${callFirst ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` : ''}
+<section class="hero${backdrop ? ' has-photo' : ''}${quoteBelow && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${quoteBelow ? media : quote}</div></section>
+${quoteBelow ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` : ''}
 ${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${menuLink(pages[1], 'Service area')}</div></div>` : ''}
 <div class="wrap">
 ${template.layout === 'project' ? projectSection : ''}

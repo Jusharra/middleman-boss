@@ -11,10 +11,36 @@ export const generatedSiteDesigns = `
 /* Call-first sites pair an industrial photo panel with a horizontal intake strip. */
 .response .site-header{border-bottom:3px solid var(--accent)}.response .site-header .call,.response .hero-actions .call{border-radius:3px}.response .hero{padding-block:clamp(23px,4vw,48px);background:var(--hero)}.response .hero .wrap{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:clamp(14px,4vw,46px)}.response .hero:not(.has-photo) .hero-media{background:var(--tint)}.response .hero .hero-media{aspect-ratio:16/10;border-radius:0;border-right:6px solid var(--accent)}.response .hero h1{font-size:clamp(31px,5vw,62px)}.response .hero .hero-actions>.call{font-size:16px}.response .quote-band{background:var(--accent);padding-block:13px}.response .quote-band form{padding:14px;border-radius:0;display:grid;grid-template-columns:repeat(2,minmax(90px,1fr)) minmax(135px,1.2fr) auto;align-items:end;gap:9px 12px;border:0}.response .quote-band form h2,.response .quote-band form small{grid-column:1/-1}.response .quote-band textarea{min-height:35px}.response .quote-band .primary{border-radius:3px;margin-bottom:1px}.response .service{border:0;border-left:4px solid var(--accent);border-radius:2px}.response footer .footer-brand{font-weight:800}
 .response .hero.no-media .wrap{grid-template-columns:minmax(0,1fr)}
+.site-header .quote-link{justify-self:end}
+.hero-copy p:empty{display:none}
+/* Tree services use a light lead section, a wide photo, and a separate intake panel. */
+.canopy .site-header,.canopy footer{background:var(--header)}
+.canopy .site-header .call,.canopy .site-header .quote-link{border-radius:2px}
+.canopy .hero{padding:0;color:var(--ink);background:var(--hero)}
+.canopy .hero .wrap{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:stretch;gap:0;max-width:1350px;padding-inline:0}
+.canopy .hero.no-media .wrap{grid-template-columns:1fr;max-width:1120px}
+.canopy .hero-copy{align-self:center;padding:clamp(30px,5vw,76px)}
+.canopy .hero h1{font-size:clamp(34px,5.6vw,72px);letter-spacing:-.045em;text-wrap:initial}
+.canopy .hero-media{height:100%;min-height:350px;max-height:540px;border-radius:0;object-position:62% center}
+.canopy .quote-band{background:var(--header);padding:20px 0}
+.canopy .quote-band form{background:var(--light);border-radius:2px;padding:18px 22px;grid-template-columns:repeat(2,minmax(0,.7fr)) minmax(0,1fr) auto;align-items:end;gap:10px 15px}
+.canopy .quote-band h2,.canopy .quote-band small{grid-column:1/-1}
+.canopy .quote-band .primary,.canopy .quote-band :is(input,textarea){border-radius:2px}
+.canopy .quote-band textarea{height:38px}
+.canopy .links{grid-template-columns:repeat(3,minmax(0,1fr))}
+.canopy .service{border-radius:0;background:transparent;border:0;border-top:3px solid var(--accent);padding:17px 0}
+.canopy footer nav a{text-underline-offset:4px}
 .project-trust{background:#2d2320;color:#fff;padding:12px 0;font-size:13px}.project-trust .wrap{display:flex;gap:15px;align-items:center;justify-content:space-between;flex-wrap:wrap}.project-trust a{text-underline-offset:4px}
 @media(max-width:780px){.site-header .wrap{grid-template-columns:minmax(0,1fr) auto;gap:8px 14px}.site-menu{grid-column:1/-1;grid-row:2;font-size:12px;gap:14px;flex-wrap:wrap}.site-menu details:last-of-type .menu-links{right:auto}.response .quote-band form{grid-template-columns:repeat(2,minmax(0,1fr))}.response .quote-band form label:last-of-type{grid-column:1/-1}}
 @media(max-width:650px){.split .hero .wrap,.project .hero .wrap,.response .hero .wrap{grid-template-columns:minmax(0,1fr)}.split .hero .wrap,.project .hero .wrap{gap:17px}.response .hero .hero-media{max-height:200px}.project .hero.has-photo::before{background:#21150e60}.hero .wrap{padding-inline:17px}.site-menu .menu-links{min-width:145px;max-width:180px}.hero h1{line-height:1.08}.response .quote-band .primary{justify-self:start}}
 @media(max-width:360px){.site-menu{gap:9px}.brand img{max-width:70px}.site-header .call{white-space:normal}.site-menu .menu-links{max-width:150px}}
+@media(max-width:710px){
+  .canopy .hero .wrap,.canopy .links{grid-template-columns:1fr}
+  .canopy .hero-media{height:230px;min-height:0}
+  .canopy .quote-band form{grid-template-columns:1fr 1fr}
+  .canopy .quote-band label:last-of-type{grid-column:1/-1}
+}
+@media(max-width:360px){.site-header .quote-link{white-space:normal;padding-inline:8px}}
 .reviews .review-quote{max-width:70ch;margin:0 0 14px;padding:18px 20px;border-left:4px solid var(--accent);background:#fff}.reviews blockquote{font-size:18px}.reviews figcaption{font-size:13px;font-weight:700}.reviews>a{display:inline-block;text-underline-offset:4px}
 @media(max-width:540px){
   .site-menu{position:relative;gap:5px 14px;border-top:1px solid currentColor;padding-top:4px}

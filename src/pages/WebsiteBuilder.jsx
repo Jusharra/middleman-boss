@@ -7,7 +7,7 @@ import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import { useData } from '../lib/data'
 import { readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
 import { local } from '../lib/store'
-import { cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, templates, testAttribution } from '../lib/siteGenerator'
+import { cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
 import { webAddress } from '../lib/url'
 import './websiteBuilder.css'
 
@@ -247,7 +247,9 @@ export default function WebsiteBuilder() {
   }
 
   const templateSource = templates.find((template) => template.id === draft?.templateId)
-  const gallery = templates.filter((template) => category === 'All' || template.categories.includes(category))
+  const recommended = suggestedTemplate(brief.keyword)
+  const gallery = [recommended, ...templates.filter((template) => !template.matches)]
+    .filter((template) => template && (category === 'All' || template.categories.includes(category)))
   const selections = [...niches].sort((a, b) => [a.industry, a.category, a.name].join(' ').localeCompare([b.industry, b.category, b.name].join(' ')))
   const niche = niches.find((item) => item.id === draft?.nicheId)
   const editable = { maxLength: 240 }
@@ -290,16 +292,19 @@ export default function WebsiteBuilder() {
             {templateCategories.map((item) => <button className={`chip${category === item ? ' on' : ''}`} aria-pressed={category === item} key={item} onClick={() => setCategory(item)}>{item}</button>)}
           </div>
           <div className="builder-gallery">
-            {gallery.map((template) => <article className="card builder-template" key={template.id}>
+            {gallery.map((template) => {
+              const photo = templatePhoto(template, brief.keyword)
+              return <article className="card builder-template" key={template.id}>
               <div className={`builder-template-art ${template.id}`} style={{ '--thumb-hero': palettes[template.palette].hero, '--thumb-tint': palettes[template.palette].tint, '--thumb-accent': palettes[template.palette].accent }}>
-                {template.id === 'blank' ? <Plus size={38} /> : <><span>{brief.city}, {brief.state}</span><b>{template.name.split(' · ').at(-1)}</b><i /></>}
+                {photo ? <img src={photo} alt="" /> : template.id === 'blank' ? <Plus size={38} /> : <><span>{brief.city}, {brief.state}</span><b>{template.name.split(' · ').at(-1)}</b><i /></>}
               </div>
               <h3>{template.name}</h3><p className="muted">{template.label}</p>
               <div className="row">
                 <button className="btn" onClick={() => selectTemplate(template)}>{template.id === 'blank' ? 'Start from scratch' : 'Choose this template'}</button>
                 {template.id !== 'blank' && <button className="btn ghost" onClick={() => setTemplatePreview(newDraft({ ...brief, phone: sampleNumber }, template.id, 'template-preview'))}>Preview template</button>}
               </div>
-            </article>)}
+              </article>
+            })}
           </div>
         </>}
       </>}
@@ -410,6 +415,7 @@ export default function WebsiteBuilder() {
             </>}
             {section === 'proof' && <>
               <PhotoField label="Approved homepage photo" assetKey="homepage-photo" value={draft.photo} onChange={set('photo')} />
+              {!draft.photo && templateSource && templatePhoto(templateSource, draft.keyword) && <p className="muted">This draft is using the template photo. Add an approved photo for your site here.</p>}
               <Field label="Approved review or testimonial" value={draft.testimonial.quote} onChange={nested('testimonial', 'quote')} multiline rows={2} maxLength={800} />
               <Field label="Reviewer credit" value={draft.testimonial.credit} onChange={nested('testimonial', 'credit')} {...editable} />
               <Field label="Google reviews link" value={draft.testimonial.source || ''} onChange={nested('testimonial', 'source')} type="url" maxLength={500} placeholder="https://g.page/…" />
