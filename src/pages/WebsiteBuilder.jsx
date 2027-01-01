@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
 import WebsiteSitePreview from '../components/WebsiteSitePreview'
+import WebsiteCityPanel, { CityStatus } from '../components/WebsiteCityPanel'
 import { useData } from '../lib/data'
 import { readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
+import { isHeldBack, newCity, removeCity } from '../lib/cityPages'
 import { local } from '../lib/store'
 import { cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
 import { webAddress } from '../lib/url'
@@ -15,6 +17,7 @@ const storageKey = 'hq-website-builder-v1'
 const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
 const templateCategories = ['All', 'Business', 'Layouts', 'Landing', 'Custom']
 const PAGE_TARGET = 20
+const blankCity = { city: '', state: '', areas: '', notes: '' }
 const blank = { name: '', nicheId: '', city: '', state: '', keyword: '', domain: '', phone: '' }
 const sampleNumber = '(803) 555-0142'
 const demo = import.meta.env.MODE === 'preview'
@@ -71,6 +74,7 @@ function PageOptions({ pages }) {
     {pages.filter((item) => !item.group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     <optgroup label="Locations">{pages.filter((item) => item.group === 'location').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
     <optgroup label="Services">{pages.filter((item) => item.group === 'service').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
+    {pages.some((item) => item.group === 'city-service') && <optgroup label="City services">{pages.filter((item) => item.group === 'city-service').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>}
   </>
 }
 
@@ -95,7 +99,7 @@ export default function WebsiteBuilder() {
   const [savingClone, setSavingClone] = useState(false)
   const [restoring, setRestoring] = useState(true)
   const [storageError, setStorageError] = useState('')
-  const [newLocation, setNewLocation] = useState({ city: '', state: '' })
+  const [newLocation, setNewLocation] = useState(blankCity)
   const [locationError, setLocationError] = useState('')
   const frame = useRef(null)
   const pages = useMemo(() => draft ? generatedPages(draft) : [], [draft])
@@ -104,6 +108,8 @@ export default function WebsiteBuilder() {
   const preview = useMemo(() => draft && page ? renderGeneratedPage(draft, page, { preview: true, pages }) : '', [draft, page, pages])
   const locations = pages.filter((item) => item.group === 'location')
   const pageContent = draft?.pageContent?.[page?.id] || {}
+  const openCity = draft?.locations?.find((item) => item.id === (page?.locationId || page?.id))
+  const heldCities = draft?.locations?.filter((item) => isHeldBack(draft, item)) || []
   const selectedService = page?.service || draft?.services[0]
 
   useEffect(() => {
@@ -150,6 +156,10 @@ export default function WebsiteBuilder() {
     const current = old.pageContent?.[page.id] || {}
     return { ...old, pageContent: { ...old.pageContent, [page.id]: { ...current, [key]: value } } }
   })
+  const editPageFaq = (key) => (value) => setDraft((old) => {
+    const current = old.pageContent?.[page.id] || {}
+    return { ...old, pageContent: { ...old.pageContent, [page.id]: { ...current, faq: { ...current.faq, [key]: value } } } }
+  })
   const editPageProject = (key) => (value) => setDraft((old) => {
     const current = old.pageContent?.[page.id] || {}
     return { ...old, pageContent: { ...old.pageContent, [page.id]: { ...current, project: { ...current.project, [key]: value } } } }
@@ -168,10 +178,9 @@ export default function WebsiteBuilder() {
       return
     }
     const id = `location-${crypto.randomUUID()}`
-    setDraft((old) => ({ ...old, locations: [...(old.locations || []), { id, city, state }] }))
+    setDraft((old) => ({ ...old, locations: [...(old.locations || []), newCity({ ...newLocation, city, state }, id)] }))
     setPageId(id)
-    setSection('pageContent')
-    setNewLocation({ city: '', state: '' })
+    setNewLocation(blankCity)
     setLocationError('')
   }
 
@@ -374,19 +383,27 @@ export default function WebsiteBuilder() {
             </>}
             {section === 'locations' && <>
               <ul className="builder-location-list">{locations.map((location) => <li key={location.id}>
-                <button className="btn ghost" onClick={() => { setPageId(location.id); setSection('pageContent') }}>{location.label}</button>
+                <button className="btn ghost" aria-pressed={location.id === (openCity?.id || page.id)} onClick={() => setPageId(location.id)}>{location.label}</button>
+                <CityStatus draft={draft} location={location} />
                 {location.id === 'city' ? <span className="muted">Launch city</span> : <button className="builder-remove-location" aria-label={`Remove ${location.label}`} onClick={() => {
-                  if (pageId === location.id) setPageId('city')
-                  setDraft((old) => ({ ...old, locations: old.locations.filter((item) => item.id !== location.id) }))
+                  if (openCity?.id === location.id) setPageId('city')
+                  setDraft((old) => removeCity(old, location.id))
                 }}>Remove</button>}
               </li>)}</ul>
+              {openCity
+                ? <WebsiteCityPanel key={`${draft.id}:${openCity.id}`} draft={draft} setDraft={setDraft} location={openCity} onOpenPage={(id) => { setPageId(id); setSection('pageContent') }} />
+                : page.id === 'city' && <button className="btn ghost" onClick={() => setSection('pageContent')}>Edit the {draft.city} page</button>}
               {locations.length < PAGE_TARGET && <form className="form" onSubmit={addLocation}>
+                <h4>Add a city</h4>
                 <div className="builder-pair">
-                  <Field label="Nearby city" value={newLocation.city} onChange={(city) => setNewLocation((old) => ({ ...old, city }))} maxLength={80} required />
+                  <Field label="City" value={newLocation.city} onChange={(city) => setNewLocation((old) => ({ ...old, city }))} maxLength={80} required />
                   <Field label="State" value={newLocation.state} onChange={(state) => setNewLocation((old) => ({ ...old, state }))} maxLength={2} required />
                 </div>
+                <Field label="Areas you serve there (optional)" value={newLocation.areas} onChange={(areas) => setNewLocation((old) => ({ ...old, areas }))} maxLength={600} placeholder="Neighborhoods and nearby towns" />
+                <Field label="What you know about this city (optional)" value={newLocation.notes} onChange={(notes) => setNewLocation((old) => ({ ...old, notes }))} multiline rows={2} maxLength={2000} placeholder="Older homes, hard water, which highways you cover" />
+                <p className="muted">Adds a city page and {draft.services.length} service {draft.services.length === 1 ? 'page' : 'pages'}.</p>
                 {locationError && <p className="err" role="alert">{locationError}</p>}
-                <button className="btn ghost">Add location page</button>
+                <button className="btn ghost">Add city</button>
               </form>}
             </>}
             {section === 'pageContent' && <>
@@ -394,10 +411,13 @@ export default function WebsiteBuilder() {
                 <option value="" disabled>Select a service or location</option>
                 {pages.filter((item) => item.group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select></label>
+              {openCity && <button className="btn ghost" onClick={() => setSection('locations')}>Back to {openCity.city}</button>}
               {page.group && <>
                 <Field label="Page headline" value={pageContent.headline || ''} onChange={editPage('headline')} {...editable} />
                 <Field label="Page introduction" value={pageContent.intro || ''} onChange={editPage('intro')} multiline rows={2} maxLength={1200} />
                 <Field label="Local coverage" value={pageContent.coverage || ''} onChange={editPage('coverage')} multiline rows={2} maxLength={1000} />
+                <Field label="Page FAQ question" value={pageContent.faq?.question || ''} onChange={editPageFaq('question')} {...editable} placeholder="Uses the site FAQ when empty" />
+                <Field label="Page FAQ answer" value={pageContent.faq?.answer || ''} onChange={editPageFaq('answer')} multiline rows={2} maxLength={1200} />
                 <Field label="Local stat or fact" value={pageContent.stat || ''} onChange={editPage('stat')} multiline rows={2} maxLength={500} />
                 <Field label="Stat source and date" value={pageContent.statSource || ''} onChange={editPage('statSource')} maxLength={500} />
                 <Field label="Case study title" value={pageContent.caseTitle || ''} onChange={editPage('caseTitle')} {...editable} />
@@ -460,6 +480,7 @@ export default function WebsiteBuilder() {
       </Modal>
       <Modal open={showFiles} onClose={() => setShowFiles(false)} title="Generated site files" wide>
         <p className="muted">Static HTML for Netlify. {files['sitemap.xml'] ? 'The sitemap uses the draft domain.' : 'Set a draft domain to generate a sitemap.'}</p>
+        {heldCities.length > 0 && <p className="muted">Left out until you approve them: {heldCities.map((item) => item.city).join(', ')}.</p>}
         <ul className="builder-files">{Object.keys(files).map((file) => <li key={file}><code>{file}</code></li>)}</ul>
         {files['sitemap.xml'] && <details><summary>View sitemap</summary><pre>{files['sitemap.xml']}</pre></details>}
       </Modal>

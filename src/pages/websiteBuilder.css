@@ -59,6 +59,14 @@
 .builder-drive-file small { color: var(--mut) }
 .builder-location-list { list-style: none; display: grid; gap: 7px; padding: 0; margin: 0 }
 .builder-location-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.builder-city, .builder-facts { grid-template-columns: minmax(0,1fr) }
+.builder-city > label > * { width: 100%; min-width: 0 }
+.builder-city .btn { white-space: normal; min-width: 0 }
+.builder-city-pages { list-style: none; display: grid; gap: 4px; padding: 0; margin: 0 }
+.builder-city-pages li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px }
+.builder-city-pages button { border: 0; background: none; color: var(--gold2); cursor: pointer; padding: 2px 0; text-align: left; text-decoration: underline; font: inherit }
+.builder-facts { min-width: 0; display: grid; gap: 7px; border: 0; border-top: 1px solid var(--line); padding: 8px 0 0; margin: 0 }
+.builder-facts .check { align-items: flex-start; font-size: 13px }
 .builder-remove-location { border: 0; background: none; color: var(--mut); cursor: pointer; font-size: 12px }
 .builder-fields .builder-form { max-height: min(650px, 72vh); overflow-y: auto; padding: 0 3px 2px }
 .builder-canvas { min-width: 0; overflow: hidden; border-radius: 11px; border: 1px solid var(--line); background: var(--panel) }

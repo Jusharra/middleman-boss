@@ -14,7 +14,7 @@ export function previewFiles(draft) {
     || draft.services.length > 40 || (draft.locations?.length ?? 0) > 40) {
     throw new Error('This draft needs a site name, city, state, and primary service.')
   }
-  const files = generatedSiteFiles(draft)
+  const files = generatedSiteFiles(draft, { includeHeld: true })
   for (const [path, content] of Object.entries(files)) {
     if (!path.endsWith('.html')) continue
     files[path] = content.replace(/src="data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)"/gi, (_, mime, base64) => {
