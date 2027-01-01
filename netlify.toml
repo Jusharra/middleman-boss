@@ -10,6 +10,6 @@
 
 # Review harness for this draft PR only. It does not deploy HQ functions.
 [context.deploy-preview]
-  command = "npm run build:preview"
+  command = "npm run build:preview && node scripts/build-template-review.mjs"
   publish = "dist-preview"
   functions = "dist-preview/functions"
