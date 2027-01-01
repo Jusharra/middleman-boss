@@ -109,3 +109,16 @@ test('the writer needs a signed-in owner on HQ and a connected key', async () =>
     for (const name of names) before[name] === undefined ? delete process.env[name] : process.env[name] = before[name]
   }
 })
+
+test('a copy is held back without taking down the approved city it repeats', () => {
+  const approved = updateCity(tick(applyCopy(withCity, 'lex', copyFor(withCity))), 'lex', { approved: true })
+  const camden = newCity({ city: 'Camden', state: 'SC' }, 'cam')
+  const draft = { ...approved, locations: [...approved.locations, camden],
+    pageContent: { ...approved.pageContent, cam: { intro: 'Camden intro 0' } } }
+  const live = (site) => Object.keys(generatedSiteFiles(site)).filter((path) => /^(lexington|camden)/.test(path)).length
+  assert.match(cityIssues(draft, camden).join(), /same text as another page/)
+  assert.equal(live(draft), 3)
+  const both = updateCity(draft, 'cam', { approved: true })
+  both.pageContent = { ...both.pageContent, 'cam:service-1': { intro: 'Own words' }, 'cam:service-2': { intro: 'More own words' } }
+  assert.equal(live(both), 3, 'only the later copy is held back')
+})

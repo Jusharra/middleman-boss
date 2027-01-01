@@ -24,8 +24,12 @@ export function cityIssues(draft, location) {
   const issues = []
   const missing = unwrittenPages(draft, location.id).length
   if (missing) issues.push(`${missing} ${missing === 1 ? 'page needs' : 'pages need'} an introduction`)
-  const mine = new Set(pages.map((page) => page.id))
-  const others = new Set(generatedPages(draft).filter((page) => page.group && !mine.has(page.id))
+  // Compare with what is already in the site. A waiting city, or one later in the list, never holds back an approved one.
+  const list = draft.locations || []
+  const position = list.findIndex((item) => item.id === location.id)
+  const ignored = new Set(list.filter((item, index) => item.id === location.id
+    || (item.servicePages && !item.approved) || (location.approved && index > position)).map((item) => item.id))
+  const others = new Set(generatedPages(draft).filter((page) => page.group && !ignored.has(page.locationId || page.id))
     .map((page) => withoutPlace(draft.pageContent?.[page.id]?.intro || page.service?.text || (page.id === 'city' ? draft.intro : ''), page)).filter(Boolean))
   const seen = new Set()
   const copies = pages.filter((page) => {
