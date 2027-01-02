@@ -1,3 +1,4 @@
+import { NEW_DEAL } from '../lib/billing.js'
 // DEMO DATA. Shape mirrors the Airtable base "Middleman Mafia HQ".
 // Shown only until Airtable is connected. Live data has the same shape: see netlify/lib/shape.js.
 
@@ -48,6 +49,17 @@ export const territories = [
   { id: 't9', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
 ]
 
+const deals = {
+  p1: { ...NEW_DEAL, type: 'commission', pct: 10, start: '2026-11-15' },
+  p3: { ...NEW_DEAL, type: 'call', fee: 45, start: '2026-12-01' },
+  p9: { ...NEW_DEAL, type: 'flat', flat: 600, start: '2026-12-01' },
+}
+export const invoices = [
+  { id: 'i3', number: 'DEMO-0003', partnerId: 'p3', partner: 'Demo Drain Masters', amount: 360, sent: '2026-12-22', due: '2026-12-29', status: 'Overdue', items: ['x1'], link: '', paidOn: '' },
+  { id: 'i2', number: 'DEMO-0002', partnerId: 'p1', partner: 'Demo Roofing Co', amount: 420, sent: '2026-12-15', due: '2026-12-22', status: 'Paid', items: ['j1', 'j2'], link: '', paidOn: '2026-12-17' },
+  { id: 'i1', number: 'DEMO-0001', partnerId: 'p9', partner: 'Demo Mobile Tire', amount: 600, sent: '2026-12-01', due: '2026-12-08', status: 'Paid', items: ['flat-2026-12-01'], link: '', paidOn: '2026-12-03' },
+]
+
 const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', trade: '', serviceIds: [], services: [], city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
 export const partners = [
   { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Construction', trade: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 10, unpaid: 560, paid: 420, email: 'office@example.com' },
@@ -59,7 +71,7 @@ export const partners = [
   { id: 'p6', company: 'Demo Cabinets', stage: 'Ballpark To Send', industry: 'Construction', trade: 'Cabinets', serviceIds: ['n6'], services: ['Cabinet Installation'], city: 'Clovis, CA', value: 1200, phone: '(559) 555-0133' },
   { id: 'p7', company: 'Demo Chimney Sweeps', stage: 'Not Ready - Follow Up', industry: 'Construction', trade: 'Chimney / Masonry', serviceIds: ['n4'], services: ['Chimney'], city: 'Dayton, OH', value: 300 },
   { id: 'p8', company: 'Demo Septic', stage: 'In Conversation', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bend, OR', value: 800, phone: '(541) 555-0120' },
-].map((p) => ({ ...noPartnerInfo, ...p }))
+].map((p) => ({ ...noPartnerInfo, deal: deals[p.id] || null, ...p }))
 
 export const jobs = [
   { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 10, paid: true },
@@ -72,7 +84,7 @@ export const jobs = [
 const cities = ['Savannah GA', 'Fargo ND', 'Columbia SC', 'Dayton OH', 'Peoria IL', 'Fresno CA', 'Bakersfield CA']
 const sitesList = ['Appliance Heros', 'Curbside Auto', 'Porta Potty']
 const statuses = ['Answered', 'Answered', 'Answered', 'Missed', 'Missed']
-export const calls = Array.from({ length: 48 }, (_, i) => {
+const everyCall = Array.from({ length: 48 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 11, 24 - Math.floor(i / 2), 14 + (i % 9), Math.floor(r() * 60)))
   const status = pick(statuses)
   return {
@@ -88,6 +100,12 @@ export const calls = Array.from({ length: 48 }, (_, i) => {
     tracking: '(559) 555-01' + (10 + (i % 6)),
   }
 })
+
+const paidCall = (id, d, caller, duration) => ({ id, date: `2026-12-${d}T18:00:00.000Z`, caller, site: 'Curbside Auto', city: 'Bakersfield CA', status: duration ? 'Answered' : 'Missed', duration, recording: '', job: false, tracking: '(559) 555-0111', partnerId: 'p3' })
+export const calls = [
+  ...everyCall,
+  ...[['02', '01', 312], ['04', '02', 188], ['05', '03', 21], ['07', '04', 405], ['09', '02', 96], ['11', '05', 0], ['12', '06', 241], ['15', '07', 133], ['17', '08', 520], ['20', '09', 174]].map(([d, n, secs], i) => paidCall(`b${i + 1}`, d, `(661) 555-01${n}`, secs)),
+].sort((a, b) => b.date.localeCompare(a.date))
 
 export const numbers = [
   { id: 'nb1', number: '(559) 555-0110', site: 'Curbside Auto', city: 'Fresno CA', partnerId: 'p1', partner: 'Demo Roofing Co', forwardTo: '(559) 555-0199', status: 'Assigned - Paid', whisper: 'New lead from your website', calls: 98 },

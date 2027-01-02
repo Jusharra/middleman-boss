@@ -11,7 +11,7 @@ const Router = import.meta.env.MODE === 'preview' ? MemoryRouter : BrowserRouter
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <Router {...(import.meta.env.MODE === 'preview' && { initialEntries: ['/billing'] })}>
+    <Router {...(import.meta.env.MODE === 'preview' && { initialEntries: ['/websites/new'] })}>
       <App />
     </Router>
   </React.StrictMode>,

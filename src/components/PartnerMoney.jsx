@@ -1,130 +1,125 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import InvoiceBox from './InvoiceBox'
-import { Badge, Modal, money } from './ui'
+import { InvoiceActions, InvoiceBadge, dueText } from './InvoiceTools'
+import { Modal, money } from './ui'
 import { Toast } from './PartnerTools'
 import { useData } from '../lib/data'
-import { useBilling } from '../lib/billingStore'
-import { TYPES, cash, sum } from '../lib/billing'
-import { crms, sentTo, waitingOn } from '../data/billing'
+import { DUE_DAYS, NEW_DEAL, TYPES, cash, has, shareOfPrice, sum } from '../lib/billing'
+import { today, useBilling } from '../lib/useBilling'
 
-const Money = ({ label, value, onChange, unit = '$', after }) => <label>{label}<span className="unit">{!after && <i>{unit}</i>}<input type="number" min="0" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />{after && <i>{after}</i>}</span></label>
-const HELP = { call: 'They pay for each real call you send.', commission: 'They pay a share of each job they finish.', flat: 'They pay the same amount every month.', mix: 'A smaller flat fee, plus a share or a price per call. Leave a box empty to skip it.' }
+const Num = ({ label, value, onChange, unit = '$', after, max = 100000, step = 'any' }) => <label>{label}<span className="unit">{!after && <i>{unit}</i>}<input type="number" min="0" max={max} step={step} value={value || value === 0 ? value : ''} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />{after && <i>{after}</i>}</span></label>
+const HELP = { call: 'They pay for each real call you send.', commission: 'They pay a share of each job they finish.', flat: 'They pay the same amount every month.', mix: 'Two or three of these together. Leave a box at 0 to skip it.' }
 
-export function BillingTab({ p }) {
-  const { deals, setDeal, open, invoices } = useBilling()
-  const [box, setBox] = useState(false)
-  const [msg, setMsg] = useState('')
-  const deal = deals[p.id] || { type: '', due: 7 }
-  const set = (part) => setDeal(p.id, { seconds: 60, repeat: 30, base: 'price', ...deal, ...part })
-  const has = (t) => deal.type === t || deal.type === 'mix'
-  const lines = open(p.id).filter((l) => l.amount)
-  const mine = invoices.filter((i) => i.partnerId === p.id)
+function Deal({ p, onMsg }) {
+  const { change } = useData()
+  const [deal, setDeal] = useState(() => ({ ...NEW_DEAL, start: today(), ...p.deal }))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const set = (part) => setDeal({ ...deal, ...part })
+  const save = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErr('')
+    try {
+      await change((d) => ({ partners: d.partners.map((x) => (x.id === p.id ? { ...x, deal, commissionPct: has(deal, 'commission') ? deal.pct : 0 } : x)) }), { action: 'saveDeal', id: p.id, deal })
+      onMsg('Deal saved.')
+    } catch (x) {
+      setErr(`Not saved. ${x.message}.`)
+    }
+    setBusy(false)
+  }
   return (
-    <div className="split">
-      <div className="card form">
-        <h3>How they pay you</h3>
-        <div className="chips">{Object.entries(TYPES).map(([k, n]) => <button key={k} className={'chip' + (deal.type === k ? ' on' : '')} aria-pressed={deal.type === k} onClick={() => set({ type: k })}>{n}</button>)}</div>
-        <p className="muted">{HELP[deal.type] || 'Pick one to start billing them.'}</p>
-        {has('flat') && <Money label="Flat fee a month" value={deal.flat} onChange={(flat) => set({ flat })} />}
-        {has('call') && <>
-          <Money label="Price for each call" value={deal.fee} onChange={(fee) => set({ fee })} />
-          <div className="pair"><Money label="Only count calls longer than" value={deal.seconds} after="seconds" onChange={(seconds) => set({ seconds })} /><Money label="Same customer is free for" value={deal.repeat} after="days" onChange={(repeat) => set({ repeat })} /></div>
-        </>}
-        {has('commission') && <>
-          <div className="pair"><Money label="Your share" value={deal.pct} after="%" onChange={(pct) => set({ pct })} />
-            <label>Taken from<select value={deal.base} onChange={(e) => set({ base: e.target.value, margin: deal.margin || 40 })}><option value="price">The full job price</option><option value="profit">Their profit</option></select></label></div>
-          {deal.base === 'profit' && <><Money label="Profit you agreed to assume" value={deal.margin} after="%" onChange={(margin) => set({ margin })} /><p className="tipline">You can't see their real costs, so agree on one percentage up front.</p></>}
-        </>}
-        {deal.type && <label>They have<select value={deal.due} onChange={(e) => set({ due: Number(e.target.value) })}><option value="0">to pay the same day</option><option value="7">7 days to pay</option><option value="14">14 days to pay</option><option value="30">30 days to pay</option></select></label>}
-      </div>
-      <div className="card form">
-        <h3>Ready to bill</h3>
-        <div className="kpi"><b>{money(sum(lines))}</b><span>{lines.length ? `${lines.length} ${lines.length === 1 ? 'item' : 'items'} not billed yet` : 'Nothing waiting'}</span></div>
-        <button className="btn" disabled={!lines.length} onClick={() => setBox(true)}>Check and send invoice</button>
-        <h4 className="sect">Invoices</h4>
-        {!mine.length && <p className="muted">None yet.</p>}
-        {mine.map((i) => <div key={i.id} className="rowline"><div>{i.what}<small>{i.id}, due {i.due}</small></div><span>{cash(i.amount)} <Badge tone={{ Paid: 'green', Overdue: 'red', Sent: 'gold' }[i.status]}>{i.status}</Badge></span></div>)}
-        <Link className="link" to="/billing">All billing</Link>
-      </div>
-      {box && <InvoiceBox p={p} onClose={() => setBox(false)} onDone={(m) => { setBox(false); setMsg(m) }} />}
-      <Toast msg={msg} onClose={() => setMsg('')} />
-    </div>
+    <form className="card form" onSubmit={save}>
+      <h3>How they pay you</h3>
+      <div className="chips">{Object.entries(TYPES).map(([k, n]) => <button type="button" key={k} className={'chip' + (deal.type === k ? ' on' : '')} aria-pressed={deal.type === k} onClick={() => set({ type: k })}>{n}</button>)}</div>
+      <p className="muted">{HELP[deal.type] || 'Pick one to start billing them.'}</p>
+      {has(deal, 'flat') && <Num label="Flat fee a month" value={deal.flat} onChange={(flat) => set({ flat })} />}
+      {has(deal, 'call') && <>
+        <Num label="Price for each call" max={10000} value={deal.fee} onChange={(fee) => set({ fee })} />
+        <div className="pair"><Num label="Only count calls of at least" max={3600} step="1" value={deal.seconds} after="seconds" onChange={(seconds) => set({ seconds })} /><Num label="Same caller is free for" max={365} step="1" value={deal.repeat} after="days" onChange={(repeat) => set({ repeat })} /></div>
+      </>}
+      {has(deal, 'commission') && <>
+        <div className="pair"><Num label="Your share" max={100} value={deal.pct} after="%" onChange={(pct) => set({ pct })} />
+          <label>Taken from<select value={deal.base} onChange={(e) => set({ base: e.target.value })}><option value="price">The full job price</option><option value="profit">Their profit</option></select></label></div>
+        {deal.base === 'profit' && <><Num label="Profit you agreed to assume" max={100} value={deal.margin} after="%" onChange={(margin) => set({ margin })} /><p className="tipline">You can't see their real costs, so agree on one percentage up front.{deal.pct > 0 && deal.margin > 0 && ` This comes to ${Math.round(shareOfPrice(deal) * 100) / 100}% of the job price.`}</p></>}
+      </>}
+      {deal.type && <>
+        <div className="pair">
+          <label>Billing starts<input required type="date" value={deal.start} onChange={(e) => set({ start: e.target.value })} /></label>
+          <label>They have<select value={deal.due} onChange={(e) => set({ due: Number(e.target.value) })}>{Object.entries(DUE_DAYS).map(([d, n]) => <option key={d} value={d}>{n}</option>)}</select></label>
+        </div>
+        <p className="muted">Nothing before that day is billed, so free trial calls stay free.</p>
+        {err && <div className="err" role="alert">{err}</div>}
+        <div><button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save the deal'}</button></div>
+      </>}
+    </form>
   )
 }
 
-const Picker = ({ p }) => {
-  const { crm, setCrm } = useBilling()
-  return <label>What do they track jobs in?<select value={crm[p.id]?.name || ''} onChange={(e) => setCrm(p.id, { name: e.target.value, on: false })}><option value="">Not asked yet</option>{Object.keys(crms).map((c) => <option key={c}>{c}</option>)}</select></label>
-}
-
-// On a lead there is only the question. Connecting waits until there is a deal.
-export const LeadCrm = ({ p }) => <div className="card form"><h3>Their CRM</h3><Picker p={p} /><p className="muted">Ask on the first call. You can connect it once they become a partner.</p></div>
-
-function CheckIn({ p, onClose }) {
-  const [said, setSaid] = useState({ w1: 'won' })
+function JobBox({ p, onClose, onDone }) {
+  const { change, clients, jobs, invoices } = useData()
+  const taken = new Set([...jobs.filter((j) => j.paid || (j.partnerId && j.partnerId !== p.id)).map((j) => j.id), ...invoices.filter((i) => i.status !== 'Cancelled').flatMap((i) => i.items)])
+  const known = clients.flatMap((c) => c.jobs.map((j) => ({ ...j, name: c.name }))).filter((j) => !taken.has(j.id)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100)
+  const [form, setForm] = useState({ jobId: '', name: '', what: '', total: '', date: today() })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const pick = (e) => {
+    const j = known.find((x) => x.id === e.target.value)
+    setForm({ ...form, jobId: j?.id || '', name: j?.name || '', what: j?.service || '', total: j?.value || '' })
+  }
+  const save = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setErr('')
+    try {
+      const job = { id: form.jobId || crypto.randomUUID(), partnerId: p.id, date: form.date, desc: form.what, total: Number(form.total), status: 'Done', pct: 0, paid: false }
+      await change((d) => ({ jobs: [job, ...d.jobs.filter((j) => j.id !== job.id)] }), { action: 'addJob', partnerId: p.id, ...form, total: Number(form.total) })
+      onDone('Job saved. Your share is ready to bill.')
+    } catch (x) {
+      setErr(`Not saved. ${x.message}.`)
+      setBusy(false)
+    }
+  }
   return (
-    <Modal open onClose={onClose} title="What they see on their phone">
-      <div className="paper">
-        <h3>Hi {p.company}, how did these go?</h3>
-        {waitingOn.map((w) => <div key={w.id} className="checkrow"><b>{w.name}</b><small>{w.what}</small>
-          <div className="chips">{[['won', 'Got the job'], ['open', 'Still talking'], ['lost', "Didn't get it"]].map(([k, n]) => <button key={k} className={'papchip' + (said[w.id] === k ? ' on' : '')} onClick={() => setSaid({ ...said, [w.id]: k })}>{n}</button>)}</div>
-          {said[w.id] === 'won' && <label>Job total<input type="number" defaultValue={w.id === 'w1' ? 1850 : ''} placeholder="$" /></label>}</div>)}
-        <button className="paybtn" onClick={onClose}>Send my answers</button>
-      </div>
-      <p className="muted">One private link per partner. No login, no app. The answers land in HQ, and you check them before billing.</p>
+    <Modal open onClose={() => !busy && onClose()} title="Add a finished job">
+      <form className="form" onSubmit={save}>
+        {!!known.length && <label>Customer<select value={form.jobId} onChange={pick}><option value="">Someone not in HQ yet</option>{known.map((j) => <option key={j.id} value={j.id}>{[j.name, j.service, j.date].filter(Boolean).join(', ')}</option>)}</select></label>}
+        {!form.jobId && <label>Customer name<input required maxLength="100" value={form.name} onChange={set('name')} /></label>}
+        <label>What was the job?<input required maxLength="100" value={form.what} onChange={set('what')} /></label>
+        <div className="pair"><label>What the customer paid<span className="unit"><i>$</i><input required type="number" min="1" max="1000000" step="0.01" value={form.total} onChange={set('total')} /></span></label>
+          <label>Finished on<input required type="date" value={form.date} onChange={set('date')} /></label></div>
+        {form.date < p.deal.start && <p className="tipline">That is before billing starts, so it won't be billed.</p>}
+        {err && <div className="err" role="alert">{err}</div>}
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save job'}</button>
+      </form>
     </Modal>
   )
 }
 
-export function JobsTab({ p }) {
-  const { jobs } = useData()
-  const { crm, setCrm, open } = useBilling()
-  const waiting = open(p.id).map((l) => l.id)
+export function BillingTab({ p }) {
+  const { open, invoices } = useBilling()
   const [box, setBox] = useState('')
   const [msg, setMsg] = useState('')
-  const mine = crm[p.id] || {}
-  const info = crms[mine.name]
-  const stats = sentTo[p.id]
-  const rows = jobs.filter((j) => j.partnerId === p.id)
-  const connected = mine.on
+  const lines = open(p).filter((l) => !l.why)
+  const mine = invoices.filter((i) => i.partnerId === p.id)
+  const done = (m) => { setBox(''); setMsg(m) }
   return (
-    <>
-      <div className="split">
-        <div className="card form">
-          <div className="rowline"><h3>Their CRM</h3><Badge tone={connected ? 'green' : 'gray'}>{connected ? 'Connected' : 'Not connected'}</Badge></div>
-          <Picker p={p} />
-          {connected && <><p className="muted">Checked today at 8:00 AM. HQ only reads. It never changes anything in their {mine.name}.</p><div><button className="btn ghost" onClick={() => setCrm(p.id, { ...mine, on: false })}>Disconnect</button></div></>}
-          {!connected && info && info.how !== 'ask' && <><ol className="steps">{info.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-            {info.how === 'key' && <label>Key<input type="password" placeholder="Paste it here" autoComplete="off" /></label>}
-            <div><button className="btn" onClick={() => { setCrm(p.id, { ...mine, on: true }); setMsg(`${mine.name} connected. Sample only.`) }}>{info.how === 'sign' ? 'Copy the link for them' : 'Connect'}</button></div></>}
-          {!connected && info?.how === 'ask' && <><p>{info.note}</p><div><button className="btn" onClick={() => setBox('check')}>See the job check-in</button></div></>}
-        </div>
-        <div className="card">
-          <h3>What HQ reads</h3>
-          <div className="kv"><span>Job stage</span><b>Yes</b><span>Booked and finished dates</span><b>Yes</b><span>Invoice total</span><b>Yes</b><span>Customer phone number</span><b>Only to match your leads</b><span>Their other customers</span><b>Never saved</b></div>
-          <p className="muted">A job counts as yours when its phone number matches someone who called your number or filled in your form.</p>
-        </div>
+    <div className="split">
+      <Deal key={p.id} p={p} onMsg={setMsg} />
+      <div className="card form">
+        <h3>Ready to bill</h3>
+        <div className="kpi"><b>{money(sum(lines))}</b><span>{lines.length ? `${lines.length} ${lines.length === 1 ? 'item' : 'items'} not billed yet` : 'Nothing waiting'}</span></div>
+        <div className="row"><button className="btn" disabled={!lines.length} onClick={() => setBox('send')}>Check and send invoice</button>{has(p.deal, 'commission') && <button className="btn ghost" onClick={() => setBox('job')}>Add a finished job</button>}</div>
+        <h4 className="sect">Invoices</h4>
+        {!mine.length && <p className="muted">None yet.</p>}
+        {mine.map((i) => <div key={i.id} className="rowline"><div>{cash(i.amount)} <InvoiceBadge i={i} /><small>{[i.number, dueText(i)].filter(Boolean).join(', ')}</small></div><InvoiceActions i={i} onMsg={setMsg} /></div>)}
+        <Link className="link" to="/billing">All billing</Link>
       </div>
-      {stats && connected && (
-        <div className="split moneygap">
-          <div className="card">
-            <h3>What happened to your leads</h3>
-            {stats.funnel.map(([n, v]) => <div key={n} className="bar funnel"><span>{n}</span><div><i style={{ width: `${(v / stats.funnel[0][1]) * 100}%` }} /></div><b>{v}</b></div>)}
-          </div>
-          <div className="card">
-            <h3>How they're doing</h3>
-            <div className="kv"><span>Leads they turn into jobs</span><b>{Math.round((stats.funnel[3][1] / stats.funnel[0][1]) * 100)}%</b><span>Average finished job</span><b>{money(stats.average)}</b><span>Leads with no result yet</span><b className="goldtxt">{stats.silent}</b></div>
-            <p className="tipline">Your course notes say a partner should close about 30%.</p>
-          </div>
-        </div>
-      )}
-      {!!rows.length && connected && (
-        <div className="card tablecard moneygap"><table><thead><tr><th>Job from your leads</th><th>Date</th><th>Total</th><th>Stage</th><th>Billing</th></tr></thead>
-          <tbody>{rows.map((j) => <tr key={j.id}><td>{j.desc}</td><td>{j.date}</td><td>{money(j.total)}</td><td>{j.status}</td><td><Badge tone={j.paid ? 'green' : j.status === 'Done' ? 'gold' : 'gray'}>{j.paid ? 'Paid' : j.status !== 'Done' ? 'Not yet' : waiting.includes(j.id) ? 'Ready to bill' : 'Invoiced'}</Badge></td></tr>)}</tbody></table></div>
-      )}
-      {box === 'check' && <CheckIn p={p} onClose={() => setBox('')} />}
+      {box === 'send' && <InvoiceBox p={p} onClose={() => setBox('')} onDone={done} />}
+      {box === 'job' && <JobBox p={p} onClose={() => setBox('')} onDone={done} />}
       <Toast msg={msg} onClose={() => setMsg('')} />
-    </>
+    </div>
   )
 }

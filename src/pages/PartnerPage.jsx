@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ArrowLeft, Calendar, MessageSquare, Pencil, Phone, Trash2 } from 'lucide-react'
 import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, TrialForm, usePartners } from '../components/PartnerTools'
 import { EmailCard } from '../components/Inbox'
-import { BillingTab, JobsTab, LeadCrm } from '../components/PartnerMoney'
+import { BillingTab } from '../components/PartnerMoney'
 import { Badge, Tabs, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
@@ -91,8 +91,7 @@ export default function PartnerPage() {
   const tools = usePartners()
   const nav = useNavigate()
   const [open, setOpen] = useState('')
-  const [tab, setTab] = useState(window.sessionStorage?.getItem('partner-tab') || 'about')
-  const pickTab = (t) => { setTab(t); try { sessionStorage.setItem('partner-tab', t) } catch { /* private window */ } }
+  const [tab, setTab] = useState(useSearchParams()[0].get('tab') === 'billing' ? 'billing' : 'about')
   const p = partners.find((x) => x.id === id)
   if (!p) return <div className="card"><p>This business isn't on your list any more.</p><Link className="link" to="/partners">See all partners</Link></div>
   const rows = jobs.filter((j) => j.partnerId === p.id)
@@ -116,9 +115,8 @@ export default function PartnerPage() {
         </div>
       </div>
 
-      {!isLead(p) && <Tabs value={tab} onChange={pickTab} options={[['about', 'About them'], ['billing', 'Deal and billing'], ['jobs', 'Jobs and CRM']]} />}
+      {!isLead(p) && <Tabs value={tab} onChange={setTab} options={[['about', 'About them'], ['billing', 'Deal and billing']]} />}
       {!isLead(p) && tab === 'billing' && <BillingTab p={p} />}
-      {!isLead(p) && tab === 'jobs' && <JobsTab p={p} />}
       {(isLead(p) || tab === 'about') && <>
       <div className="card stagecard">
         <h3>Stage</h3>
@@ -132,7 +130,6 @@ export default function PartnerPage() {
           {p.notes && <><h4 className="sect">Notes</h4><p className="notes">{p.notes}</p></>}
         </div>
         <Assigned p={p} tools={tools} />
-        {isLead(p) && <LeadCrm p={p} />}
         <History p={p} tools={tools} />
         <div className="card">
           <h3>Jobs and money</h3>

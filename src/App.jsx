@@ -21,7 +21,6 @@ import Campaigns from './pages/Campaigns'
 import Clients from './pages/Clients'
 import Outreach from './pages/Outreach'
 import Billing from './pages/Billing'
-import { BillingProvider } from './lib/billingStore'
 import Partners from './pages/Partners'
 import PartnerPage from './pages/PartnerPage'
 import Assistants from './pages/Assistants'
@@ -39,7 +38,6 @@ function Gate() {
     <DataProvider>
       <ResearchProvider>
       <GoogleDriveConnectionProvider>
-      <BillingProvider>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
@@ -67,7 +65,6 @@ function Gate() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-      </BillingProvider>
       </GoogleDriveConnectionProvider>
       </ResearchProvider>
     </DataProvider>
