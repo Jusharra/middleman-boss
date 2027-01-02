@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { loadCities } from './cities'
 import { useData } from './data'
 import { hqRequest } from './draftSync'
-import { RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, rankCities, readPageOne, researchNotice } from './research'
+import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, researchNotice } from './research'
 
 const Ctx = createContext(null)
 export const useResearch = () => useContext(Ctx)
@@ -48,7 +48,8 @@ export function ResearchProvider({ children }) {
     else setJobs(({ [niche]: gone, ...old }) => state === 'seen' ? old : { ...old, [niche]: { ...gone, state, at, ...extra, ideas: demo.current[niche]?.ideas.length } })
   }, [live])
 
-  const start = useCallback(({ id, name }, typed) => {
+  // `more` checks other cities, once a niche has been researched. `goal` is how many checks an unfinished job was working towards.
+  const start = useCallback(({ id, name }, typed, more = false, goal = 0) => {
     if (queued.current.has(id)) return
     queued.current.add(id)
     const say = (text) => setNow((old) => ({ ...old, [id]: text }))
@@ -60,15 +61,18 @@ export function ResearchProvider({ children }) {
         let { research } = saved
         const keyword = typed || research.keyword || name
         const same = research.looked && research.keyword === keyword
-        const done = Object.values(research.checks).filter((item) => item.keyword === keyword).length
-        const need = (same ? 0 : RESEARCH_SEARCHES - RESEARCH_CITIES) + Math.max(0, RESEARCH_CITIES - done)
+        const done = allChecks(research).filter((item) => item.keyword === keyword).length
+        const target = goal || (more ? done + RESEARCH_CITIES : RESEARCH_CITIES)
+        const count = Math.max(0, target - done)
+        const need = (same ? 0 : RESEARCH_SEARCHES - RESEARCH_CITIES) + count
         if (saved.left !== undefined && saved.left < need) throw new Error(`It needs ${need} searches and ${saved.left} are left this month`)
-        await mark(id, 'running')
+        await mark(id, 'running', { goal: target })
         if (!same) {
           say('Looking up keywords and interest by state')
           research = await ask(id, { action: 'look', keyword })
         }
-        const homes = firstCities(rankCities(all, { research, name }), Math.max(0, RESEARCH_CITIES - done))
+        const rows = rankCities(all, { research, name })
+        const homes = target > RESEARCH_CITIES ? newCities(rows, count) : firstCities(rows, count)
         for (const [index, { city, state }] of homes.entries()) {
           say(`Checking page one in ${city}, ${state} (${index + 1} of ${homes.length})`)
           await ask(id, { action: 'check', keyword, city, state })
@@ -93,7 +97,7 @@ export function ResearchProvider({ children }) {
       setJobs(saved)
       for (const [id, job] of Object.entries(saved)) {
         const niche = names.current.find((item) => item.id === id)
-        if (niche && job.state === 'running' && Date.now() - Date.parse(job.at) > LEFT) start(niche)
+        if (niche && job.state === 'running' && Date.now() - Date.parse(job.at) > LEFT) start(niche, '', false, job.goal)
       }
     }, () => {})
   }, [live, start])

@@ -74,9 +74,11 @@ export function scoreCity({ home, area, plan, interest, room }) {
 }
 
 // Every city that fits the plan, best first. Checked cities come before the rest.
+// Every check of a niche. HQ keeps the details of the newest ones, and of older ones (`past`) only the city and its room.
+export const allChecks = ({ checks = {}, past = [] }) => [...past, ...Object.values(checks)]
 export function rankCities(all, { research, name, plan = 'several' }) {
   const best = {}
-  for (const item of Object.values(research.checks)) { const place = `${item.city}, ${item.state}`; if (item.room !== null && !(best[place] >= item.room)) best[place] = item.room }
+  for (const item of allChecks(research)) { const place = `${item.city}, ${item.state}`; if (item.room !== null && !(best[place] >= item.room)) best[place] = item.room }
   const known = Object.keys(research.states).length > 0
   return Object.values(all).flat().filter((home) => home.people >= PLANS[plan].min && home.people <= PLANS[plan].max).map((home) => {
     const area = areaOf(all, home)
@@ -92,6 +94,20 @@ const openRows = (rows) => rows.filter((row) => row.room === undefined && row.ru
 export const citiesToCheck = (rows, count = RESEARCH_CITIES) => openRows(rows).slice(0, count).map(({ home }) => home)
 // The best city of each state, so a first look covers more of the country than one metro area.
 export const firstCities = (rows, count = RESEARCH_CITIES) => citiesToCheck([...new Map(openRows(rows).reverse().map((row) => [row.home.state, row])).values()].sort((a, b) => b.score - a.score || b.home.people - a.home.people), count)
+
+// Other cities that fit the rules and have not been checked, drawn by chance from the best ones. Each draw covers different states,
+// and states with no checked city come first.
+export function newCities(rows, count = RESEARCH_CITIES, random = Math.random) {
+  const seen = new Set(rows.filter((row) => row.room !== undefined).map((row) => row.home.state))
+  const pool = openRows(rows).slice(0, 60).map((row) => ({ row, at: random() })).sort((a, b) => a.at - b.at).map(({ row }) => row)
+  const used = new Set()
+  const first = pool.filter(({ home }) => !used.has(home.state) && used.add(home.state)).sort((a, b) => Number(seen.has(a.home.state)) - Number(seen.has(b.home.state)))
+  return [...first, ...pool.filter((row) => !first.includes(row))].slice(0, count).map(({ home }) => home)
+}
+
+// Each city once, by its best keyword.
+export const bestOf = (research) => [...new Map(allChecks(research).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
+  .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].sort((a, b) => b.room - a.room)
 
 // What the bell says once a niche's research ends. It stays until the niche is opened.
 export function researchNotice(niche, job) {
