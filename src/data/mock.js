@@ -60,11 +60,11 @@ export const invoices = [
   { id: 'i1', number: 'DEMO-0001', partnerId: 'p9', partner: 'Demo Mobile Tire', amount: 600, sent: '2026-12-01', due: '2026-12-08', status: 'Paid', items: ['flat-2026-12-01'], link: '', paidOn: '2026-12-03' },
 ]
 
-const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', trade: '', serviceIds: [], services: [], city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
+const noPartnerInfo = { crm: '', checkIn: '', contact: 'Sample Contact', email: '', phone: '', industry: '', trade: '', serviceIds: [], services: [], city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
 export const partners = [
   { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Construction', trade: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 10, unpaid: 560, paid: 420, email: 'office@example.com' },
   { id: 'p2', company: 'Demo Plumbing Pros', stage: 'Free Trial', email: 'demo@example.com', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n1'], services: ['Water Heater'], city: 'Columbia, SC', value: 600, site: 'Appliance Heros', siteId: 'w1', freeAllowed: 3, freeUsed: 3, calls: 3 },
-  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', email: 'drains@example.com', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400 },
+  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', email: 'drains@example.com', source: 'Referral', crm: "They don't use one", checkIn: 'sample', calls: 41, jobs: 17, jobValue: 36400 },
   { id: 'p9', company: 'Demo Mobile Tire', stage: 'Paying', industry: 'Automotive', trade: 'Towing / Roadside', serviceIds: ['n9'], services: ['Roadside Assistance'], city: 'Clovis, CA', value: 600, phone: '(559) 555-0166', email: 'tires@example.com', source: 'Cold Outreach', calls: 22 },
   { id: 'p4', company: 'Demo Heating & Air', stage: 'Prospect', industry: 'Home Services', trade: 'Heating & Air', city: 'Peoria, IL', value: 500 },
   { id: 'p5', company: 'Demo Towing', stage: 'Appointment', industry: 'Automotive', trade: 'Towing / Roadside', serviceIds: ['n9'], services: ['Roadside Assistance'], city: 'Fresno, CA', value: 700, phone: '(559) 555-0177', email: 'tow@example.com', source: 'Inbound Call' },
@@ -74,6 +74,9 @@ export const partners = [
 ].map((p) => ({ ...noPartnerInfo, deal: deals[p.id] || null, ...p }))
 
 export const jobs = [
+  { id: 'j6', partnerId: 'p3', date: '2026-12-09', desc: 'Main line cleared', total: 850, status: 'Done', pct: 0, paid: false, name: 'Demo Customer H', phone: '(661) 555-0102' },
+  { id: 'j7', partnerId: 'p3', date: '2026-12-15', desc: 'Sewer repair', total: 0, status: 'In Progress', pct: 0, paid: false, name: 'Demo Customer J', phone: '(661) 555-0107' },
+  { id: 'j8', partnerId: 'p3', date: '2026-12-12', desc: 'Job from a call', total: 0, status: 'Not Started', pct: 0, paid: false, lost: true, name: '(661) 555-0106', phone: '(661) 555-0106' },
   { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 10, paid: true },
   { id: 'j2', partnerId: 'p1', date: '2026-12-09', desc: 'Flashing replacement', total: 1800, status: 'Done', pct: 10, paid: true },
   { id: 'j3', partnerId: 'p1', date: '2026-12-15', desc: 'Storm damage patch', total: 3100, status: 'Done', pct: 10, paid: false },

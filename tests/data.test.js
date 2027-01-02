@@ -115,9 +115,10 @@ test('deleting a website removes only that one', async () => {
 
 test('assigning and clearing a number', async () => {
   await ask({ action: 'assignNumber', id: ids.number, partnerId: '', forwardTo: '', whisper: '', status: 'Assigned - Trial' })
-  assert.deepEqual(fake.writes[0].records[0].fields, { Partner: [], 'Forwards To': '', 'Whisper Message': '', Status: 'Available' })
+  assert.deepEqual(fake.writes[0].records[0].fields, { Partner: [], 'Forwards To': '', 'Whisper Message': '', Status: 'Available', 'Given At': null })
   await ask({ action: 'assignNumber', id: ids.number, partnerId: ids.partner, forwardTo: '(701) 555-0123', whisper: 'Hi', status: 'Available' })
   assert.equal(fake.writes[1].records[0].fields.Status, 'Assigned - Trial')
+  assert.ok(Date.parse(fake.writes[1].records[0].fields['Given At']))
 })
 
 test('a CallFire number gets one Airtable record, and its own website wins over the territory', async () => {

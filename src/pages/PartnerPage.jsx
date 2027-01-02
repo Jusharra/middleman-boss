@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, ArrowLeft, Calendar, MessageSquare, Pencil, Ph
 import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, TrialForm, usePartners } from '../components/PartnerTools'
 import { EmailCard } from '../components/Inbox'
 import { BillingTab } from '../components/PartnerMoney'
+import { JobsTab, LeadCrm } from '../components/PartnerJobs'
 import { Badge, Tabs, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
@@ -91,10 +92,11 @@ export default function PartnerPage() {
   const tools = usePartners()
   const nav = useNavigate()
   const [open, setOpen] = useState('')
-  const [tab, setTab] = useState(useSearchParams()[0].get('tab') === 'billing' ? 'billing' : 'about')
+  const asked = useSearchParams()[0].get('tab')
+  const [tab, setTab] = useState(['billing', 'jobs'].find((t) => t === asked) || 'about')
   const p = partners.find((x) => x.id === id)
   if (!p) return <div className="card"><p>This business isn't on your list any more.</p><Link className="link" to="/partners">See all partners</Link></div>
-  const rows = jobs.filter((j) => j.partnerId === p.id)
+  const rows = jobs.filter((j) => j.partnerId === p.id && !j.lost)
   const mail = emails.filter((e) => e.partnerId === p.id)
   const close = () => setOpen('')
   const facts = [['Contact name', p.contact], ['Contact number', p.phone && <a href={`tel:+1${digits(p.phone)}`}>{p.phone}</a>], ['Email', p.email], ['Industry', p.industry], ['Trade', p.trade], ['Services', p.services.join(', ')], ['City', p.city], ['Value a month', p.value ? money(p.value) : ''], ['How you found them', p.source], ['Added', when(p.created)]]
@@ -115,8 +117,9 @@ export default function PartnerPage() {
         </div>
       </div>
 
-      {!isLead(p) && <Tabs value={tab} onChange={setTab} options={[['about', 'About them'], ['billing', 'Deal and billing']]} />}
+      {!isLead(p) && <Tabs value={tab} onChange={setTab} options={[['about', 'About them'], ['billing', 'Deal and billing'], ['jobs', 'Jobs and CRM']]} />}
       {!isLead(p) && tab === 'billing' && <BillingTab p={p} />}
+      {!isLead(p) && tab === 'jobs' && <JobsTab p={p} />}
       {(isLead(p) || tab === 'about') && <>
       <div className="card stagecard">
         <h3>Stage</h3>
@@ -130,6 +133,7 @@ export default function PartnerPage() {
           {p.notes && <><h4 className="sect">Notes</h4><p className="notes">{p.notes}</p></>}
         </div>
         <Assigned p={p} tools={tools} />
+        {isLead(p) && <LeadCrm p={p} tools={tools} />}
         <History p={p} tools={tools} />
         <div className="card">
           <h3>Jobs and money</h3>
@@ -146,7 +150,7 @@ export default function PartnerPage() {
               <thead><tr><th>Date</th><th>Job</th><th>Total</th><th>Commission</th><th></th></tr></thead>
               <tbody>{rows.map((j) => <tr key={j.id}><td>{j.date}</td><td>{j.desc}</td><td>{money(j.total)}</td><td>{money((j.total * j.pct) / 100)}</td><td><Badge tone={{ Paid: 'green', Unpaid: 'gold' }[state(j)]}>{state(j)}</Badge></td></tr>)}</tbody>
             </table></div>
-            <div className="row"><button className="btn" onClick={() => openReport(p, rows)}>Generate statement</button><button className="btn ghost" onClick={() => downloadCsv(`${p.company}-jobs.csv`, rows.map(({ id: _, partnerId, ...r }) => r))}>Export CSV</button></div>
+            <div className="row"><button className="btn" onClick={() => openReport(p, rows)}>Generate statement</button><button className="btn ghost" onClick={() => downloadCsv(`${p.company}-jobs.csv`, rows.map(({ id: _, partnerId, lost, ...r }) => r))}>Export CSV</button></div>
           </>}
         </div>
       </div>

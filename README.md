@@ -78,6 +78,12 @@ A partner's page has Deal and billing: pay per call, commission, flat fee, or a 
 - **No double billing:** each invoice is one Revenue Ledger row, saved before the email goes out. Its Items field lists what was billed. Cancelling an invoice frees those items.
 - **Paid invoices:** HQ asks Stripe when the Billing page opens, and `check-invoices` asks every hour. A paid invoice also marks its jobs as paid.
 
+## Jobs and check-in
+
+A partner's page has Jobs and CRM: what they track jobs in, what came of the customers you sent, and their jobs. HQ does not read any CRM directly yet.
+
+"Make their link" gives the partner a private page, `/checkin/<key>`, with no sign-in. It lists only that partner's own recent callers and open jobs. They tap Got the job, Still talking or Didn't get it, and type the job total. `netlify/lib/jobs.js` checks every answer against that list and saves it in Opportunities with the share from the deal. A new link switches the old one off.
+
 ## Leads and partners
 
 Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.

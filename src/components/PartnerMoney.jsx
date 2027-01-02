@@ -57,7 +57,7 @@ function Deal({ p, onMsg }) {
   )
 }
 
-function JobBox({ p, onClose, onDone }) {
+export function JobBox({ p, onClose, onDone }) {
   const { change, clients, jobs, invoices } = useData()
   const taken = new Set([...jobs.filter((j) => j.paid || (j.partnerId && j.partnerId !== p.id)).map((j) => j.id), ...invoices.filter((i) => i.status !== 'Cancelled').flatMap((i) => i.items)])
   const known = clients.flatMap((c) => c.jobs.map((j) => ({ ...j, name: c.name }))).filter((j) => !taken.has(j.id)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100)

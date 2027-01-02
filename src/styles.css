@@ -313,3 +313,7 @@ progress{width:100%;height:8px;appearance:none;border:0;border-radius:8px;overfl
 .paper{background:#fff;color:#1b1b1b;border-radius:10px;padding:22px;display:grid;gap:12px}.paper h3{margin:0;font-size:19px}.paper small{color:#666}.paper .rowline{padding:5px 0}.paperbox{border:1px solid #ddd;border-radius:8px;padding:10px 14px}.papersum{border-top:1px solid #ddd}
 .paybtn{justify-self:start;background:#970d24;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-weight:600;cursor:pointer}
 .moneygap{margin-top:16px}
+.checkrow{border-top:1px solid #ddd;padding-top:12px;display:grid;gap:6px}.checkrow label{color:#444;display:flex;align-items:center;flex-wrap:wrap;gap:10px}.papchip{border:1px solid #bbb;background:#fff;color:#1b1b1b;border-radius:20px;padding:9px 14px;cursor:pointer}.papchip.on{background:#1b1b1b;color:#fff;border-color:#1b1b1b}.checkrow input{background:#fff;border:1px solid #bbb;color:#1b1b1b;width:150px;border-radius:8px;padding:9px}
+.paybtn{justify-self:start;background:#970d24;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-weight:600;cursor:pointer}.paybtn:disabled{opacity:.5}
+.checkpage{min-height:100vh;display:grid;place-items:start center;padding:24px 14px}.checkpage .paper{width:100%;max-width:520px}.paper p{margin:0}
+.bar.funnel{grid-template-columns:150px 1fr 30px}
