@@ -10,6 +10,7 @@ import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
 import { CRITERIA, NICHE_STATUSES, URGENCIES } from '../../src/lib/niches.js'
 import { LISTING_STATUSES } from '../../src/lib/listings.js'
+import { DUE_DAYS, MODELS, has, shareOfPrice } from '../../src/lib/billing.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
 
@@ -96,6 +97,50 @@ const actions = {
     if (badIds(ids) || !DEAL_STAGES.includes(stage)) return 'Unknown partner or stage'
     await updateAll('Partners', ids, { Stage: stage })
     if (WON.includes(stage)) await endTrials(ids)
+  },
+
+  // How a partner pays. They have one active deal at a time, and saving again changes it.
+  async saveDeal({ id, deal }) {
+    if (!isId(id)) return 'Unknown partner'
+    const d = deal || {}
+    const n = (k, max) => (Number.isFinite(Number(d[k])) && Number(d[k]) >= 0 && Number(d[k]) <= max ? Number(d[k]) : NaN)
+    const v = { fee: n('fee', 10000), pct: n('pct', 100), margin: n('margin', 100), flat: n('flat', 100000), seconds: n('seconds', 3600), repeat: n('repeat', 365) }
+    if (!Object.hasOwn(MODELS, d.type)) return 'Pick how they pay you'
+    if (Object.values(v).some(Number.isNaN)) return 'One of the numbers does not look right'
+    if (!Object.hasOwn(DUE_DAYS, d.due)) return 'Pick how long they have to pay'
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start) || Number.isNaN(Date.parse(d.start))) return 'Pick the day billing starts'
+    const set = { call: v.fee, commission: v.pct, flat: v.flat }
+    if (d.type === 'mix' ? Object.values(set).filter(Boolean).length < 2 : !set[d.type]) return d.type === 'mix' ? 'A mix needs at least two of the three amounts' : 'Type the amount they pay'
+    if (has(d, 'commission') && v.pct && d.base === 'profit' && !v.margin) return 'Type the profit you agreed to assume'
+    const [partners, deals] = await Promise.all([list('Partners'), list('Agreements')])
+    const partner = partners.find((r) => r.id === id)
+    if (!partner) return 'That partner is no longer on the list'
+    const fields = {
+      Model: MODELS[d.type], 'Per-Call Fee': has(d, 'call') ? v.fee : null, 'Commission %': has(d, 'commission') ? v.pct / 100 : null, 'Retainer / Month': has(d, 'flat') ? v.flat : null,
+      'Commission From': d.base === 'profit' ? 'profit' : 'price', 'Assumed Profit %': v.margin / 100, 'Min Call Seconds': v.seconds, 'Repeat Days': v.repeat, 'Days To Pay': Number(d.due), 'Start Date': d.start,
+    }
+    const now = deals.find((r) => r.fields.Partner?.includes(id) && r.fields.Status === 'Active')
+    await (now ? update('Agreements', now.id, fields) : create('Agreements', [{ Agreement: `${partner.fields.Company} deal`, Partner: [id], Status: 'Active', ...fields }]))
+  },
+
+  // A finished job that came from you, with its total. jobId is a client's job that is already in HQ.
+  async addJob({ partnerId, jobId, name, what, total, date }) {
+    if (!isId(partnerId) || (jobId && !isId(jobId))) return 'Unknown partner or job'
+    const price = Number(total)
+    if (!(price > 0) || price > 1000000) return 'Type what the customer paid'
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return 'Pick the day it was finished'
+    if (!jobId && (!text(what) || !text(name))) return 'Type the customer and what the job was'
+    const [partners, deals, all] = await Promise.all([list('Partners'), list('Agreements'), list('Opportunities')])
+    if (!partners.some((r) => r.id === partnerId)) return 'That partner is no longer on the list'
+    const old = all.find((r) => r.id === jobId)?.fields
+    if (jobId && (!old || old['Commission Payment'] === 'Paid')) return 'That job is already settled or no longer on the list'
+    const f = deals.find((r) => r.fields.Partner?.includes(partnerId) && r.fields.Status === 'Active')?.fields
+    const pct = shareOfPrice({ pct: f?.['Commission %'] || 0, base: f?.['Commission From'], margin: (f?.['Assumed Profit %'] || 0) * 100 })
+    const fields = { Partner: [partnerId], 'Final Job Value': price, 'Job Status': 'Done', 'Job Date': date, 'Commission Payment': 'Unpaid', 'Commission %': Math.round(pct * 1e6) / 1e6, ...(text(what) && { 'Job Description': text(what, 500) }) }
+    // A client's own stage is left alone when they have already paid.
+    if (jobId) return void (await update('Opportunities', jobId, { ...fields, ...(!['Paid', 'Won'].includes(old.Stage) && { Stage: 'Job Done' }) }))
+    const who = text(name, 100)
+    await create('Opportunities', [{ Opportunity: `${who} - ${text(what, 100)}`, Pipeline: 'Customer Leads', Stage: 'Job Done', 'Contact Name': who, Service: text(what, 100), ...fields }])
   },
 
   async archivePartners({ ids, archived }) {

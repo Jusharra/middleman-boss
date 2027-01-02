@@ -20,6 +20,7 @@ import Calculator from './pages/Calculator'
 import Campaigns from './pages/Campaigns'
 import Clients from './pages/Clients'
 import Outreach from './pages/Outreach'
+import Billing from './pages/Billing'
 import Partners from './pages/Partners'
 import PartnerPage from './pages/PartnerPage'
 import Assistants from './pages/Assistants'
@@ -56,6 +57,7 @@ function Gate() {
           <Route path="campaigns/:nicheId" element={<Suspense fallback={<p className="muted">Opening research…</p>}><CampaignResearch /></Suspense>} />
           <Route path="clients" element={<Clients />} />
           <Route path="outreach" element={<Outreach />} />
+          <Route path="billing" element={<Billing />} />
           <Route path="partners" element={<Partners />} />
           <Route path="partners/:id" element={<PartnerPage />} />
           <Route path="assistants" element={<Assistants />} />

@@ -1,3 +1,4 @@
+import { NEW_DEAL } from '../lib/billing.js'
 // DEMO DATA. Shape mirrors the Airtable base "Middleman Mafia HQ".
 // Shown only until Airtable is connected. Live data has the same shape: see netlify/lib/shape.js.
 
@@ -48,30 +49,42 @@ export const territories = [
   { id: 't9', nicheId: 'n2', industry: 'Home Services', trade: 'Plumbing', niche: 'Sewer Line', city: 'Bend', state: 'OR', site: '', stage: 'Research', trend: 100, freeAllowed: 5, freeUsed: 0, partner: null },
 ]
 
+const deals = {
+  p1: { ...NEW_DEAL, type: 'commission', pct: 10, start: '2026-11-15' },
+  p3: { ...NEW_DEAL, type: 'call', fee: 45, start: '2026-12-01' },
+  p9: { ...NEW_DEAL, type: 'flat', flat: 600, start: '2026-12-01' },
+}
+export const invoices = [
+  { id: 'i3', number: 'DEMO-0003', partnerId: 'p3', partner: 'Demo Drain Masters', amount: 360, sent: '2026-12-22', due: '2026-12-29', status: 'Overdue', items: ['x1'], link: '', paidOn: '' },
+  { id: 'i2', number: 'DEMO-0002', partnerId: 'p1', partner: 'Demo Roofing Co', amount: 420, sent: '2026-12-15', due: '2026-12-22', status: 'Paid', items: ['j1', 'j2'], link: '', paidOn: '2026-12-17' },
+  { id: 'i1', number: 'DEMO-0001', partnerId: 'p9', partner: 'Demo Mobile Tire', amount: 600, sent: '2026-12-01', due: '2026-12-08', status: 'Paid', items: ['flat-2026-12-01'], link: '', paidOn: '2026-12-03' },
+]
+
 const noPartnerInfo = { contact: 'Sample Contact', email: '', phone: '', industry: '', trade: '', serviceIds: [], services: [], city: '', value: 0, source: '', notes: '', since: '', archived: false, created: '2026-12-01', siteId: '', site: '', calls: 0, jobs: 0, jobValue: 0, commissionPct: 0, unpaid: 0, paid: 0, freeAllowed: 0, freeUsed: 0 }
 export const partners = [
-  { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Construction', trade: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 15, unpaid: 840, paid: 840 },
+  { id: 'p1', company: 'Demo Roofing Co', stage: 'Paying', industry: 'Construction', trade: 'Roofing', city: 'Fresno, CA', value: 900, phone: '(559) 555-0199', source: 'Google Maps', calls: 14, jobs: 5, jobValue: 11200, commissionPct: 10, unpaid: 560, paid: 420, email: 'office@example.com' },
   { id: 'p2', company: 'Demo Plumbing Pros', stage: 'Free Trial', email: 'demo@example.com', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n1'], services: ['Water Heater'], city: 'Columbia, SC', value: 600, site: 'Appliance Heros', siteId: 'w1', freeAllowed: 3, freeUsed: 3, calls: 3 },
-  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400, paid: 600 },
+  { id: 'p3', company: 'Demo Drain Masters', stage: 'Exclusive', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bakersfield, CA', value: 1500, phone: '(661) 555-0142', email: 'drains@example.com', source: 'Referral', calls: 41, jobs: 17, jobValue: 36400 },
+  { id: 'p9', company: 'Demo Mobile Tire', stage: 'Paying', industry: 'Automotive', trade: 'Towing / Roadside', serviceIds: ['n9'], services: ['Roadside Assistance'], city: 'Clovis, CA', value: 600, phone: '(559) 555-0166', email: 'tires@example.com', source: 'Cold Outreach', calls: 22 },
   { id: 'p4', company: 'Demo Heating & Air', stage: 'Prospect', industry: 'Home Services', trade: 'Heating & Air', city: 'Peoria, IL', value: 500 },
   { id: 'p5', company: 'Demo Towing', stage: 'Appointment', industry: 'Automotive', trade: 'Towing / Roadside', serviceIds: ['n9'], services: ['Roadside Assistance'], city: 'Fresno, CA', value: 700, phone: '(559) 555-0177', email: 'tow@example.com', source: 'Inbound Call' },
   { id: 'p6', company: 'Demo Cabinets', stage: 'Ballpark To Send', industry: 'Construction', trade: 'Cabinets', serviceIds: ['n6'], services: ['Cabinet Installation'], city: 'Clovis, CA', value: 1200, phone: '(559) 555-0133' },
   { id: 'p7', company: 'Demo Chimney Sweeps', stage: 'Not Ready - Follow Up', industry: 'Construction', trade: 'Chimney / Masonry', serviceIds: ['n4'], services: ['Chimney'], city: 'Dayton, OH', value: 300 },
   { id: 'p8', company: 'Demo Septic', stage: 'In Conversation', industry: 'Home Services', trade: 'Plumbing', serviceIds: ['n2'], services: ['Sewer Line'], city: 'Bend, OR', value: 800, phone: '(541) 555-0120' },
-].map((p) => ({ ...noPartnerInfo, ...p }))
+].map((p) => ({ ...noPartnerInfo, deal: deals[p.id] || null, ...p }))
 
 export const jobs = [
-  { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 15, paid: true },
-  { id: 'j2', partnerId: 'p1', date: '2026-12-09', desc: 'Flashing replacement', total: 1800, status: 'Done', pct: 15, paid: true },
-  { id: 'j3', partnerId: 'p1', date: '2026-12-15', desc: 'Storm damage patch', total: 3100, status: 'Done', pct: 15, paid: false },
-  { id: 'j4', partnerId: 'p1', date: '2026-12-19', desc: 'Gutter and fascia', total: 2500, status: 'Done', pct: 15, paid: false },
-  { id: 'j5', partnerId: 'p1', date: '2026-12-22', desc: 'Skylight reseal', total: 1400, status: 'In Progress', pct: 15, paid: false },
+  { id: 'j1', partnerId: 'p1', date: '2026-12-02', desc: 'Roof leak repair', total: 2400, status: 'Done', pct: 10, paid: true },
+  { id: 'j2', partnerId: 'p1', date: '2026-12-09', desc: 'Flashing replacement', total: 1800, status: 'Done', pct: 10, paid: true },
+  { id: 'j3', partnerId: 'p1', date: '2026-12-15', desc: 'Storm damage patch', total: 3100, status: 'Done', pct: 10, paid: false },
+  { id: 'j4', partnerId: 'p1', date: '2026-12-19', desc: 'Gutter and fascia', total: 2500, status: 'Done', pct: 10, paid: false },
+  { id: 'j5', partnerId: 'p1', date: '2026-12-22', desc: 'Skylight reseal', total: 1400, status: 'In Progress', pct: 10, paid: false },
 ]
 
 const cities = ['Savannah GA', 'Fargo ND', 'Columbia SC', 'Dayton OH', 'Peoria IL', 'Fresno CA', 'Bakersfield CA']
 const sitesList = ['Appliance Heros', 'Curbside Auto', 'Porta Potty']
 const statuses = ['Answered', 'Answered', 'Answered', 'Missed', 'Missed']
-export const calls = Array.from({ length: 48 }, (_, i) => {
+const everyCall = Array.from({ length: 48 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 11, 24 - Math.floor(i / 2), 14 + (i % 9), Math.floor(r() * 60)))
   const status = pick(statuses)
   return {
@@ -87,6 +100,12 @@ export const calls = Array.from({ length: 48 }, (_, i) => {
     tracking: '(559) 555-01' + (10 + (i % 6)),
   }
 })
+
+const paidCall = (id, d, caller, duration) => ({ id, date: `2026-12-${d}T18:00:00.000Z`, caller, site: 'Curbside Auto', city: 'Bakersfield CA', status: duration ? 'Answered' : 'Missed', duration, recording: '', job: false, tracking: '(559) 555-0111', partnerId: 'p3' })
+export const calls = [
+  ...everyCall,
+  ...[['02', '01', 312], ['04', '02', 188], ['05', '03', 21], ['07', '04', 405], ['09', '02', 96], ['11', '05', 0], ['12', '06', 241], ['15', '07', 133], ['17', '08', 520], ['20', '09', 174]].map(([d, n, secs], i) => paidCall(`b${i + 1}`, d, `(661) 555-01${n}`, secs)),
+].sort((a, b) => b.date.localeCompare(a.date))
 
 export const numbers = [
   { id: 'nb1', number: '(559) 555-0110', site: 'Curbside Auto', city: 'Fresno CA', partnerId: 'p1', partner: 'Demo Roofing Co', forwardTo: '(559) 555-0199', status: 'Assigned - Paid', whisper: 'New lead from your website', calls: 98 },
@@ -126,7 +145,7 @@ export const notifications = [
   { id: 'n1', tone: 'gold', title: 'Free trial ends in 3 days', body: 'Demo Plumbing Pros: prepare the commission pitch', time: '8:00 AM' },
   { id: 'n2', tone: 'red', title: 'Free leads used up', body: 'Demo Plumbing Pros: your email is ready to send', time: 'Yesterday', to: '/outreach' },
   { id: 'n3', tone: 'gold', title: 'New client', body: 'Demo Customer G, water heater replacement, Columbia SC', time: 'Yesterday', to: '/clients?q=Demo%20Customer%20G' },
-  { id: 'n4', tone: 'gray', title: 'Invoice overdue', body: 'Follow up with Demo Roofing Co', time: 'Mon' },
+  { id: 'n4', tone: 'gray', title: 'Invoice overdue', body: 'Follow up with Demo Drain Masters', time: 'Mon', to: '/billing' },
 ]
 
 export const revenueSeries = [

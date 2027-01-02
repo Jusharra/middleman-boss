@@ -88,7 +88,7 @@ export function PartnerForm({ partner, start, onClose, onDone }) {
   }
 
   return (
-    <Modal open onClose={onClose} title={partner ? `Edit ${partner.company}` : 'Add an opportunity'} wide>
+    <Modal open onClose={onClose} title={partner ? `Edit ${partner.company}` : LEAD_SIDE.includes(form.stage) ? 'Add a lead' : 'Add a partner'} wide>
       <form className="form" onSubmit={save}>
         <label>Business name<input required maxLength="100" value={form.company} onChange={set('company')} autoFocus /></label>
         <BusinessLabels value={form} onChange={(part) => setForm({ ...form, ...part })} />

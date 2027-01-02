@@ -1,6 +1,7 @@
 import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
 import { CRITERIA } from '../../src/lib/niches.js'
 import { webAddress } from '../../src/lib/url.js'
+import { MODELS, NEW_DEAL } from '../../src/lib/billing.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
@@ -10,6 +11,15 @@ const sum = (rows, f) => rows.reduce((s, x) => s + (f(x) || 0), 0)
 const pct = (v) => Math.round((v || 0) * 10000) / 100
 
 const FINISHED = ['Job Done', 'Won', 'Paid']
+
+const dealOf = (f) => {
+  const type = Object.keys(MODELS).find((k) => MODELS[k] === f?.Model)
+  if (!type) return null
+  return {
+    type, fee: f['Per-Call Fee'] || 0, pct: pct(f['Commission %']), base: f['Commission From'] === 'profit' ? 'profit' : 'price', margin: f['Assumed Profit %'] ? pct(f['Assumed Profit %']) : NEW_DEAL.margin,
+    flat: f['Retainer / Month'] || 0, seconds: f['Min Call Seconds'] ?? NEW_DEAL.seconds, repeat: f['Repeat Days'] ?? NEW_DEAL.repeat, due: f['Days To Pay'] ?? NEW_DEAL.due, start: f['Start Date'] || '',
+  }
+}
 
 export function shape(raw, now = new Date()) {
   const today = day(now)
@@ -144,12 +154,19 @@ export function shape(raw, now = new Date()) {
       jobs: mine.filter((j) => j.status === 'Done').length,
       jobValue: sum(mine, (j) => j.total),
       commissionPct: pct(deal?.['Commission %']),
+      deal: dealOf(deal),
       paid: sum(mine.filter((j) => j.paid), cut),
       unpaid: sum(mine.filter((j) => !j.paid && j.status === 'Done'), cut),
       freeAllowed: sum(trials, (t) => t.freeAllowed),
       freeUsed: sum(trials, (t) => t.freeUsed),
     }
   })
+
+  const invoices = raw['Revenue Ledger'].filter(({ fields: f }) => f['Stripe Invoice']).map(({ id, createdTime, fields: f }) => ({
+    id, partnerId: f.Partner?.[0] || '', partner: partnerName(f), number: f['Invoice Number'] || '', amount: f.Amount || 0, sent: f.Date || day(new Date(createdTime)), due: f.Due || '', paidOn: f['Paid On'] || '', link: webAddress(f['Pay Link']),
+    items: (f.Items || '').split('\n').filter(Boolean),
+    status: f.Status === 'Owed' ? 'Not sent' : f.Status === 'Invoiced' ? (f.Due && f.Due < today ? 'Overdue' : 'Sent') : f.Status || 'Not sent',
+  })).sort((a, b) => b.sent.localeCompare(a.sent) || b.number.localeCompare(a.number))
 
   const numbers = raw['Phone Numbers'].map(({ id, fields: f }) => {
     const t = terr[f.Territory?.[0]]
@@ -204,7 +221,7 @@ export function shape(raw, now = new Date()) {
     const key = d.toISOString().slice(0, 7)
     return {
       m: d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
-      v: sum(raw['Revenue Ledger'].filter(({ fields: f }) => f.Status === 'Paid' && (f.Date?.slice(0, 7) || f.Period) === key), (r) => r.fields.Amount),
+      v: sum(raw['Revenue Ledger'].filter(({ fields: f }) => f.Status === 'Paid' && ((f['Paid On'] || f.Date)?.slice(0, 7) || f.Period) === key), (r) => r.fields.Amount),
     }
   })
 
@@ -241,6 +258,8 @@ export function shape(raw, now = new Date()) {
     ...emails.filter((e) => e.status === 'Needs Reply')
       .map((e) => ({ id: 'mail' + e.id, tone: 'red', title: e.kind === 'site' ? 'New customer request' : e.kind === 'partner' ? 'Email needs your reply' : 'Business email', body: e.kind === 'site' ? [e.name, e.service, e.site].filter(Boolean).join(', ') : `${e.partner || e.name}: ${e.subject}`, time: day(new Date(e.date)), to: '/outreach' })),
     ...inboxes.filter((i) => i.on && i.problem).map((i) => ({ id: 'box' + i.id, tone: 'red', title: 'An inbox stopped working', body: `${i.mailbox}: ${i.problem}`, time: '', to: '/outreach' })),
+    ...invoices.filter((i) => i.status === 'Paid' && i.paidOn >= day(new Date(now.getTime() - 3 * 86_400_000)))
+      .map((i) => ({ id: 'paid' + i.id, tone: 'gold', title: 'Invoice paid', body: `${i.partner}, $${i.amount.toLocaleString('en-US')}`, time: i.paidOn, to: '/billing' })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
     ...clients.filter((c) => c.stage === 'New Lead')
@@ -249,5 +268,5 @@ export function shape(raw, now = new Date()) {
       .map(({ id, fields: f }) => ({ id: 'task' + id, tone: 'gray', title: f.Activity || 'Task', body: f['Next Step'] || '', time: f.Date ? day(new Date(f.Date)) : '' })),
   ].slice(0, 20)
 
-  return { activity, outreach, niches, websites, listings, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes }
+  return { activity, outreach, niches, websites, listings, territories, partners, jobs, calls, numbers, clients, revenueSeries, notifications, emails, inboxes, invoices }
 }

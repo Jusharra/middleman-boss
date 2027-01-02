@@ -69,6 +69,15 @@ Niches that were on the list before research existed have a Research button, and
 
 Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked. Each check also keeps what page one looked like, which gives the next steps, the questions to answer and the places to post.
 
+## Billing
+
+A partner's page has Deal and billing: pay per call, commission, flat fee, or a mix, with the day billing starts. `src/lib/billing.js` works out what is open from calls, finished jobs and months. Nothing before the start day is billed.
+
+- **Invoices:** the Billing page sends them through Stripe, which emails the partner and takes the payment. Nothing goes out until you check the lines and press Send invoice.
+- **Stripe key:** paste a live restricted key with Write for Customers and Invoices on the Billing page. HQ encrypts it with a key made from `SESSION_SECRET` in the Airtable Connections table and never sends it back.
+- **No double billing:** each invoice is one Revenue Ledger row, saved before the email goes out. Its Items field lists what was billed. Cancelling an invoice frees those items.
+- **Paid invoices:** HQ asks Stripe when the Billing page opens, and `check-invoices` asks every hour. A paid invoice also marks its jobs as paid.
+
 ## Leads and partners
 
 Every business is one record in the Airtable Partners table. Its Stage decides the page: Prospect, In Conversation, Free Trial, Pitched and Not Ready - Follow Up show on Leads; Appointment, Ballpark To Send, Ballpark Sent, Negotiating, Paying, Exclusive and Churned show on Partners. The names shown on screen are in `src/lib/partners.js`. A new stage has to exist in Airtable first. Moving someone to Paying or Exclusive also turns their free trial area and phone number into paid ones. Forecast lists the Territories that have no partner yet.
