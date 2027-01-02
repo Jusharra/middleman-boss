@@ -17,7 +17,10 @@ export async function askBilling(body) {
 export function useBilling() {
   const data = useData()
   const { live, load, change, invoices } = data
-  const onScreen = (id, part) => change((d) => ({ invoices: d.invoices.map((i) => (i.id === id ? { ...i, ...part } : i)) }))
+  const onScreen = (inv, part) => change((d) => ({
+    invoices: d.invoices.map((i) => (i.id === inv.id ? { ...i, ...part } : i)),
+    jobs: d.jobs.map((j) => (part.status === 'Paid' && inv.items.includes(j.id) ? { ...j, paid: true } : j)),
+  }))
   const ask = async (body) => {
     try {
       return await askBilling(body)
@@ -30,6 +33,6 @@ export function useBilling() {
     open: (p) => openLines(data, p, today()),
     send: (p, body, total, due) => (live ? ask({ action: 'send', partnerId: p.id, ...body })
       : change((d) => ({ invoices: [{ id: body.ref, number: 'DEMO', partnerId: p.id, partner: p.company, amount: total, sent: today(), due, status: 'Sent', items: body.lines.map((l) => l.key), link: '', paidOn: '' }, ...d.invoices] })).then(() => ({ sample: true }))),
-    set: (i, action) => (live ? ask({ action, id: i.id }) : action === 'remind' ? Promise.resolve() : onScreen(i.id, action === 'paid' ? { status: 'Paid', paidOn: today() } : { status: 'Cancelled' })),
+    set: (i, action) => (live ? ask({ action, id: i.id }) : action === 'remind' ? Promise.resolve() : onScreen(i, action === 'paid' ? { status: 'Paid', paidOn: today() } : { status: 'Cancelled' })),
   }
 }
