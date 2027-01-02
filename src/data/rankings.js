@@ -20,7 +20,7 @@ const base = {
 }
 
 // A made-up website and page one, so the plans can be tried without live data.
-const page = (path, title, h1, words, more = {}) => ({ path, title, h1: [h1], h2: ['How it works', 'Flat tire repair on the road', 'Areas we cover'], h3: [], asks: [], links: [], menu: ['/', '/fresno-ca', '/visalia-ca'], schema: [], images: 2, bare: 0, tel: true, form: true, canonical: '', noindex: false, words, text: title, ...more })
+const page = (path, title, h1, words, more = {}) => ({ path, title, h1: [h1], h2: ['How it works', 'Flat tire repair on the road', 'Areas we cover'], h3: [], social: { facebook: 'https://facebook.com/curbside-sample' }, asks: [], links: [], menu: ['/', '/fresno-ca', '/visalia-ca'], schema: [], images: 2, bare: 0, tel: true, form: true, canonical: '', noindex: false, words, text: title, ...more })
 const links = ['/fresno-ca/roadside-assistance', '/fresno-ca/flat-tire-repair']
 const curbside = {
   hosts: ['curbside.example'], at: new Date().toISOString(), problem: '', more: false,

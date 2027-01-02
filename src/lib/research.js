@@ -5,7 +5,7 @@ import { slugify } from './siteGenerator.js'
 
 const DIRECTORIES = /(?:^|\.)(?:yelp|angi|angieslist|homeadvisor|thumbtack|bbb|yellowpages|mapquest|houzz|porch|homeguide|networx|expertise|threebestrated|birdeye|manta|superpages|chamberofcommerce|forbes|bobvila|thisoldhouse|consumeraffairs|trustpilot|indeed|ziprecruiter|nextdoor|groupon|buildzoom|fixr|homedepot|lowes|todayshomeowner|usnews)\.[a-z.]+$/i
 // Sites where anyone can post, so an article or a video there can rank before a new website does.
-const POSTING = { youtube: 'YouTube', reddit: 'Reddit', quora: 'Quora', medium: 'Medium', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', pinterest: 'Pinterest' }
+const POSTING = { youtube: 'YouTube', reddit: 'Reddit', quora: 'Quora', medium: 'Medium', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', pinterest: 'Pinterest', x: 'X', twitter: 'X' }
 const filler = new Set(['in', 'near', 'me', 'the', 'and', 'for', 'of', 'a', 'best', 'service', 'services', 'company', 'companies'])
 export const words = (text) => slugify(text).split('-').filter((word) => word && !filler.has(word)).map((word) => word.replace(/s$/, ''))
 export const host = (link) => { try { return new URL(link).hostname.replace(/^www\./, '').toLowerCase() } catch { return '' } }

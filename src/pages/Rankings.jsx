@@ -6,7 +6,7 @@ import { Effects, KeywordPlan, SitePlan } from '../components/SeoPlan'
 import { demoRankings } from '../data/rankings'
 import { useData } from '../lib/data'
 import { nextSteps, opportunity, roomLabel } from '../lib/research'
-import { movesFor } from '../lib/seoPlan'
+import { movesFor, scoreTone } from '../lib/seoPlan'
 import { DEPTH, VIEWS, cityOf, isDue, keywordLines, mostSearches, moved, movedMonth, placeName, placeTone, roomFor, siteHealth } from '../lib/rankings'
 
 const SIGN_UP = 'https://serpapi.com/users/sign_up'
@@ -269,6 +269,8 @@ export default function Rankings() {
               return (
                 <button key={w.id} className={`card click sitecard reveal ${site === w.id ? 'picked' : ''}`} aria-pressed={site === w.id} onClick={() => setSite(site === w.id ? '' : w.id)}>
                   <div className="rowline"><h3>{w.name}</h3><Badge tone={h.tone}>{h.label}</Badge></div>
+                  {data.sites?.[w.id] && (data.sites[w.id].view ? <div className="sitescore"><b className={scoreTone(data.sites[w.id].view.score)}>{data.sites[w.id].view.score}%</b><span>SEO built</span></div>
+                    : <p className="muted">{reading === w.id ? 'Grading it now…' : 'Not graded yet'}</p>)}
                   <p className="muted">{h.checked ? `${h.page1} of ${h.checked} keywords on page 1. ${h.up} up, ${h.down} down.` : `${h.total} ${h.total === 1 ? 'keyword' : 'keywords'} waiting for the first check.`}</p>
                   {h.why && <p className="muted">{h.why}</p>}
                 </button>
@@ -278,7 +280,7 @@ export default function Rankings() {
         </>
       )}
 
-      {!!sites.length && !site && <p className="muted">Click a website to see its plan and the keywords to add next.</p>}
+      {!!sites.length && !site && <p className="muted">The percent is how well the site is built for SEO. The label is how its keywords do in Google. Click a website to see its report card.</p>}
       {site && data.sites?.[site] && <SitePlan key={site} site={websites.find((w) => w.id === site)} info={data.sites[site]} reading={reading === site} spare={spare} onRead={live ? () => read(site) : null} onTrack={(item) => add({ siteId: site, city: item.city, keywords: item.keyword })} />}
 
       {!!wins.length && <>

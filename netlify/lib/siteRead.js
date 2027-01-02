@@ -2,6 +2,7 @@
 import { lookup } from 'node:dns/promises'
 import { BlockList } from 'node:net'
 import { parse } from 'parse5'
+import { socialKey } from '../../src/lib/social.js'
 import { changesBetween, plainPath, sharedTerms } from '../../src/lib/seoPlan.js'
 
 const MAX_PAGES = 60
@@ -61,9 +62,10 @@ function words(node) {
 
 export function readHtml(html, address) {
   const url = new URL(address)
-  const page = { path: url.pathname, title: '', description: '', canonical: '', noindex: false, h1: [], h2: [], h3: [], asks: [], links: [], menu: [], schema: [], images: 0, bare: 0, tel: false, form: false }
+  const page = { path: url.pathname, title: '', description: '', canonical: '', noindex: false, h1: [], h2: [], h3: [], asks: [], links: [], menu: [], schema: [], images: 0, bare: 0, tel: false, form: false, social: {} }
   const text = []
-  const types = (data) => { for (const item of [data].flat()) if (item && typeof item === 'object') { if (item['@type']) page.schema.push(...[item['@type']].flat().map(String)); if (item['@graph']) types(item['@graph']) } }
+  const social = (link) => { const key = socialKey(link); if (key) page.social[key] ||= link }
+  const types = (data) => { for (const item of [data].flat()) if (item && typeof item === 'object') { if (item['@type']) page.schema.push(...[item['@type']].flat().map(String)); if (item['@graph']) types(item['@graph']); for (const link of [item.sameAs].flat()) social(link) } }
   const visit = (node, framed) => {
     const name = node.nodeName
     if (name === '#text') { if (!framed) text.push(node.value); return }
@@ -80,6 +82,7 @@ export function readHtml(html, address) {
       else if (href && !/^(?:#|mailto:|sms:|javascript:)/i.test(href)) {
         try {
           const to = new URL(href, url)
+          social(to.href)
           if (bare(to.hostname) === bare(url.hostname) && !/\.(?:png|jpe?g|webp|gif|svg|pdf|xml|ico|css|js|mp4)$/i.test(to.pathname)) (inside ? page.menu : page.links).push(to.pathname)
         } catch { /* not an address */ }
       }

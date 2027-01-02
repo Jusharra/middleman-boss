@@ -10,7 +10,7 @@ import LaunchTracker, { showSection } from '../components/LaunchTracker'
 import { SiteColors, SitePhotos } from '../components/SiteLookPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
-import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
+import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, napSocial, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
 import { ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
 import { WebsiteDriveProvider } from '../components/WebsiteDrive'
 import { AddPages, BrandFacts, LiveSeo, NewPageFields, WritePages } from '../components/SitePagesPanel'
@@ -20,6 +20,7 @@ import { autoTone, liveTree, MENU_STYLE, MENUS, renderMenu } from '../lib/menus'
 import { factsBlock, PROOF_STYLE, proofProblem, reviewBlock, workBlock, workOn } from '../lib/proof'
 import { sitePhases } from '../lib/launchTracker'
 import { local } from '../lib/store'
+import { socialList } from '../lib/social'
 import './websiteBuilder.css'
 
 // The same sections as the Website Builder, plus what only a live site has.
@@ -62,7 +63,7 @@ function Editor({ siteId }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(() => ({ connected: 'GitHub is connected. You can publish now.', failed: 'GitHub was not connected. Use the same GitHub account you signed in to HQ with.' })[params.get('github')] || '')
-  const [section, setSection] = useState(() => params.get('github') ? 'changes' : path === '/' ? 'homepage' : 'content')
+  const [section, setSection] = useState(() => params.get('github') ? 'changes' : sections.some(([id]) => id === params.get('section')) ? params.get('section') : path === '/' ? 'homepage' : 'content')
   const [picked, setPicked] = useState('')
   const [device, setDevice] = useState('desktop')
   const [asCity, setAsCity] = useState(false)
@@ -203,7 +204,7 @@ function Editor({ siteId }) {
     }
     const now = napOf(page, { nap, phones, words: swaps }, '')
     const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, menu: menuHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, menu: menuHtml, nap: nap && { ...now, social: napSocial(now, page), path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
   }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml, menuHtml, fresh])
 
@@ -417,7 +418,7 @@ function Editor({ siteId }) {
                 <button className="btn ghost" onClick={() => setSwaps(swaps.filter((other) => other !== item))}>Discard</button>
               </div>)}
               {nap && <div className="builder-change">
-                <strong>Name, address, phone and email</strong><p>{[business.name, business.address, business.phone, business.email].filter(Boolean).join(', ')}</p>
+                <strong>Name, address, phone, email and social pages</strong><p>{[business.name, business.address, business.phone, business.email, ...socialList(business).map((item) => item.url)].filter(Boolean).join(', ')}</p>
                 {napWrong && <small className="err">{napWrong}</small>}
                 <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, nap: null }))}>Discard</button>
               </div>}

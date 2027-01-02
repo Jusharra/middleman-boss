@@ -3,17 +3,35 @@ import { Check, Copy, ExternalLink, Plus, RefreshCw, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from './ui'
 import { roomLabel } from '../lib/research'
+import { scoreTone as tone } from '../lib/seoPlan'
 
 const nice = (date) => new Date(date.length === 10 ? `${date}T12:00:00` : date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const when = (at) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const MONTH = 30 * 86_400_000
-const tone = (score) => score >= 80 ? 'green' : score >= 55 ? 'gold' : 'red'
 const place = (position) => position ? `#${position}` : 'not in top 30'
 
 function Checks({ items }) {
   return <ul className="seochecks">{items.map((item) => <li key={item.label}>
     {item.ok ? <Check size={16} className="ok" aria-label="Fine" /> : <X size={16} className="bad" aria-label="Needs work" />}
     <span>{item.label}{!item.ok && item.fix && <small>{item.fix}</small>}</span></li>)}</ul>
+}
+
+// The website's report card: one percent for each thing on the build list.
+function Grades({ items }) {
+  return <ul className="seogrades">{items.map((item) => <li key={item.label}>
+    <div className="rowline"><span>{item.label}</span><b className={tone(item.pct)}>{item.pct}%</b></div>
+    <div className="meter" aria-hidden="true"><i className={tone(item.pct)} style={{ width: `${item.pct}%` }} /></div>
+    {item.fix && <small>{item.fix}</small>}</li>)}</ul>
+}
+
+function SocialPages({ site, items }) {
+  return <div className="card">
+    <h3>Social pages for {site.name}</h3>
+    <p className="muted">Make each page with the same name, phone and city as the website, then add its link to the site.</p>
+    {items.map((item) => <div className="rowline" key={item.key}><span>{item.name}<small>{item.url ? 'Linked on your website' : 'Not linked on your website yet'}</small></span>
+      {item.url ? <a className="link" href={item.url} target="_blank" rel="noreferrer">Open it <ExternalLink size={12} /></a> : <a className="btn ghost small" href={item.make} target="_blank" rel="noreferrer">Make the page <ExternalLink size={12} /></a>}</div>)}
+    {items.some((item) => !item.url) && <Link className="btn ghost small" to={`/websites/${site.id}/edit?section=details`}>Add links in Quick Edit</Link>}
+  </div>
 }
 
 function CopyButton({ text, label = 'Copy' }) {
@@ -35,9 +53,9 @@ function Post({ item, onSave }) {
   }
   return <li className="seopost">
     <div className="rowline"><span><b>{item.place}</b>: {item.kind}<small>{item.why}</small></span>
-      {item.done ? <Badge tone="green">Posted {nice(item.done.date)}</Badge> : <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}>I posted it</button>}</div>
+      {item.done ? <Badge tone="green">Posted {nice(item.done.date)}</Badge> : <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}>{item.place === 'Yelp' ? 'I listed it' : 'I posted it'}</button>}</div>
     {item.done ? <p className="muted"><a className="link" href={item.done.url} target="_blank" rel="noreferrer">See the post <ExternalLink size={12} /></a> <button type="button" className="textlink" disabled={busy} onClick={() => save(null)}>Take it off</button></p>
-      : <p className="muted">Title idea: “{item.title}”. {item.how}</p>}
+      : <p className="muted">{item.title && `Idea: “${item.title}”. `}{item.how}</p>}
     {open && !item.done && <form className="row" onSubmit={(event) => { event.preventDefault(); save(url) }}><input required type="url" aria-label={`Link to your ${item.place} post`} placeholder="Paste the link to your post" value={url} onChange={(event) => setUrl(event.target.value)} /><button className="btn small" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></form>}
     {err && <div className="err" role="alert">{err}</div>}
   </li>
@@ -112,19 +130,22 @@ export function SitePlan({ site, info, reading, spare, onRead, onTrack }) {
   }
   return <div className="grid2 gaptop">
     <div className="card">
-      <div className="rowline"><h3>{site.name}: the whole website</h3>{onRead && <button type="button" className="btn ghost small" disabled={reading} onClick={onRead}><RefreshCw size={13} /> {reading ? 'Reading…' : 'Read it again'}</button>}</div>
+      <div className="rowline"><h3>{site.name}: SEO report card</h3>{onRead && <button type="button" className="btn ghost small" disabled={reading} onClick={onRead}><RefreshCw size={13} /> {reading ? 'Reading…' : 'Read it again'}</button>}</div>
       {info.problem && <div className="err" role="alert">{info.problem}.</div>}
-      {view ? <><p className="muted">HQ read {view.pages} pages on {when(view.at)}. Press “Read it again” after you publish a change.</p><Checks items={view.checks} />
+      {view ? <><p className="muted">HQ read {view.pages} pages on {when(view.at)}. Press “Read it again” after you publish a change.</p><div className="sitescore"><b className={tone(view.score)}>{view.score}%</b><span>built the way your SEO build list asks</span></div>
+        {!!view.next.length && <><h4 className="sect">Do this first</h4><ol className="steps">{view.next.map((item) => <li key={item.label}>{item.fix}</li>)}</ol></>}
+        <h4 className="sect">Everything HQ graded</h4><Grades items={view.checks} />
+        <p className="muted">HQ can't judge how the design looks, or whether the photos are your own. Check those by eye.</p>
         {!!view.changes.length && <><h4 className="sect">Changes HQ noticed</h4><ul className="steps">{view.changes.map((item) => <li key={`${item.date}${item.path}${item.what}`}>{nice(item.date)}, {item.path}: {item.what}</li>)}</ul></>}</>
         : <p className="muted">{reading ? 'HQ is reading your website now.' : info.problem ? '' : 'HQ has not read this website yet.'}</p>}
     </div>
-    <div className="card">
+    <div className="seoside">{view && <SocialPages site={site} items={view.social} />}<div className="card">
       <h3>Keywords to add next</h3>
       <p className="muted">From your Campaigns research, your own pages and what Google shows.{spare === null ? '' : spare ? ` Your search plan has room for about ${spare} more, for all websites together.` : ' Your search plan is full, so stop tracking one before you add another.'}</p>
       {targets.map((item) => <div className="rowline" key={`${item.keyword}${item.city}`}><span>{item.keyword}<small>{item.why}{item.room === null ? '' : `. ${roomLabel(item.room)[0]} on page one`}</small></span>
         <button type="button" className="btn ghost small" disabled={!!busy} aria-label={`Track ${item.keyword}`} onClick={() => track(item)}><Plus size={13} /> {busy === item.keyword ? 'Adding…' : 'Track'}</button></div>)}
       {!targets.length && <p className="muted">No ideas yet. Research this niche in <Link className="link" to="/campaigns">Campaigns</Link>.</p>}
       {err && <div className="err" role="alert">{err}</div>}
-    </div>
+    </div></div>
   </div>
 }

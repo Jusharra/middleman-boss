@@ -71,6 +71,10 @@ Rankings shows where each website stands in Google for its keywords. HQ reads Go
 
 Under each keyword is a plan made from real pages. `netlify/lib/siteRead.js` reads the website's own public pages (up to 60, free, when Rankings opens and the last reading is over 12 hours old, or with "Read it again") and, once a month per keyword, the businesses on page one. `src/lib/seoPlan.js` turns both into a page strength score, what page one covers and the page does not, places to post, whole-site checks, and keywords to add next from Campaigns research. HQ notes what changed between two readings and shows the position before and after. Readings are kept in Netlify Blobs (`google-research`), not in Airtable.
 
+Each website also gets a percent: `siteView` in `src/lib/seoPlan.js` grades it on the owner's build list (web address, titles, headings, questions and related searches, 15 service and 15 location pages, guides, links between pages, described pictures, calls and quote forms, schema and social links), and each line has a weight. It says how well the site is built, not where it ranks. X, LinkedIn, Instagram, Facebook and Yelp always lead the list of places to post.
+
+Social links live in `src/lib/social.js`. They are typed under Business details in the builder and Quick Edit, and go into the same footer and Contact block as the name, address and phone, and into the page's business details for Google.
+
 ## Billing
 
 A partner's page has Deal and billing: pay per call, commission, flat fee, or a mix, with the day billing starts. `src/lib/billing.js` works out what is open from calls, finished jobs and months. Nothing before the start day is billed.

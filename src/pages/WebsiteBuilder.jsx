@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import SocialLinks from '../components/SocialLinks'
+import { socialProblem } from '../lib/social'
 import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
@@ -498,6 +500,8 @@ export default function WebsiteBuilder() {
               {draft.businessAddress?.trim() && !draft.showAddress && <p className="muted">Hidden now. Customers can't see this address.</p>}
               <Field label="Email customers can see (optional)" type="email" value={draft.publicEmail || ''} onChange={set('publicEmail')} maxLength={200} placeholder="Leave empty to show no email" />
               {ownInbox && !draft.publicEmail?.trim() && <button type="button" className="btn ghost" onClick={() => set('publicEmail')(ownInbox)}>Show {ownInbox}</button>}
+              <SocialLinks value={draft.social || {}} onChange={(key, text) => setDraft((old) => ({ ...old, social: { ...old.social, [key]: text } }))} />
+              {socialProblem(draft.social) && <small className="err">{socialProblem(draft.social)} It stays off the site until then.</small>}
               <Field label="Default tracking number" value={draft.phone} onChange={set('phone')} maxLength={24} placeholder={sampleNumber} />
               <RequestEmail key={draft.id} label="Where this site sends its requests" value={draft.requestEmail === ownInbox ? '' : draft.requestEmail || ''} match={ownInbox} onChange={(email) => set('requestEmail')(email || ownInbox)} />
               <p className="muted">This is where quote requests land. It stays private. The email customers can see is the one above.</p>

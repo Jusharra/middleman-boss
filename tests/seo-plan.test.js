@@ -5,7 +5,7 @@ import { sessionCookie } from '../netlify/lib/session.js'
 import { getPage, isOpenAddress, isPublic, readHtml, readSite, useLookup } from '../netlify/lib/siteRead.js'
 import { useStore, writeResearch, writeSeen } from '../netlify/lib/siteStore.js'
 import { roomFor } from '../src/lib/rankings.js'
-import { changesBetween, effects, movesFor, pageFor, planFor, serviceText, sharedTerms, targetsFor, visible } from '../src/lib/seoPlan.js'
+import { changesBetween, effects, movesFor, pageFor, planFor, serviceText, sharedTerms, siteView, targetsFor, visible } from '../src/lib/seoPlan.js'
 import { readResult } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
@@ -69,12 +69,11 @@ test('the page about the service and city is found, and the plan says what is mi
   assert.deepEqual(plan.missing.questions, ['How long does a water heater last?'])
   assert.deepEqual(plan.missing.topics, ['tankless water heater fargo'])
   assert.deepEqual(plan.missing.terms.map((item) => item.text), ['anode rod'])
-  assert.deepEqual(plan.lists, ['Yelp'])
-  assert.equal(plan.posts[0].place, 'Reddit')
+  assert.deepEqual([plan.lists, plan.posts[0].place, plan.posts[0].why], [[], 'Yelp', 'On page one for this search now'])
   assert.match(plan.checks.find((item) => item.label.startsWith('It says enough')).fix, /800 useful words/)
   // A saved post stays on the list, however many other places Google shows.
   const busy = { ...k, features: ['Videos', 'Forums'], seen: { ...seen, posts: ['Instagram', 'TikTok'] } }
-  assert.deepEqual(planFor(busy, site, { posts: { Medium: { url: 'https://medium.com/x', date: '2026-12-20' } } }).posts.map((item) => item.place), ['Instagram', 'TikTok', 'YouTube', 'Reddit', 'Medium'])
+  assert.deepEqual(planFor(busy, site, { posts: { Medium: { url: 'https://medium.com/x', date: '2026-12-20' } } }).posts.map((item) => item.place), ['Instagram', 'Yelp', 'X', 'LinkedIn', 'Facebook', 'TikTok', 'YouTube', 'Reddit', 'Quora', 'Medium'])
   const none = { ...k, keyword: 'sewer repair Fargo ND' }
   assert.match(movesFor({ ...none, plan: planFor(none, site) })[0], /^Make a page/)
   assert.deepEqual(movesFor({ ...k, plan: planFor(k, null) }), [])
@@ -135,4 +134,26 @@ test('the page serves plans, and every new action needs a sign-in', async () => 
   assert.ok(!JSON.stringify(body).includes('wear out') && !JSON.stringify(body).includes('needs care'))
   await call({ action: 'posted', id: kid, place: 'Reddit', url: null })
   assert.equal((await call()).body.keywords[0].plan.posts.find((item) => item.place === 'Reddit').done, null)
+})
+
+test('a website gets a percent for each thing on the build list', () => {
+  const page = (path, title, more = {}) => ({ ...readHtml(html(title, title, '<p>two words</p>'), `https://x.example${path}`), ...more })
+  const k = { id: 'a', keyword: 'water heater repair Fargo ND', city: 'Fargo, ND', features: [], seen }
+  const site = (host, pages) => ({ hosts: [host], at: '', pages, changes: [] })
+  const weak = siteView(site('heros.example', [page('/', 'Heros'), page('/contact/', 'Contact')]), [k])
+  const pct = (view, start) => view.checks.find((item) => item.label.startsWith(start)).pct
+  assert.deepEqual([pct(weak, 'Web address'), pct(weak, 'Service pages'), pct(weak, 'Keywords'), pct(weak, 'Semantic')], [0, 0, 0, 0])
+  const full = { words: 900, images: 2, bare: 0, form: true, h2: ['Water heater repair costs', 'How long does a water heater last?', 'Tankless water heater', 'Areas'], asks: ['How much does water heater repair cost?', 'How long does a water heater last?'], links: ['/fargo-nd', '/fargo-nd/water-heater-repair', '/moorhead-mn', '/water-heater-repair-wichita-ks'], schema: ['Plumber'], social: { x: 'https://x.com/heros' } }
+  const strong = siteView(site('www.waterheaterrepairfargo.example'.slice(4), [page('/', 'Water Heater Repair', full), page('/fargo-nd/', 'Water Heaters in Fargo', full), page('/fargo-nd/water-heater-repair/', 'Water Heater Repair in Fargo', full), page('/moorhead-mn/', 'Water Heaters in Moorhead', full), page('/water-heater-repair-wichita-ks/', 'Water Heater Repair in Wichita', full), page('/guides/water-heater-cost/', 'What a water heater costs', full)]), [k])
+  assert.deepEqual([pct(strong, 'Web address'), pct(strong, 'Keywords'), pct(strong, 'Location'), pct(strong, 'Service pages'), pct(strong, 'Topical'), pct(strong, 'Social')], [100, 100, 20, 7, 33, 20])
+  assert.ok(strong.score > weak.score + 30 && strong.score < 100)
+  assert.deepEqual(strong.social.filter((item) => item.url).map((item) => item.name), ['X'])
+  assert.equal(strong.next.length, 3)
+})
+
+test('the five main places come first, led by the ones on page one', () => {
+  const k = { id: 'a', keyword: 'water heater repair Fargo ND', city: 'Fargo, ND', features: [], history: [], seen }
+  assert.deepEqual(planFor(k, null, { posts: { Medium: { url: 'https://m', date: '2026-12-01' } } }).posts.map((item) => item.place), ['Yelp', 'X', 'LinkedIn', 'Instagram', 'Facebook', 'Reddit', 'Medium'])
+  const page = readHtml(html('T', 'H', '<a href="https://www.facebook.com/sharer/sharer.php?u=1">s</a><a href="https://www.facebook.com/heros/">f</a>'), 'https://x.example/')
+  assert.deepEqual(page.social, { facebook: 'https://www.facebook.com/heros/' })
 })

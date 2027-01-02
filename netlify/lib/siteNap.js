@@ -1,12 +1,13 @@
-// NAP: a website's business name, address, phone and email, in the footer of every page and on the Contact page.
+// NAP: a website's business name, address, phone, email and social pages, in the footer of every page and on the Contact page.
 import { digitsOf, replaceWords } from './siteDetails.js'
 import { parseSource, walkHtml } from './siteSource.js'
+import { SOCIALS, socialKey, socialLink, socialList, socialProblem } from '../../src/lib/social.js'
 
 const isHtml = (file) => /\.html?$/i.test(file)
 const isCode = (file) => /\.(?:js|mjs|cjs|jsx|ts|tsx)$/i.test(file)
 const BLOCK = /(<address\b[^>]*data-hq-nap=["'](footer|contact)["'][^>]*>)([\s\S]*?)(<\/address>)/g
-const PART = /<(strong|span|a)\b[^>]*data-nap=(["'])(name|address|phone|email)\2[^>]*>([\s\S]*?)<\/\1>/g
-const ORDER = ['name', 'address', 'phone', 'email']
+const PART = /<(strong|span|a)\b[^>]*data-nap=(["'])(name|address|phone|email|social)\2[^>]*>([\s\S]*?)<\/\1>/g
+const ORDER = ['name', 'address', 'phone', 'email', 'social']
 const MAIL = /mailto:([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/gi
 export const isMail = (text) => /^[^\s@<>"'{}`\\]+@[^\s@<>"'{}`\\]+\.[a-z]{2,}$/i.test(text)
 
@@ -15,10 +16,11 @@ const safe = (text) => text.replace(/[&<>"'`{}$\\]/g, (letter) => `&#${letter.ch
 const plain = (html) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&#(\d+);/g, (all, code) => String.fromCharCode(code)).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').split('\n').map((line) => line.trim()).filter(Boolean).join('\n')
 
 function part(key, value, q) {
-  const text = safe(value)
+  const text = key === 'social' ? '' : safe(value)
   if (key === 'name') return `<strong data-nap=${q}name${q}>${text}</strong>`
   if (key === 'address') return `<span data-nap=${q}address${q}>${value.split(/\s*\n\s*/).filter(Boolean).map(safe).join('<br />')}</span>`
   if (key === 'phone') { const number = digitsOf(value); return `<a data-nap=${q}phone${q} href=${q}tel:+1${number}${q}>(${number.slice(0, 3)}) ${number.slice(3, 6)}-${number.slice(6)}</a>` }
+  if (key === 'social') return `<span data-nap=${q}social${q}>${value.map((item) => `<a href=${q}${safe(item.url)}${q} target=${q}_blank${q} rel=${q}me noopener${q}>${item.name}</a>`).join(' · ')}</span>`
   return `<a data-nap=${q}email${q} href=${q}mailto:${text}${q}>${text}</a>`
 }
 const join = (parts) => ORDER.map((key) => parts[key]).filter(Boolean).join('<br />')
@@ -97,15 +99,31 @@ export function contactFile(files) {
   return Object.keys(files).map((file) => [rank(file), file]).filter(([score]) => score).sort((a, b) => a[0] - b[0] || a[1].length - b[1].length)[0]?.[1] || ''
 }
 
+// Links to social pages that the website's own design has, outside the block HQ made.
+const LINK = /(?<=[=:{([,]\s*)(["'`])(https?:\/\/[^"'`\s<>]+)\1/gi
+function ownSocial(files, html = '') {
+  const own = {}
+  for (const source of [html, ...Object.values(files)]) {
+    if (!/facebook|instagram|twitter|linkedin|yelp|\bx\.com/i.test(source)) continue
+    for (const [, , link] of source.replace(BLOCK, '').replace(/"sameAs":\[[^\]]*\]/g, '').matchAll(LINK)) { const key = socialKey(link.replace(/&amp;/g, '&')); if (key) own[key] ||= link }
+  }
+  return own
+}
+
 const attempt = (work) => { try { return work() } catch { return null } }
 
 // What the editor shows. The block HQ made says the address; the email is the one the page links to.
 export function findNap(files, html) {
   const blocks = Object.values(files).flatMap((source) => [...source.matchAll(BLOCK)])
   const saved = {}
-  for (const found of blocks) for (const [, , , key, text] of found[3].matchAll(PART)) saved[key] ||= plain(text)
+  const social = {}
+  for (const found of blocks) for (const [, , , key, text] of found[3].matchAll(PART)) {
+    if (key === 'social') for (const [, , link] of text.matchAll(LINK)) social[socialKey(link)] ||= link
+    else saved[key] ||= plain(text)
+  }
+  const own = ownSocial(files, html)
   const mails = [...html.matchAll(MAIL), ...Object.values(files).flatMap((source) => [...source.matchAll(MAIL)])]
-  return { address: saved.address || '', email: saved.email || mails[0]?.[1] || '', phone: saved.phone || '', contact: Boolean(contactFile(files)) }
+  return { address: saved.address || '', email: saved.email || mails[0]?.[1] || '', phone: saved.phone || '', contact: Boolean(contactFile(files)), ownSocial: Object.keys(own), ...Object.fromEntries(SOCIALS.map(({ key }) => [key, socialLink(key, own[key]) || social[key] || ''])) }
 }
 
 function replaceMail(files, from, to) {
@@ -122,6 +140,8 @@ export function readNap(value) {
   if (!value || typeof value !== 'object') throw new Error('HQ could not read the business details.')
   const text = (key, max) => String(value[key] ?? '').trim().slice(0, max)
   const nap = { name: text('name', 90).replace(/\s+/g, ' '), address: text('address', 240), phone: text('phone', 30), email: text('email', 200) }
+  for (const { key } of SOCIALS) nap[key] = text(key, 300)
+  if (socialProblem(nap)) throw new Error(socialProblem(nap))
   if (!nap.name) throw new Error('Add the business name first.')
   if (nap.phone && !/^[2-9]\d{9}$/.test(digitsOf(nap.phone))) throw new Error('Enter a 10-digit phone number.')
   if (nap.email && !isMail(nap.email)) throw new Error('Enter a full email address.')
@@ -135,6 +155,19 @@ export function applyNap(files, value) {
   const email = findNap(files, '').email
   if (email && nap.email && email.toLowerCase() !== nap.email.toLowerCase()) Object.assign(changed, replaceMail(files, email, nap.email))
 
+  // A social page the design links to already is changed where it is, and not shown twice.
+  const own = ownSocial(files)
+  for (const { key } of SOCIALS) {
+    const to = socialLink(key, nap[key])
+    if (own[key] && to && socialLink(key, own[key]) !== to) for (const [file, source] of Object.entries(now())) {
+      const next = source.replace(LINK, (all, quote, link) => link === own[key] ? all.replace(link, to) : all)
+      if (next !== source) changed[file] = next
+    }
+  }
+  nap.social = socialList(Object.fromEntries(SOCIALS.filter(({ key }) => !own[key]).map(({ key }) => [key, nap[key]])))
+  const same = socialList(nap).map((item) => item.url)
+  if (!nap.social.length) delete nap.social
+
   const places = { footer: 0, contact: 0 }
   // Blocks that are there already keep their own look, name and number. Only the address and email are written again.
   for (const [file, source] of Object.entries(now())) {
@@ -145,13 +178,16 @@ export function applyNap(files, value) {
       if (nap.address) parts.address = part('address', nap.address, q)
       else delete parts.address
       if (parts.email || !email) { if (nap.email) parts.email = part('email', nap.email, q); else delete parts.email }
+      if (nap.social) parts.social = part('social', nap.social, q)
+      else delete parts.social
       return open + join(parts) + close
     })
     // Pages made by HQ also tell Google the address, in their search details.
     const told = next !== source && isHtml(file) ? next.replace(/("@type":"LocalBusiness",)([^{}]*?)"address":"(?:\\.|[^"\\])*",|("@type":"LocalBusiness",)/, (all, head = '', middle = '', bare = '') => `${head || bare}${middle}${nap.address ? `"address":${JSON.stringify(nap.address).replace(/</g, '\\u003c')},` : ''}`) : next
-    if (told !== source) changed[file] = told
+    const linked = told === next && next === source ? told : told.replace(/("@type":"LocalBusiness",[^{}]*?)"sameAs":\[[^\]]*\],/, '$1').replace('"@type":"LocalBusiness",', (all) => same.length ? `${all}"sameAs":${JSON.stringify(same)},` : all)
+    if (linked !== source) changed[file] = linked
   }
-  if (!nap.address && !(nap.email && !email) && !(nap.phone && !places.footer)) return changed
+  if (!nap.address && !(nap.email && !email) && !(nap.phone && !places.footer) && !nap.social) return changed
 
   const add = (file, place, spot) => {
     if (!place) return
@@ -168,7 +204,7 @@ export function applyNap(files, value) {
     }
     // No footer anywhere: the end of every page does the same job.
     if (!places.footer) for (const [file, source] of Object.entries(now())) if (isHtml(file)) { const at = source.toLowerCase().lastIndexOf('</body>'); if (at >= 0) add(file, { at, around: '', wrap: 'html' }, 'footer') }
-    if (!places.footer) throw new Error('HQ could not find the bottom of this site\'s pages, so it could not add the address.')
+    if (!places.footer) throw new Error('HQ could not find the bottom of this site\'s pages, so it could not add the business details.')
   }
   if (!places.contact) {
     const file = contactFile(files)

@@ -1,10 +1,11 @@
 // The plan for each keyword: which page should rank for it, what that page is missing next to Google's page one,
 // where else to post, and whether earlier changes moved the ranking. Everything here comes from pages HQ really read.
 import { host, serviceWords, words } from './research.js'
+import { SOCIALS } from './social.js'
 import { cityOf, stateName } from './rankings.js'
 
-export const PAGES_WANTED = 30
 const MIN_WORDS = 300
+export const scoreTone = (score) => score >= 80 ? 'green' : score >= 55 ? 'gold' : 'red'
 const asked = new Set('how much do does is it to what why can you i should my are be will who when which would did has have if or your with on at from that this there'.split(' '))
 const hasAll = (have, wanted) => wanted.length > 0 && wanted.every((word) => have.has(word))
 const stems = (...texts) => new Set(texts.flat().flatMap((text) => words(text)))
@@ -79,35 +80,37 @@ function checksFor(k, page, site, rivals) {
   ].map(([group, label, ok, fix, weight]) => ({ group, label, ok: Boolean(ok), fix, weight }))
 }
 
-// Places that take anyone's post. The ones already on page one for this search come first.
+// The five places every brand should have a page on come first, led by the ones already on page one for this search.
 const HOW = {
+  X: ['a short post', 'Share a real job with a photo, the service and the city, and your page\'s link.'],
+  LinkedIn: ['an article', 'Post it as an article from your business page, with one link to your page.'],
+  Instagram: ['a post', 'Share a real job, and name the service and city in the caption.'],
+  Facebook: ['a post on your business page', 'Share a real job with photos, the city and your page\'s link.'],
+  Yelp: ['your business listing', 'List the business with the same name, address and phone as on your website, and add your page\'s link. Yelp is only for real businesses that serve customers in that city.'],
   YouTube: ['a short video', 'Show a real job on your phone. Put the service and city in the title, and your page\'s link in the first line below the video.'],
   Reddit: ['a helpful answer', 'Find someone asking this, answer it fully, and say you work with a local business. Many groups remove links, so read their rules first.'],
   Quora: ['a helpful answer', 'Answer the question fully, then link to your page for the details.'],
   Medium: ['an article', 'Write a new article, not a copy of your page. Link to your page once.'],
-  LinkedIn: ['an article', 'Post it as an article from your business page, with one link to your page.'],
-  Facebook: ['a post on your business page', 'Share a real job with photos, the city and your page\'s link.'],
-  Instagram: ['a post', 'Share a real job, and name the service and city in the caption.'],
   TikTok: ['a short video', 'Show a real job, and say the service and city out loud and in the caption.'],
   Pinterest: ['a before and after photo', 'Link the photo to your page.'],
 }
 export const PLACES = Object.keys(HOW)
+const MAIN = PLACES.slice(0, 5)
 function postsFor(k, done = {}) {
-  const now = k.seen?.posts || []
+  const now = [...new Set([...(k.seen?.posts || []), ...((k.seen?.results || []).some((item) => /(?:^|\.)yelp\.com$/.test(item.site)) ? ['Yelp'] : [])])]
   const extra = [...(k.features.includes('Videos') ? ['YouTube'] : []), ...(k.features.includes('Forums') ? ['Reddit', 'Quora'] : [])]
-  const places = [...new Set([...now, ...extra, ...Object.keys(done), 'YouTube', 'Medium', 'LinkedIn'])].filter((name) => HOW[name])
-    .filter((name, index) => done[name] || index < Math.max(4, now.length))
+  const places = [...new Set([...MAIN.filter((name) => now.includes(name)), ...MAIN, ...now, ...extra, ...Object.keys(done)])].filter((name) => HOW[name])
   const { city, state } = placeOf(k)
   const service = first(serviceText(k.keyword, city, state))
   const questions = k.seen?.questions || []
   return places.map((place, index) => ({
     place, kind: HOW[place][0], how: HOW[place][1], done: done[place] || null,
-    why: now.includes(place) ? 'On page one for this search now' : extra.includes(place) ? `Google shows ${place === 'YouTube' ? 'videos' : 'forum answers'} for this search` : 'Often ranks before a new website does',
-    title: questions.length ? questions[index % questions.length] : `${service} in ${city}: what to know before you call`,
+    why: now.includes(place) ? 'On page one for this search now' : extra.includes(place) ? `Google shows ${place === 'YouTube' ? 'videos' : 'forum answers'} for this search` : 'One of your main places for every website',
+    title: place === 'Yelp' ? '' : questions.length ? questions[index % questions.length] : `${service} in ${city}: what to know before you call`,
   }))
 }
 // Directories on page one where a business can have its own listing.
-const LISTS = { yelp: 'Yelp', angi: 'Angi', thumbtack: 'Thumbtack', bbb: 'BBB', yellowpages: 'Yellow Pages', houzz: 'Houzz', porch: 'Porch', nextdoor: 'Nextdoor', mapquest: 'MapQuest', buildzoom: 'BuildZoom', manta: 'Manta', superpages: 'Superpages', chamberofcommerce: 'Chamber of Commerce', birdeye: 'Birdeye', networx: 'Networx' }
+const LISTS = { angi: 'Angi', thumbtack: 'Thumbtack', bbb: 'BBB', yellowpages: 'Yellow Pages', houzz: 'Houzz', porch: 'Porch', nextdoor: 'Nextdoor', mapquest: 'MapQuest', buildzoom: 'BuildZoom', manta: 'Manta', superpages: 'Superpages', chamberofcommerce: 'Chamber of Commerce', birdeye: 'Birdeye', networx: 'Networx' }
 const listsFor = (k) => [...new Set((k.seen?.results || []).filter((item) => item.kind === 'directory').map((item) => LISTS[item.site.split('.').at(-2)]).filter(Boolean))]
 
 // The keyword as typed, without its city and state.
@@ -177,42 +180,116 @@ export function movesFor(k) {
   // A good page alone is often not enough for a new website, and the owner should know what is left.
   if (plan.score >= 80 && plan.page?.exact && (!k.position || k.position > 20)) list.push('This page is set up well. What it lacks now is trust from outside: posts on bigger websites, directory listings, and links from local businesses.')
   const post = plan.posts.find((item) => !item.done && item.why.startsWith('On page one'))
-  if (post) list.push(`${post.place} is on page one for this search. Publish ${post.kind} there and link to your page.`)
+  if (post) list.push(`${post.place} is on page one for this search. ${post.place === 'Yelp' ? 'Add' : 'Publish'} ${post.kind} there and link to your page.`)
   if (k.features.includes('Map pack') && !k.map) list.push('Google shows a map here and you are not in it. That needs a Google Business Profile for this city.')
   if (!list.length) list.push(k.position && k.position <= 10 ? 'This page is in good shape. Keep adding real photos and reviews.' : 'This page is in good shape. Posts on bigger websites and links from local businesses can move it up.')
   return list
 }
 
-// The whole website at once: does Google see it as the expert on this one subject?
+// Which service and which city a page is about, from its address. Hubs like /services/ are neither.
+const GENERIC = /^(?:services?|locations?|areas?|about.*|contact.*|terms.*|privacy.*|faqs?|guides?|blog|articles?|gallery|reviews|quote.*|financing|pricing|careers|thank.*|404)$/
+const GUIDE = /(?:^|\/)(?:guides?|blog|articles?|faqs?)(?:\/|$)|how-|cost|when-to/i
+export function kindOf(page, cities, core) {
+  const out = { service: '', city: '', guide: GUIDE.test(page.path) || /\?$/.test(page.h1[0] || '') }
+  if (out.guide) return out
+  for (const part of plainPath(page.path).slice(1).toLowerCase().split('/')) {
+    if (!part || GENERIC.test(part)) continue
+    const known = cities.find((slug) => `-${part}-`.includes(`-${slug}-`))
+    const ending = /^(.+)-([a-z]{2})$/.exec(part)
+    const state = ending && cityOf(`x, ${ending[2]}`) ? ending[2] : ''
+    let rest = part
+    if (known) { out.city = known; rest = `-${part}-`.replace(`-${known}-`, '-').replace(/^-|-$/g, '') }
+    else if (state) {
+      const all = ending[1].split('-')
+      const town = all.filter((word) => !words(word).some((stem) => core.has(stem)))
+      if (town.length) { out.city = town.join('-'); rest = all.filter((word) => !town.includes(word)).join('-') }
+    }
+    if (known && state) rest = rest.replace(new RegExp(`(?:^|-)${state}$`), '')
+    rest = rest.replace(/(?:^|-)in$/, '')
+    if (rest) out.service = rest
+  }
+  return out
+}
+
+const WANT = { service: 15, city: 15, guide: 3 }
+const SIDE = /contact|terms|privacy|thank|locations?\/?$|services?\/?$|guides?\/?$|blog\/?$/i
+
+// The whole website at once, graded on the owner's own list for building a site that can win. Each line gets a percent.
+// It says how well the site is built, not where it ranks.
 export function siteView(site, keywords) {
   if (!site?.pages?.length) return null
   const { pages } = site
   const into = (page) => pages.some((other) => other.path !== page.path && (other.links.includes(plainPath(page.path)) || other.menu.includes(plainPath(page.path))))
-  const same = Object.values(pages.reduce((all, page) => { (all[page.title.toLowerCase()] ||= []).push(page.path); return all }, {})).filter((list) => list.length > 1)
-  const service = new Set(keywords.flatMap((k) => { const { city, state } = placeOf(k); return serviceWords(k.keyword, city, state) }))
-  const hidden = pages.filter((page) => visible(page, site.hosts))
-  const thin = pages.filter((page) => page.words < MIN_WORDS && !/contact|terms|privacy|thank|locations?\/?$|services?\/?$/i.test(page.path))
-  const guides = pages.filter((page) => /guide|blog|article|faq|how-|cost/i.test(page.path) || /\?$/.test(page.h1[0] || ''))
-  const alone = pages.filter((page) => page.path !== '/' && !into(page))
-  const name = site.hosts[0]?.split('.')[0].replace(/-/g, '') || ''
+  const core = new Set(keywords.flatMap((k) => { const { city, state } = placeOf(k); return serviceWords(k.keyword, city, state) }))
+  const onTopic = (texts) => [...stems(texts)].some((word) => core.has(word))
+  const main = pages.filter((page) => !SIDE.test(page.path))
+  const real = main.length ? main : pages
+  const share = (list, test) => Math.round(list.filter(test).length / list.length * 100)
+  const part = (have, want) => Math.min(100, Math.round(have / want * 100))
   const list = (items) => items.slice(0, 3).map((page) => page.path).join(', ') + (items.length > 3 ? ` and ${items.length - 3} more` : '')
+  const count = (key) => pages.reduce((all, page) => { const text = key(page); all[text] = (all[text] || 0) + 1; return all }, {})
+  const titles = count((page) => page.title.toLowerCase())
+
+  const cities = [...new Set(keywords.map((k) => placeOf(k).city.toLowerCase().replace(/[^a-z]+/g, '-')).filter(Boolean))]
+  const kinds = pages.map((page) => [page, kindOf(page, cities, core)])
+  const services = new Set(kinds.map(([, kind]) => kind.service).filter(Boolean))
+  const towns = new Set(kinds.map(([, kind]) => kind.city).filter(Boolean))
+  const guides = kinds.filter(([page, kind]) => kind.guide && !GENERIC.test(plainPath(page.path).slice(1))).length
+  const cityOfPage = new Map(kinds.map(([page, kind]) => [page, kind.city]))
+  const namesCity = (page, text) => !cityOfPage.get(page) || hasAll(stems(text), words(cityOfPage.get(page).replace(/-/g, ' ')))
+
+  const titled = (page) => page.title && titles[page.title.toLowerCase()] === 1 && onTopic(page.title) && namesCity(page, page.title)
+  const headed = (page) => page.h1.length > 0 && onTopic(page.h1) && namesCity(page, page.h1)
+  const sections = (page) => page.h2.length + page.h3.length >= 4 && onTopic([...page.h2, ...page.h3])
+  const enough = (page) => page.words >= MIN_WORDS
+  const linked = (page) => page.path === '/' || pages.some((other) => other.path !== page.path && other.links.includes(plainPath(page.path)))
+  const pictured = (page) => page.images > page.bare
+  const open = (page) => !visible(page, site.hosts)
+  const bad = (test) => real.filter((page) => !test(page))
+  const hidden = pages.filter((page) => !open(page))
+
+  // What people ask and search next, for every keyword tracked on this website.
+  const wanted = keywords.flatMap((k) => [
+    ...(k.seen?.questions || []).map((text) => ({ text, ok: pages.some((page) => answers(page, text)) })),
+    ...(k.seen?.related || []).map((text) => ({ text, stems: subject(text, placeOf(k)) })).filter((item) => item.stems.length).map((item) => ({ text: item.text, ok: pages.some((page) => hasAll(stems(page.title, headings(page)), item.stems)) })),
+  ])
+  const missing = wanted.find((item) => !item.ok)
+
+  const name = (site.hosts[0] || '').replace(/\.netlify\.app$/, '').split('.').slice(0, -1).join('') || (site.hosts[0] || '').split('.')[0]
+  const inName = (word) => word.length > 2 && name.replace(/-/g, '').includes(word)
+  const address = Math.max(0, ...keywords.map((k) => { const { city, state } = placeOf(k); const all = serviceWords(k.keyword, city, state); return all.length ? Math.round(all.filter(inName).length / all.length * 100) : 0 }))
+
+  const links = Object.assign({}, ...pages.map((page) => page.social || {}).reverse())
+  const social = SOCIALS.map(({ key, name: label, make }) => ({ key, name: label, make, url: links[key] || '' }))
+  const unlinked = social.filter((item) => !item.url).map((item) => item.name)
+  const grade = (label, pct, weight, fix) => ({ label, pct, weight, ok: pct >= 80, fix: pct < 100 ? fix : '' })
+  const checks = [
+    grade('Google is allowed to show your pages', share(pages, open), 4, hidden.length ? `${hidden.length} of ${pages.length} pages point Google somewhere else or hide themselves. ${visible(hidden[0], site.hosts)}` : ''),
+    grade('Web address matches the search (EMD)', address, 3, 'When you buy the new address, put the service in it, plus the city if the site is for one city.'),
+    grade('Keywords in the page titles', share(real, titled), 3, `Give each page its own title with its service, and its city on city pages. Start with ${list(bad(titled))}.`),
+    grade('Main headings (H1)', share(real, headed), 3, `Name the service in the main heading, and the city on city pages. Start with ${list(bad(headed))}.`),
+    grade('Smaller headings (H2, H3)', share(real, sections), 2, `Break each page into at least 4 sections with their own headings. Start with ${list(bad(sections))}.`),
+    ...(wanted.length ? [grade(`Semantic SEO: questions and related searches covered (${wanted.filter((item) => item.ok).length} of ${wanted.length})`, share(wanted, (item) => item.ok), 4, missing ? `Cover “${missing.text}” on your website. Click a keyword to see the rest.` : '')] : []),
+    grade(`Service pages (${services.size} of ${WANT.service})`, part(services.size, WANT.service), 3, `Add ${WANT.service - services.size} more services, each with its own page.`),
+    grade(`Location pages (${towns.size} of ${WANT.city})`, part(towns.size, WANT.city), 3, `Add ${WANT.city - towns.size} more cities, each with its own page.`),
+    grade(`Topical authority: guides for longer questions (${guides} of ${WANT.guide} or more)`, part(guides, WANT.guide), 2, 'Write guides such as what it costs, when to call and how it works, and link them to your service pages.'),
+    grade('Every page says enough', share(real, enough), 2, `These have under ${MIN_WORDS} words: ${list(bad(enough))}.`),
+    grade('Pages link to each other in the text', share(real, linked), 2, `No other page's text links to ${list(bad(linked))}.${real.some((page) => page.path !== '/' && !into(page)) ? ' Some are not in the menu either.' : ''}`),
+    grade('Pictures, with words that say what they show', share(real, pictured), 2, `Add a real photo and describe it on ${list(bad(pictured))}.`),
+    grade('Easy to call and ask for a quote', Math.round((share(pages, (page) => page.tel) + share(real, (page) => page.form)) / 2), 2, `${share(pages, (page) => page.tel)}% of pages have a number people can tap, and ${share(real, (page) => page.form)}% have a form.`),
+    grade('Tells Google who the business is (schema)', share(real, (page) => page.schema.length > 0), 1, 'Add business details in the page code. Sites made in the Website Builder have them already.'),
+    grade(`Social media links (${SOCIALS.length - unlinked.length} of ${SOCIALS.length})`, part(SOCIALS.length - unlinked.length, SOCIALS.length), 1, `Not linked yet: ${unlinked.join(', ')}.`),
+  ]
+  const total = checks.reduce((sum, item) => sum + item.weight, 0)
   return {
-    at: site.at, pages: pages.length, capped: Boolean(site.more),
-    checks: [
-      { label: 'Google is allowed to show every page', ok: !hidden.length, fix: hidden.length ? `${hidden.length} of ${pages.length} pages point Google somewhere else or hide themselves. ${visible(hidden[0], site.hosts)}` : '' },
-      { label: `Enough pages to look like the expert (${pages.length}${site.more ? ' or more' : ''} of ${PAGES_WANTED})`, ok: pages.length >= PAGES_WANTED, fix: pages.length < PAGES_WANTED ? `Add ${PAGES_WANTED - pages.length} more service and city pages.` : '' },
-      { label: `Guides that answer longer questions (${guides.length})`, ok: guides.length >= 3, fix: 'Write at least 3 guides, such as what it costs and when to call.' },
-      { label: 'Every page has its own title', ok: !same.length, fix: same.length ? `${same[0].length} pages share one title: ${same[0].slice(0, 3).join(', ')}.` : '' },
-      { label: 'Every page says enough', ok: !thin.length, fix: thin.length ? `${thin.length} ${thin.length === 1 ? 'page has' : 'pages have'} under ${MIN_WORDS} words: ${list(thin)}.` : '' },
-      { label: 'Every page is linked from another page', ok: !alone.length, fix: alone.length ? `Nothing links to ${list(alone)}.` : '' },
-      { label: 'The web address says what you do', ok: [...service].some((word) => word.length > 3 && name.includes(word)), fix: 'When you buy a new address, one with the service in it (and the city, for a one-city site) is easier to recognize.' },
-    ],
+    at: site.at, pages: pages.length, capped: Boolean(site.more), checks, social,
+    score: Math.round(checks.reduce((sum, item) => sum + item.pct * item.weight, 0) / total),
+    next: checks.filter((item) => item.fix).sort((a, b) => (100 - b.pct) * b.weight - (100 - a.pct) * a.weight).slice(0, 3),
     changes: (site.changes || []).slice(0, 8),
   }
 }
 
 // Keywords worth tracking next: researched in Campaigns, already a page on the website, or shown by Google with the ones tracked now.
-const GENERIC = /^(?:services?|locations?|about|contact|terms|privacy|faq|guides?|blog|articles?|gallery|reviews|quote|thank.*)$/
 export function targetsFor(site, keywords, researches = []) {
   const found = []
   const key = (text, city) => `${serviceWords(text, city.slice(0, -4), city.slice(-2)).sort().join(' ')}|${city}`

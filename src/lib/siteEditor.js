@@ -1,4 +1,5 @@
 // The browser side of the editor for websites that are already live.
+import { SOCIALS, socialList, socialProblem } from './social.js'
 import { placeMenu } from './menus.js'
 const HOLE = /\$?\{[^{}<>]*\}/g
 export const WRITE_BATCH = 12
@@ -105,10 +106,13 @@ export function citySwaps(cities, city) {
 export function napOf(page, { nap, phones, words }, siteName) {
   const main = page.phones.find((phone) => !phone.city)
   const brand = page.names[0]?.name
-  return { name: (words.find((item) => item.from === brand)?.to ?? brand ?? nap?.name ?? siteName).trim(), phone: main ? phones[main.key]?.to ?? main.shown : nap?.phone ?? page.nap.phone, address: nap?.address ?? page.nap.address, email: nap?.email ?? page.nap.email }
+  return { name: (words.find((item) => item.from === brand)?.to ?? brand ?? nap?.name ?? siteName).trim(), phone: main ? phones[main.key]?.to ?? main.shown : nap?.phone ?? page.nap.phone, address: nap?.address ?? page.nap.address, email: nap?.email ?? page.nap.email, ...Object.fromEntries(SOCIALS.map(({ key }) => [key, nap?.[key] ?? page.nap[key] ?? ''])) }
 }
 export const napProblem = (nap, page) => !nap.name ? 'Add the business name.' : nap.phone && !goodPhone(nap.phone) ? 'Enter a 10-digit phone number.'
-  : page.nap.email && !nap.email.trim() ? 'The email can be changed but not removed here.' : nap.email.trim() && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(nap.email.trim()) ? 'Enter a full email address.' : ''
+  : page.nap.email && !nap.email.trim() ? 'The email can be changed but not removed here.' : nap.email.trim() && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(nap.email.trim()) ? 'Enter a full email address.'
+  : SOCIALS.filter(({ key }) => page.nap.ownSocial?.includes(key) && !nap[key].trim()).map(({ name }) => `The ${name} link can be changed but not removed here.`)[0] || socialProblem(nap)
+// The names HQ will add to the block. Links the design has already are not shown twice.
+export const napSocial = (nap, page) => socialList(nap).filter(({ key }) => !page.nap.ownSocial?.includes(key)).map(({ name }) => name).join(' · ')
 
 // For showing changed numbers and words on the page being edited.
 export const detailSwaps = (page, details) => {
@@ -163,7 +167,7 @@ function frameScript(showIn) {
     added = []
     const make = (key, value, tag = 'span') => { const node = document.createElement(tag); node.dataset.nap = key; node.style.whiteSpace = 'pre-line'; node.textContent = value; return node }
     for (const [node, was] of naps) {
-      for (const key of ['address', 'email']) {
+      for (const key of ['address', 'email', 'social']) {
         const old = node.querySelector(`[data-nap=${key}]`)
         const first = was.querySelector(`[data-nap=${key}]`)
         const value = nap ? nap[key] : first ? null : ''
@@ -172,16 +176,16 @@ function frameScript(showIn) {
         const next = make(key, value)
         next.dataset.changed = '1'
         if (old) old.replaceWith(next)
-        else if (key === 'address' || nap.newEmail) { const name = node.querySelector('[data-nap=name]'); next.style.display = 'block'; if (key === 'address' && name) name.after(next); else node.append(next) }
+        else if (key !== 'email' || nap.newEmail) { const name = node.querySelector('[data-nap=name]'); next.style.display = 'block'; if (key === 'address' && name) name.after(next); else node.append(next) }
       }
     }
-    if (!nap || naps.size || (!nap.address && !nap.newEmail && !nap.newPhone)) return
+    if (!nap || naps.size || (!nap.address && !nap.newEmail && !nap.newPhone && !nap.social)) return
     const foot = [...document.querySelectorAll('footer')].filter((node) => !node.closest('article, blockquote, figure')).at(-1) || document.body
     const main = nap.contact && /contact/i.test(nap.path) && (document.querySelector('main') || (foot !== document.body && foot.previousElementSibling))
     for (const spot of [foot, main].filter(Boolean)) {
       const box = document.createElement('address')
       box.style.cssText = 'font-style:normal;line-height:1.6;padding:16px;text-align:center;flex-basis:100%;grid-column:1/-1;outline:2px solid #3fae74'
-      const parts = [make('name', nap.name, 'strong'), nap.address && make('address', nap.address), nap.phone && !spot.querySelector('a[href^="tel:"]') && make('phone', nap.phone), nap.email && !spot.querySelector('a[href^="mailto:"]') && make('email', nap.email)].filter(Boolean)
+      const parts = [make('name', nap.name, 'strong'), nap.address && make('address', nap.address), nap.phone && !spot.querySelector('a[href^="tel:"]') && make('phone', nap.phone), nap.email && !spot.querySelector('a[href^="mailto:"]') && make('email', nap.email), nap.social && make('social', nap.social)].filter(Boolean)
       parts.forEach((node, index) => box.append(...(index ? [document.createElement('br')] : []), node))
       spot.append(box)
       added.push(box)
