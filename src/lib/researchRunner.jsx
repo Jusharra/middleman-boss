@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { loadCities } from './cities'
 import { useData } from './data'
 import { hqRequest } from './draftSync'
+import { searchWords } from './niches'
 import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, researchNotice } from './research'
 
 const Ctx = createContext(null)
@@ -59,7 +60,7 @@ export function ResearchProvider({ children }) {
         const [all, saved] = await Promise.all([loadCities(), read(id)])
         if (!saved.connected) throw new Error('Connect SerpApi on the Rankings page first')
         let { research } = saved
-        const keyword = typed || research.keyword || name
+        const keyword = typed || research.keyword || searchWords(name)
         const same = research.looked && research.keyword === keyword
         const done = allChecks(research).filter((item) => item.keyword === keyword).length
         const target = goal || (more ? done + RESEARCH_CITIES : RESEARCH_CITIES)

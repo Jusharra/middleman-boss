@@ -15,8 +15,18 @@ export function downloadCsv(filename, rows) {
   URL.revokeObjectURL(a.href)
 }
 
+// Excel can save a CSV in an older alphabet, which would turn dashes into odd marks.
+export async function csvText(file) {
+  const bytes = await file.arrayBuffer()
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { return new TextDecoder('windows-1252').decode(bytes) }
+}
+
 export function parseCsv(text) {
-  const lines = text.trim().split(/\r?\n/)
+  // A line break inside quotes belongs to its cell.
+  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/).reduce((all, line) => {
+    const open = all.length && all.at(-1).split('"').length % 2 === 0
+    return open ? [...all.slice(0, -1), `${all.at(-1)}\n${line}`] : [...all, line]
+  }, [])
   const split = (l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).slice(0, -1).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"'))
   const head = split(lines[0]).map((h) => h.trim())
   return lines.slice(1).filter(Boolean).map((l) => Object.fromEntries(split(l).map((v, i) => [head[i], v])))

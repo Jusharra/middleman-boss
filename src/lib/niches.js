@@ -44,3 +44,46 @@ export function lineup(niches, websites, goal) {
   const taken = slots.length + waiting.length
   return { slots: [...slots, ...waiting], sites: slots.length, waiting: waiting.length, open: Math.max(0, goal - taken), over: Math.max(0, taken - goal) }
 }
+
+// The words to look up in Google: no brackets, and one side of a slash, because nobody types those.
+export function searchWords(name) {
+  const clean = name.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim()
+  const parts = clean.split(/\s*\/\s*/).filter(Boolean)
+  return parts.find((part) => part.includes(' ')) || parts[0] || name
+}
+
+// "$1,500 – $6,000+" is 3750, the middle of the range. Used for sorting and as the usual job price.
+export function ticketOf(text) {
+  const found = [...String(text || '').matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k\b)?/gi)].slice(0, 2).map(([, number, k]) => Number(number.replace(/,/g, '')) * (k ? 1000 : 1))
+  return found.length ? Math.round(found.reduce((sum, n) => sum + n, 0) / found.length) : 0
+}
+
+// Reads a spreadsheet of niches. Headings are matched loosely, and only the niche's name has to be there.
+const HEADS = {
+  name: ['niche', 'nichename', 'service', 'servicename', 'name'],
+  industry: ['industry', 'industrycategory'],
+  category: ['tradecategory', 'trade', 'category', 'nichecategory'],
+  typical: ['typicalticket', 'ticket', 'averageticket', 'avgticket', 'usualjobprice', 'jobprice'],
+  note: ['note', 'notes', 'description', 'whyithitsthesweetspot', 'why'],
+}
+export const MAX_NICHES = 200
+const plain = (text) => String(text || '').toLowerCase().replace(/[^a-z]/g, '')
+export function nichesFromCsv(rows, niches) {
+  const taken = new Set(niches.map((n) => n.name.trim().toLowerCase()))
+  const fresh = []
+  const skipped = []
+  for (const row of rows) {
+    const cells = Object.fromEntries(Object.entries(row).map(([head, text]) => [plain(head), String(text ?? '').trim()]))
+    const get = (key) => HEADS[key].map((head) => cells[head]).find(Boolean) || ''
+    const name = get('name').slice(0, 80)
+    if (!name) continue
+    if (taken.has(name.toLowerCase())) { skipped.push(name); continue }
+    taken.add(name.toLowerCase())
+    // "Plumbing Trade" joins the Plumbing that is there already. A remark in brackets is kept in the note.
+    const remark = /\(([^)]*)\)/.exec(get('category'))?.[1] || ''
+    const category = get('category').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s+trade$/i, '').slice(0, 60)
+    const typical = get('typical').slice(0, 60)
+    fresh.push({ name, industry: get('industry').slice(0, 60), category, typical, ticket: ticketOf(typical), note: [get('note'), remark && `Trade: ${remark}.`].filter(Boolean).join('\n').slice(0, 5000) })
+  }
+  return { rows: fresh, skipped }
+}

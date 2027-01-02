@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import api from '../netlify/functions/airtable.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { shape } from '../netlify/lib/shape.js'
-import { CRITERIA, lineup, scoreOf, sortNiches } from '../src/lib/niches.js'
+import { CRITERIA, lineup, nichesFromCsv, scoreOf, searchWords, sortNiches, ticketOf } from '../src/lib/niches.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 let air
@@ -55,4 +55,26 @@ test('a niche can be moved, and deleted only when nothing uses it', async () => 
   assert.equal((await send({ action: 'deleteNiche', id: ids.niche })).status, 400)
   assert.equal((await send({ action: 'deleteNiche', id: spare })).status, 200)
   assert.deepEqual(air.tables.Niches.map((r) => r.id), [ids.niche])
+})
+
+test('a spreadsheet of niches comes in as drafts, and repeats are left out', async () => {
+  const sheet = [
+    { '#': '1', Niche: 'Concrete Leveling (Mudjacking)', Industry: 'home services', 'Trade / Category': 'Plumbing Trade', 'Typical Ticket': '$1,500 – $6,000+', 'Why It Hits the Sweet Spot': 'Few sites' },
+    { Niche: 'porta potty' }, { Niche: 'Concrete leveling (mudjacking)' }, { Niche: '' },
+    { Niche: 'Cleanouts', 'Trade / Category': 'Hauling (not a licensed trade)', Note: 'Urgent' },
+  ]
+  const { rows, skipped } = nichesFromCsv(sheet, shape(air.tables).niches)
+  assert.deepEqual(skipped, ['porta potty', 'Concrete leveling (mudjacking)'])
+  assert.deepEqual(rows[1], { name: 'Cleanouts', industry: '', category: 'Hauling', typical: '', ticket: 0, note: 'Urgent\nTrade: not a licensed trade.' })
+  assert.equal((await send({ action: 'importNiches', rows })).status, 200)
+  const [one, two] = shape(air.tables).niches.slice(-2)
+  assert.deepEqual([one.name, one.industry, one.category, one.typical, one.ticket, one.note, one.status], ['Concrete Leveling (Mudjacking)', 'Home Services', 'Plumbing', '$1,500 – $6,000+', 3750, 'Few sites', 'Researching'])
+  assert.equal(two.name, 'Cleanouts')
+  assert.equal((await send({ action: 'importNiches', rows })).status, 400)
+  for (const bad of [[], 'x', Array(201).fill({ name: 'a' })]) assert.equal((await send({ action: 'importNiches', rows: bad })).status, 400)
+})
+
+test('ticket ranges and search words', () => {
+  assert.deepEqual(['$400 – $10,000+', '$700 – $2,000+ / event', '$1.5k', 'varies', ''].map(ticketOf), [5200, 1350, 1500, 0, 0])
+  assert.deepEqual(['Concrete Leveling (Polyfoam / Mudjacking)', 'Biohazard / Trauma Cleanup', 'Mold Remediation', 'Estate Cleanouts / Hoarding Junk Removal'].map(searchWords), ['Concrete Leveling', 'Trauma Cleanup', 'Mold Remediation', 'Estate Cleanouts'])
 })
