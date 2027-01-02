@@ -1,4 +1,6 @@
 // Reads public web pages the way a visitor gets them: the owner's own websites, and the businesses on Google's page one.
+import { lookup } from 'node:dns/promises'
+import { BlockList } from 'node:net'
 import { parse } from 'parse5'
 import { changesBetween, plainPath, sharedTerms } from '../../src/lib/seoPlan.js'
 
@@ -13,6 +15,20 @@ const bare = (name) => name.replace(/^www\./, '').toLowerCase()
 // Only ordinary public https websites, never an IP address or a name inside a private network.
 export const isPublic = (url) => url.protocol === 'https:' && !url.username && !url.port && /^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/i.test(url.hostname) && !/\.(?:local|localhost|internal|intranet|lan|home|corp|test)$/i.test(url.hostname)
 
+// A public name can still point inside a private network, so the addresses behind it are checked too.
+const closed = new BlockList()
+for (const [net, size] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) closed.addSubnet(net, size, 'ipv4')
+const open6 = new BlockList()
+open6.addSubnet('2000::', 3, 'ipv6')
+for (const [net, size] of [['2001::', 32], ['2001:db8::', 32], ['2002::', 16]]) closed.addSubnet(net, size, 'ipv6')
+export const isOpenAddress = ({ address, family }) => family === 4 ? !closed.check(address, 'ipv4') : open6.check(address, 'ipv6') && !closed.check(address, 'ipv6')
+let find = (name) => lookup(name, { all: true })
+export const useLookup = (fake) => { find = fake }
+async function leadsOutside(url) {
+  const found = await find(url.hostname)
+  return found.length > 0 && found.every(isOpenAddress)
+}
+
 async function textOf(res) {
   const chunks = []
   let size = 0
@@ -24,7 +40,7 @@ async function textOf(res) {
 export async function getPage(address, { hosts, until = Date.now() + EACH, kind = /html/ } = {}) {
   let url = new URL(address)
   for (let hop = 0; hop < 4; hop++) {
-    if (!isPublic(url) || (hosts && !hosts.includes(bare(url.hostname)))) return null
+    if (!isPublic(url) || (hosts && !hosts.includes(bare(url.hostname))) || !await leadsOutside(url)) return null
     const res = await fetch(url, { headers: HEADERS, redirect: 'manual', signal: AbortSignal.timeout(Math.max(1, Math.min(EACH, until - Date.now()))) })
     const next = res.status >= 300 && res.status < 400 && res.headers.get('location')
     if (next) { url = new URL(next, url); continue }

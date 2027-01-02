@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import api from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
-import { getPage, isPublic, readHtml, readSite } from '../netlify/lib/siteRead.js'
+import { getPage, isOpenAddress, isPublic, readHtml, readSite, useLookup } from '../netlify/lib/siteRead.js'
 import { useStore, writeResearch, writeSeen } from '../netlify/lib/siteStore.js'
 import { roomFor } from '../src/lib/rankings.js'
 import { changesBetween, effects, movesFor, pageFor, planFor, serviceText, sharedTerms, targetsFor, visible } from '../src/lib/seoPlan.js'
@@ -13,6 +13,7 @@ const kid = 'rec' + 'K'.repeat(14)
 const html = (title, h1, body = '', head = '') => `<!doctype html><html><head><title>${title}</title>${head}</head><body><header><nav><a href="/">Home</a><a href="/fargo-nd/">Fargo</a></nav></header><main><h1>${h1}</h1>${body}</main><footer><a href="tel:7015550100">Call</a></footer><script>var hidden = 'words'</script></body></html>`
 let web, air
 beforeEach(() => {
+  useLookup(async () => [{ address: '93.184.215.14', family: 4 }])
   Object.assign(process.env, { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 's', ADMIN_GITHUB_USERS: 'boss', SESSION_SECRET: 'x'.repeat(32), AIRTABLE_TOKEN: 't', AIRTABLE_BASE_ID: 'b' })
   const stores = new Map()
   useStore((name) => { const box = stores.get(name) || stores.set(name, new Map()).get(name); return { get: async (key) => box.has(key) ? JSON.parse(box.get(key)) : null, setJSON: async (key, value) => { box.set(key, JSON.stringify(value)) }, delete: async (key) => { box.delete(key) } } })
@@ -51,6 +52,12 @@ test('only public https pages are opened, at every redirect', async () => {
   for (const address of ['http://a.example/', 'https://127.0.0.1/', 'https://[::1]/', 'https://localhost/', 'https://2130706433/', 'https://db.internal/', 'https://a.example:8443/', 'https://u:p@a.example/']) assert.equal(isPublic(new URL(address)), false, address)
   web['https://go.example/'] = new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest' } })
   assert.equal(await getPage('https://go.example/'), null)
+  for (const address of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '192.168.1.1', '172.20.0.1']) assert.equal(isOpenAddress({ address, family: 4 }), false, address)
+  for (const address of ['::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1']) assert.equal(isOpenAddress({ address, family: 6 }), false, address)
+  assert.ok(isOpenAddress({ address: '2606:4700::1111', family: 6 }))
+  assert.ok(await getPage('https://heros.example/'))
+  useLookup(async () => [{ address: '93.184.215.14', family: 4 }, { address: '10.0.0.5', family: 4 }])
+  assert.equal(await getPage('https://heros.example/'), null)
 })
 
 test('the page about the service and city is found, and the plan says what is missing', async () => {
