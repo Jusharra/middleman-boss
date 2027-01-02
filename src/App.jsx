@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
+import { ResearchProvider } from './lib/researchRunner'
 import Layout from './components/Layout'
 import { GoogleDriveConnectionProvider } from './components/GoogleDriveConnection'
 import Login from './pages/Login'
@@ -34,6 +35,7 @@ function Gate() {
   if (!user) return <Login />
   return (
     <DataProvider>
+      <ResearchProvider>
       <GoogleDriveConnectionProvider>
       <Routes>
         <Route element={<Layout />}>
@@ -62,6 +64,7 @@ function Gate() {
         </Route>
       </Routes>
       </GoogleDriveConnectionProvider>
+      </ResearchProvider>
     </DataProvider>
   )
 }

@@ -59,3 +59,12 @@ export function summaryOf(emails) {
     now.Waiting.length && `waiting on ${many(now.Waiting.length, 'answer', 'answers')}`,
   ].filter(Boolean).map((s) => s[0].toUpperCase() + s.slice(1)).join('. ') || 'Nothing new'
 }
+
+const same = (a, b) => { const [x, y] = [a, b].map((text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()); return Boolean(x) && x === y }
+// The inbox a website belongs to: one named after the site, then after its niche, then after its trade, so a Plumbing inbox
+// covers a water heater site. The main business inbox is never a guess.
+export function inboxFor({ name = '', niches = [] }, inboxes) {
+  const open = inboxes.filter((inbox) => !isMain(inbox.service))
+  const named = (words) => open.find((inbox) => words.some((word) => same(inbox.service, word)))
+  return named([name]) || named(niches.map((niche) => niche?.name)) || named(niches.map((niche) => niche?.category)) || null
+}

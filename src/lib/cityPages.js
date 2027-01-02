@@ -8,7 +8,7 @@ const clean = (value) => String(value ?? '').trim()
 // The launch city's own pages: home, the area page, every service page and any other page. Everything else belongs to an added city.
 export const LAUNCH = 'launch'
 export const launchCity = (draft) => ({ facts: [], ...draft.launch, id: LAUNCH, city: draft.city, state: draft.state })
-const isLaunch = (page) => page.id === 'home' || page.id === 'city' || page.group === 'service' || page.group === 'extra'
+const isLaunch = (page) => page.id === 'home' || page.id === 'city' || page.group === 'service' || page.group === 'extra' || page.group === 'article'
 
 export const cityPages = (draft, locationId) => generatedPages(draft)
   .filter((page) => locationId === LAUNCH ? isLaunch(page) : page.id === locationId || page.locationId === locationId)
@@ -113,7 +113,8 @@ export function copyRequest(draft, location, pages) {
     site: clean(draft.name), keyword: clean(draft.keyword),
     brand: brandFacts(draft.brand).map(([label, text]) => `${label}: ${text}`).join('\n').slice(0, 3000),
     city: location.city, state: location.state, areas: location.areas || '', notes: location.notes || '',
-    pages: pages.map((page) => ({ id: page.id, role: page.id === 'home' ? 'home' : page.service ? 'service' : page.extra ? 'topic' : 'area', heading: page.heading.slice(0, 240), service: (page.service || page.extra)?.title || '', about: (page.service || page.extra)?.text || '' })),
+    pages: pages.map((page) => ({ id: page.id, role: page.group === 'article' ? 'guide' : page.id === 'home' ? 'home' : page.service ? 'service' : page.extra ? 'topic' : 'area', heading: page.heading.slice(0, 240), service: (page.service || page.extra)?.title || '', about: page.extra?.kind === 'article' ? draft.services.find((item) => item.id === page.extra.serviceId)?.title || '' : (page.service || page.extra)?.text || '' })),
+    pages_here: draft.services.map((item) => String(item.title).slice(0, 120)),
     searches: (draft.searches || []).slice(0, 30).map((text) => String(text).slice(0, 160)),
     // Openings already used, so the next pages start differently.
     avoid: generatedPages(draft).filter((page) => page.group && !wanted.has(page.id))
@@ -204,8 +205,11 @@ function proofTwins(draft, pages) {
 }
 
 // What goes live: the home page, plus every page that has its own writing. Empty pages wait.
-export const launchPages = (draft) => publishablePages(draft)
-  .filter((page) => !page.group || clean(draft.pageContent?.[page.id]?.intro))
+export function launchPages(draft) {
+  const pages = publishablePages(draft).filter((page) => !page.group || clean(draft.pageContent?.[page.id]?.intro))
+  // The list of guides waits until there is a guide on it.
+  return pages.some((page) => page.group === 'article') ? pages : pages.filter((page) => page.id !== 'guides')
+}
 
 // What stops a site from going live, and what is only worth knowing.
 export function launchCheck(draft) {

@@ -6,7 +6,7 @@ import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
-import { nextSteps, nicheRules, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
+import { citiesToCheck, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
@@ -72,7 +72,7 @@ test('the score follows the owner\'s rules and says when page one is still unkno
   assert.equal(scoreCity({ home, area, plan: 'several', interest: 100, room: 0 }).score, 50)
   assert.equal(ruleFor('Pest control', 'LA')[0], 'skip')
   assert.equal(ruleFor('Sewer line', 'LA'), null)
-  assert.deepEqual(nicheRules({ urgency: 'Emergency', scores: { partners: 2 } }).map(([, answer]) => answer), ['yes', 'yes', 'no', 'unknown'])
+  assert.deepEqual(nicheRules({ name: 'Mobile dog grooming', urgency: 'Emergency', scores: { partners: 2 } }).map(([, answer]) => answer), ['yes', 'yes', 'yes', 'no', 'unknown'])
 })
 
 test('research needs a sign-in, a real niche and SerpApi, and is saved', async () => {
@@ -113,4 +113,26 @@ test('a rank check keeps page one and turns it into next steps', async () => {
   assert.match(steps, /Reddit is on page 1/)
   assert.ok(opportunity({ ...k, position: 12 }) > opportunity(k))
   assert.deepEqual(nextSteps({ keyword: 'x', features: [], checked: '' }), [])
+})
+
+test('a niche researched by itself is remembered, and the bell shows it until it is opened', async () => {
+  await connect()
+  const job = (state, extra) => call(research, '/api/campaign-research', { action: 'job', niche: ids.niche, state, ...extra })
+  assert.equal((await job('nope')).status, 400)
+  assert.equal((await job('running')).data.jobs[ids.niche].state, 'running')
+  const found = (await call(research, '/api/campaign-research', look)).data.research
+  const [home, ...others] = firstCities(rankCities(all, { research: found, name: 'Sewer line' }))
+  assert.deepEqual([home.state, new Set(others.map((city) => city.state)).size], ['SC', 4])
+  assert.ok(citiesToCheck(rankCities(all, { research: found, name: 'Pest control' }), 400).every((city) => city.state !== 'LA'))
+  await call(research, '/api/campaign-research', { ...look, action: 'check', city: home.city, state: home.state })
+  const niche = { id: ids.niche, name: 'Sewer line' }
+  const { jobs } = (await job('done')).data
+  const notice = researchNotice(niche, jobs[ids.niche])
+  assert.equal(notice.title, 'Research ready: Sewer line')
+  assert.match(notice.body, new RegExp(`${home.city}, SC.*1 keyword idea`))
+  assert.equal(notice.to, `/campaigns/${ids.niche}`)
+  assert.match(researchNotice(niche, (await job('stopped', { problem: 'No searches left' })).data.jobs[ids.niche]).body, /^No searches left\./)
+  assert.equal(researchNotice(niche, { state: 'running' }), null)
+  assert.deepEqual((await job('seen')).data.jobs, {})
+  assert.deepEqual((await call(research, '/api/campaign-research?jobs=1')).data.jobs, {})
 })

@@ -1,19 +1,20 @@
 // Website forms run on Netlify Forms. Netlify keeps every request, emails it, and passes it to HQ, which adds it to Clients as a new lead.
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { create, list, update } from './airtable.js'
+import { create, list } from './airtable.js'
+import { inboxFor } from '../../src/lib/inbox.js'
 import { SiteError } from './siteRepo.js'
 import { claimRequest, readForms, releaseRequest, writeForms } from './siteStore.js'
 
-const EMAIL_ROW = 'Website request email'
 const EVENT = 'submission_created'
 const FORMS = /^[^\s@<>"']{1,100}@[^\s@<>"']+\.[^\s@<>"'.]{2,}$/
 export const isEmail = (value) => typeof value === 'string' && value.length <= 200 && FORMS.test(value)
 
-const emailRow = async () => (await list('Connections')).find((row) => row.fields.Name === EMAIL_ROW)
-export const readEmail = async () => (await emailRow())?.fields.Key || ''
-async function saveEmail(email) {
-  const there = await emailRow()
-  await (there ? update('Connections', there.id, { Key: email }) : create('Connections', [{ Name: EMAIL_ROW, Key: email }]))
+// The inboxes from the Outreach page. Each website's requests go to the inbox of its own service, never to one shared address.
+const readInboxes = async () => (await list('Inboxes')).filter((row) => row.fields.Mailbox && row.fields.Password).map(({ fields: f }) => ({ mailbox: f.Mailbox, service: f.Service || '' }))
+const nicheOf = ({ fields: f }) => ({ name: f.Niche, category: f.Category })
+export async function matchedEmail({ name, nicheIds = [] }) {
+  const [inboxes, niches] = await Promise.all([readInboxes(), list('Niches')])
+  return inboxFor({ name, niches: niches.filter((row) => nicheIds.includes(row.id)).map(nicheOf) }, inboxes)?.mailbox || ''
 }
 
 // The address Netlify sends requests to carries a key that only HQ can make, so nobody else can add leads.
@@ -27,10 +28,9 @@ const requestUrl = (origin, netlifyId) => `${process.env.URL || origin}/api/form
 // New Netlify projects ignore forms until this is switched on. It has to happen before the pages go up.
 export const allowForms = (netlify, netlifyId) => netlify(`/sites/${netlifyId}`, { method: 'PATCH', body: JSON.stringify({ processing_settings: { ignore_html_forms: false } }) })
 
-// Makes sure requests reach HQ and the right email address. `own` is an address just for this website.
+// Makes sure requests reach HQ and the right email address. `email` is this website's own address.
 // HQ only removes an email notification that it made itself.
-export async function connectForms(netlify, netlifyId, { origin, own = '' }) {
-  const email = own || await readEmail()
+export async function connectForms(netlify, netlifyId, { origin, email = '' }) {
   const before = await readForms(netlifyId) || {}
   const hooks = (await netlify(`/hooks?site_id=${netlifyId}`)).filter((hook) => hook.event === EVENT)
   const add = (type, data) => netlify(`/hooks?site_id=${netlifyId}`, { method: 'POST', body: JSON.stringify({ site_id: netlifyId, type, event: EVENT, data }) })
@@ -38,14 +38,14 @@ export async function connectForms(netlify, netlifyId, { origin, own = '' }) {
   const url = requestUrl(origin, netlifyId)
   if (!hooks.some((hook) => hook.type === 'url' && hook.data?.url === url && !hook.disabled)) await add('url', { url })
 
-  const state = { on: true, own, email, emailHook: before.emailHook || '' }
+  const state = { on: true, email, emailHook: before.emailHook || '' }
   let warning = ''
   const sameEmail = (hook) => hook.type === 'email' && hook.data?.email?.toLowerCase() === email.toLowerCase()
   if (email && !hooks.some(sameEmail)) {
     try { state.emailHook = (await add('email', { email })).id } catch (error) {
       if (error.status !== 422) throw error
       state.email = before.email || ''
-      warning = `Netlify did not accept ${email} for requests. Use the email you sign in to Netlify with, or add this one to your Netlify team. Requests still reach Clients.`
+      warning = `Netlify did not accept ${email} for requests. Look for a Confirm email from Netlify in that inbox, or add the address to your Netlify team, then save again. Requests still reach Clients.`
     }
   }
   // The old address stops only once the new one is in place.
@@ -62,45 +62,31 @@ const host = (value) => String(value || '').replace(/^https?:\/\/(www\.)?/i, '')
 
 // Every website in HQ with the Netlify project behind it, also when its project ID was never typed in.
 async function projects(netlify) {
-  const [sites, all] = await Promise.all([list('Sites'), netlify('/sites?per_page=100')])
+  const [sites, niches, inboxes, all] = await Promise.all([list('Sites'), list('Niches'), readInboxes(), netlify('/sites?per_page=100')])
   return sites.map((row) => {
     const f = row.fields
     const hosts = [f['Custom Domain'], f['Netlify URL']].map(host).filter(Boolean)
     const netlifyId = f['Netlify Site ID'] || all.find((item) => [item.custom_domain, item.url, item.ssl_url, `${item.name}.netlify.app`].some((name) => name && hosts.includes(host(name))))?.id || ''
-    return { id: row.id, name: f['Site Name'] || 'Website', netlifyId }
+    const name = f['Site Name'] || 'Website'
+    return { id: row.id, name, netlifyId, match: inboxFor({ name, niches: niches.filter((niche) => niche.fields.Site?.includes(row.id)).map(nicheOf) }, inboxes)?.mailbox || '' }
   })
 }
 
 export async function formsOverview(netlify) {
-  return Promise.all((await projects(netlify)).map(async ({ id, name, netlifyId }) => {
-    if (!netlifyId) return { id, name, found: false }
+  return Promise.all((await projects(netlify)).map(async ({ id, name, netlifyId, match }) => {
+    if (!netlifyId) return { id, name, match, found: false }
     try {
       const [forms, state] = await Promise.all([netlify(`/sites/${netlifyId}/forms`), readForms(netlifyId)])
-      return { id, name, found: true, forms: forms.length, requests: forms.reduce((sum, form) => sum + (form.submission_count || 0), 0), on: Boolean(state?.on), email: state?.email || '' }
-    } catch { return { id, name, found: false } }
+      return { id, name, match, found: true, forms: forms.length, requests: forms.reduce((sum, form) => sum + (form.submission_count || 0), 0), on: Boolean(state?.on), email: state?.email || '' }
+    } catch { return { id, name, match, found: false } }
   }))
 }
 
-export async function turnOn(netlify, siteId, origin) {
+// Connects one website's forms to HQ and to its own address. An empty address means Clients only.
+export async function setRequests(netlify, siteId, email, origin) {
   const site = (await projects(netlify)).find((item) => item.id === siteId)
   if (!site?.netlifyId) throw new SiteError('HQ could not find this website in your Netlify account.')
-  return connectForms(netlify, site.netlifyId, { origin, own: (await readForms(site.netlifyId))?.own })
-}
-
-// Saves the address and moves every website that uses it. A website with its own address keeps it.
-export async function changeEmail(netlify, email, origin) {
-  await saveEmail(email)
-  if (!netlify) return []
-  const warnings = []
-  for (const { name, netlifyId } of await projects(netlify)) {
-    const state = netlifyId && await readForms(netlifyId)
-    if (!state?.on || state.own) continue
-    try {
-      const { warning } = await connectForms(netlify, netlifyId, { origin })
-      if (warning) return [warning]
-    } catch { warnings.push(`${name} still uses the old address. Save again in a minute.`) }
-  }
-  return warnings
+  return connectForms(netlify, site.netlifyId, { origin, email })
 }
 
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

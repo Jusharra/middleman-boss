@@ -2,26 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ExternalLink, HelpCircle, X } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge, Drawer, PageHead } from '../components/ui'
-import { areaOf, loadCities, nearby } from '../lib/cities'
+import { loadCities, nearby } from '../lib/cities'
 import { useData } from '../lib/data'
-import { hqRequest } from '../lib/draftSync'
-import { PLANS, nicheRules, readPageOne, roomLabel, ruleFor, scoreCity } from '../lib/research'
+import { PLANS, RESEARCH_CITIES as TOP, RESEARCH_SEARCHES, citiesToCheck, nicheRules, rankCities, roomLabel } from '../lib/research'
+import { blankResearch, useResearch } from '../lib/researchRunner'
 
-const blank = { keyword: '', looked: '', states: {}, ideas: [], checks: {} }
-const TOP = 5
 const near = (n) => n.toLocaleString()
 const key = (city, keyword) => `${city.city}, ${city.state}|${keyword.toLowerCase()}`
-
-// Made-up results, only for the shared demo.
-function samplePage(keyword, { city, state }) {
-  const seed = [...`${city}${keyword}`].reduce((sum, letter) => sum + letter.charCodeAt(0), 0)
-  const title = (index) => (seed + index) % 4 === 0 ? `${keyword} in ${city}, ${state}` : `Sample business ${index + 1}`
-  const sites = ['https://www.yelp.com/search', 'https://www.reddit.com/r/sample', 'https://www.angi.com/sample', 'https://www.youtube.com/watch']
-  return readPageOne({
-    organic_results: Array.from({ length: 9 }, (_, index) => (seed + index) % 3 === 0 ? { title: 'Sample listing', link: sites[(seed + index) % 4] } : { title: title(index), link: `https://sample${index}.example` }),
-    local_results: { places: [{ reviews: seed % 200 }, { reviews: 40 }] }, related_questions: [{ question: `How much does ${keyword.toLowerCase()} cost?` }], related_searches: [{ query: `${keyword.toLowerCase()} near me` }, { query: `emergency ${keyword.toLowerCase()}` }],
-  }, { keyword, city, state })
-}
 
 function Room({ room }) {
   const [label, tone] = roomLabel(room)
@@ -69,7 +56,8 @@ export default function CampaignResearch() {
   const { niches, live } = useData()
   const niche = niches.find((item) => item.id === nicheId)
   const [all, setAll] = useState(null)
-  const [data, setData] = useState({ research: blank, connected: !live })
+  const { now, jobs, fresh, read, ask, mark, start } = useResearch()
+  const [data, setData] = useState({ research: blankResearch, connected: !live })
   const [typed, setTyped] = useState(null)
   const [plan, setPlan] = useState('several')
   const [state, setState] = useState('')
@@ -78,29 +66,32 @@ export default function CampaignResearch() {
   const [openAt, setOpenAt] = useState('')
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  const running = now[nicheId]
+  const ended = jobs[nicheId]?.state
   const { research } = data
   const keyword = (typed ?? (research.keyword || niche?.name || '')).trim()
 
   useEffect(() => { loadCities().then(setAll, () => setErr('HQ could not load the list of cities. Reload the page.')) }, [])
-  useEffect(() => { if (live && nicheId) hqRequest(`/api/campaign-research?niche=${nicheId}&plan=1`).then(setData, (failure) => setErr(failure.message)) }, [live, nicheId])
+  // Reads again when research ends, for the searches left this month.
+  useEffect(() => { if (nicheId) read(nicheId).then(setData, (failure) => setErr(failure.message)) }, [nicheId, read, ended])
+  useEffect(() => { if (fresh[nicheId]) setData((old) => ({ ...old, research: fresh[nicheId] })) }, [fresh, nicheId])
+  // Opening the niche clears its notification. A problem stays on this page until the next try.
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    if (ended === 'running') setProblem('')
+    if (!['done', 'stopped'].includes(ended)) return
+    if (ended === 'stopped') setProblem(jobs[nicheId].problem)
+    mark(nicheId, 'seen').catch(() => {})
+  }, [ended, nicheId, mark, jobs])
 
-  const rows = useMemo(() => {
-    if (!all) return []
-    const best = {}
-    for (const item of Object.values(research.checks)) { const name = `${item.city}, ${item.state}`; if (item.room !== null && !(best[name] >= item.room)) best[name] = item.room }
-    return Object.values(all).flat().filter((home) => home.people >= PLANS[plan].min && home.people <= PLANS[plan].max).map((home) => {
-      const area = areaOf(all, home)
-      const room = best[`${home.city}, ${home.state}`]
-      return { home, area, room, rule: ruleFor(niche?.name, home.state), ...scoreCity({ home, area, plan, interest: Object.keys(research.states).length ? research.states[home.state] ?? 0 : null, room }) }
-    }).sort((a, b) => Number(a.rule?.[0] === 'skip') - Number(b.rule?.[0] === 'skip') || Number(b.final) - Number(a.final) || b.score - a.score || b.home.people - a.home.people)
-  }, [all, research, plan, niche])
+  const rows = useMemo(() => all ? rankCities(all, { research, name: niche?.name, plan }) : [], [all, research, plan, niche])
 
   if (!niche) return <div className="card"><p>Niche not found.</p><Link className="link" to="/campaigns">Back to Campaigns</Link></div>
 
   const shown = rows.filter(({ home }) => (!state || home.state === state) && (!find || home.city.toLowerCase().includes(find.trim().toLowerCase())))
   const open = rows.find(({ home }) => `${home.city}, ${home.state}` === openAt)
-  const canCheck = data.connected && !!keyword
-  const next = shown.filter((row) => row.room === undefined && row.rule?.[0] !== 'skip').slice(0, TOP)
+  const canCheck = data.connected && !!keyword && !running
+  const next = citiesToCheck(shown)
   const spent = (searches) => setData((old) => old.left === undefined ? old : { ...old, left: Math.max(0, old.left - searches) })
 
   async function look(event) {
@@ -108,11 +99,8 @@ export default function CampaignResearch() {
     setErr('')
     setBusy('look')
     try {
-      if (live) {
-        const { research: saved } = await hqRequest('/api/campaign-research', { action: 'look', niche: nicheId, keyword })
-        setData((old) => ({ ...old, research: saved }))
-        spent(2)
-      } else setData((old) => ({ ...old, research: { ...old.research, keyword, looked: 'sample', states: Object.fromEntries(Object.keys(all).map((code, index) => [code, 30 + (index * 37) % 70])), ideas: ['near me', 'cost', 'repair', 'company'].map((end) => `${keyword.toLowerCase()} ${end}`) } }))
+      await ask(nicheId, { action: 'look', keyword })
+      spent(2)
       setTyped(null)
     } catch (failure) { setErr(failure.message) } finally { setBusy('') }
   }
@@ -123,11 +111,8 @@ export default function CampaignResearch() {
     try {
       for (const [index, { city, state: code }] of homes.entries()) {
         setBusy(`Checking ${index + 1} of ${homes.length}…`)
-        if (live) {
-          const { research: saved } = await hqRequest('/api/campaign-research', { action: 'check', niche: nicheId, keyword: words, city, state: code })
-          setData((old) => ({ ...old, research: saved }))
-          spent(1)
-        } else setData((old) => ({ ...old, research: { ...old.research, checks: { ...old.research.checks, [key({ city, state: code }, words)]: samplePage(words, { city, state: code }) } } }))
+        await ask(nicheId, { action: 'check', keyword: words, city, state: code })
+        spent(1)
       }
     } catch (failure) { setErr(failure.message) } finally { setBusy('') }
   }
@@ -135,9 +120,12 @@ export default function CampaignResearch() {
   return <>
     <Link className="website-back" to="/campaigns"><ArrowLeft size={16} /> Campaigns</Link>
     <PageHead title={niche.name} sub="Find the cities where this niche has room to rank, then build the site from there.">{!live && <Badge tone="gold">Sample data</Badge>}</PageHead>
+    {running && <div className="card" role="status"><h3>Researching now</h3><p className="muted">{running}. You can use other pages. The bell tells you when it is done. If you close HQ, it carries on next time you open it.</p></div>}
+    {problem && !running && <div className="err" role="alert">Research stopped. {problem}.</div>}
+    {!running && data.connected && !research.looked && <div className="card rowline"><span><b>Not researched yet</b><small>Keywords, interest by state, and page one in the best {TOP} cities. Uses {RESEARCH_SEARCHES} searches.</small></span><button className="btn" disabled={!all || !!busy} onClick={() => start(niche, keyword)}>Research this niche</button></div>}
     <div className="grid2">
       <div className="card"><h3>Does this niche fit your rules?</h3>
-        {nicheRules(niche).map(([label, answer, why]) => <div className="rowline" key={label}><span>{label}<small>{answer === 'unknown' ? 'Not scored yet. Score it under Edit on Campaigns' : why}</small></span>{marks[answer]}</div>)}
+        {nicheRules(niche).map(([label, answer, why]) => <div className="rowline" key={label}><span>{label}<small>{answer === 'unknown' && label === 'They come to the customer' ? 'HQ can\'t tell from the name. It fits if the provider goes to the customer' : answer === 'unknown' ? 'Not scored yet. Score it under Edit on Campaigns' : why}</small></span>{marks[answer]}</div>)}
       </div>
       <form className="card form" onSubmit={look}><h3>What customers search for</h3>
         <label>Main keyword<input required maxLength={80} value={typed ?? (research.keyword || niche.name)} onChange={(event) => setTyped(event.target.value)} /></label>
@@ -154,7 +142,7 @@ export default function CampaignResearch() {
       <select aria-label="Kind of campaign" value={plan} onChange={(event) => { setPlan(event.target.value); setCount(20) }}>{Object.entries(PLANS).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}</select>
       <select aria-label="State" value={state} onChange={(event) => setState(event.target.value)}><option value="">All states</option>{Object.keys(all || {}).map((code) => <option key={code}>{code}</option>)}</select>
       <input aria-label="Find a city" placeholder="Find a city" value={find} onChange={(event) => setFind(event.target.value)} />
-      {next.length > 0 && <button className="btn" disabled={!canCheck || !!busy} onClick={() => check(next.map(({ home }) => home))}>{busy && busy !== 'look' ? busy : `Check page one for ${next.length === 1 ? 'this city' : `the top ${next.length}`} (${next.length} ${next.length === 1 ? 'search' : 'searches'})`}</button>}
+      {next.length > 0 && <button className="btn" disabled={!canCheck || !!busy} onClick={() => check(next)}>{busy && busy !== 'look' ? busy : `Check page one for ${next.length === 1 ? 'this city' : `the top ${next.length}`} (${next.length} ${next.length === 1 ? 'search' : 'searches'})`}</button>}
     </div>
     <p className="muted">{PLANS[plan].help}. Cities you checked come first. Open one to see its towns, keywords and page one.</p>
     <div className="card tablecard"><table>

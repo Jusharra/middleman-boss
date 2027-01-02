@@ -5,9 +5,11 @@ import { Modal } from './ui'
 import { loadCities, nearby } from '../lib/cities'
 import { addTowns, cityWork, launchCheck, LOCATION_TARGET } from '../lib/cityPages'
 import { hqRequest } from '../lib/draftSync'
+import { articlesOf } from '../lib/articles'
 import { addPlan, planFor } from '../lib/nichePlans'
 import { brandFacts } from '../lib/siteGenerator'
 import { useData } from '../lib/data'
+import { inboxFor } from '../lib/inbox'
 
 const demo = import.meta.env.MODE === 'preview'
 
@@ -58,9 +60,9 @@ function Step({ done, title, children }) {
 }
 
 export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow, conflict }) {
-  const { load } = useData()
+  const { load, inboxes } = useData()
+  const email = draft.requestEmail || inboxFor({ name: draft.name, niches: [niche] }, inboxes)?.mailbox || ''
   const [connected, setConnected] = useState(null)
-  const [email, setEmail] = useState('')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -68,7 +70,7 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
   const [result, setResult] = useState(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useEffect(() => { if (!demo) hqRequest('/api/site-publish').then((data) => { if (alive.current) { setConnected(data.connected); setEmail(data.email) } }, () => {}) }, [])
+  useEffect(() => { if (!demo) hqRequest('/api/site-publish').then((data) => { if (alive.current) setConnected(data.connected) }, () => {}) }, [])
 
   const { pages, stops, notes } = launchCheck(draft)
   const work = cityWork(draft)
@@ -121,6 +123,10 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
         <button type="button" className="builder-jump" onClick={() => go('locations')}>{cities < LOCATION_TARGET ? 'Add nearby cities' : 'See or change them'}</button>
         <button type="button" className="builder-jump" onClick={() => go('extra')}>Add any other page</button>
       </Step>
+      <Step done={articlesOf(draft).length >= 5} title={`Plan the guides (${articlesOf(draft).length})`}>
+        <p className="muted">Answers to the longer questions people type into Google.</p>
+        <button type="button" className="builder-jump" onClick={() => go('articles')}>Choose guides</button>
+      </Step>
       <Step done={brandFacts(draft.brand).length >= 3} title="Fill in the brand facts">
         <p className="muted">True details about the business, so this site does not read like any other.</p>
         <button type="button" className="builder-jump" onClick={() => go('brand')}>Open brand facts</button>
@@ -128,11 +134,12 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
       <Step done={!empty && !facts} title="Write the pages and check the facts">
         <p className="muted">{empty ? `${empty} ${empty === 1 ? 'page' : 'pages'} to write` : 'All written'}{facts ? `, ${facts} ${facts === 1 ? 'fact' : 'facts'} to check` : ''}.</p>
         <button type="button" className="builder-jump" onClick={() => go('write')}>{empty ? 'Write pages' : 'Check them'}</button>
+        <button type="button" className="builder-jump" onClick={() => go('seo')}>SEO check</button>
       </Step>
       <Step title="Publish">
         {stops.length > 0 && <><p className="muted">Needed first:</p><ul>{stops.map((item) => <li key={item.text}>{jump(item)}</li>)}</ul></>}
         {notes.length > 0 && <><p className="muted">Good to know:</p><ul>{notes.map((item) => <li key={item.text}>{jump(item)}</li>)}</ul></>}
-        <p className="muted">{draft.requestEmail || email ? `Form requests go to ${draft.requestEmail || email} and to Clients.` : 'Form requests go to Clients. Add an email to get them there too.'} <button type="button" className="builder-jump" onClick={() => go('tracking')}>Change</button></p>
+        <p className="muted">{email ? `Form requests go to ${email} and to Clients.` : 'Form requests go to Clients. There is no Outreach inbox for this service yet, so no email gets them.'} <button type="button" className="builder-jump" onClick={() => go('tracking')}>Change</button></p>
         {demo ? <p className="muted">Publishing works in the real HQ, not in this demo.</p> : connected === false
           ? <form className="form" onSubmit={connect}>
             <p className="muted">Connect Netlify once. In Netlify, open <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noreferrer">Personal access tokens</a>, press New access token, and paste it here. HQ stores it encrypted.</p>

@@ -3,11 +3,13 @@
 //   GET  /api/campaign-research?niche=<record id>  -> what is saved, and the searches left this month
 //   POST /api/campaign-research { action: 'look', niche, keyword }               -> 2 searches: interest by state, and keyword ideas
 //   POST /api/campaign-research { action: 'check', niche, keyword, city, state } -> 1 search: who is on page one there
+//   GET  /api/campaign-research?jobs=1            -> niches being researched, and results not opened yet
+//   POST /api/campaign-research { action: 'job', niche, state, problem } -> running, done, stopped, or seen
 import { AirtableError, configured, list } from '../lib/airtable.js'
 import { readKey } from '../lib/rankings.js'
 import { SerpError, account, pageOne, stateInterest, suggestions } from '../lib/serp.js'
 import { getUser } from '../lib/session.js'
-import { readResearch, writeResearch } from '../lib/siteStore.js'
+import { readJobs, readResearch, writeJobs, writeResearch } from '../lib/siteStore.js'
 
 export const config = { path: '/api/campaign-research' }
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -25,6 +27,7 @@ export default async (req) => {
   const url = new URL(req.url)
   try {
     if (req.method === 'GET') {
+      if (url.searchParams.get('jobs')) return json({ jobs: await readJobs() })
       const id = url.searchParams.get('niche')
       if (id === null) {
         const saved = await Promise.all((await list('Niches')).map(async (row) => [row.id, await readResearch(row.id)]))
@@ -38,6 +41,19 @@ export default async (req) => {
     if (req.method !== 'POST') return json({ error: 'Use GET or POST.' }, 405)
     if (req.headers.get('origin') !== url.origin) return json({ error: 'Research campaigns from HQ.' }, 403)
     const body = await req.json().catch(() => null)
+    if (body?.action === 'job') {
+      if (!isId(body.niche) || !['running', 'done', 'stopped', 'seen'].includes(body.state)) return json({ error: 'Choose a niche.' }, 400)
+      const found = body.state === 'done' ? await readResearch(body.niche) : null
+      const { [body.niche]: old, ...others } = await readJobs()
+      const jobs = body.state === 'seen' ? others : {
+        ...others, [body.niche]: {
+          state: body.state, at: new Date().toISOString(),
+          ...(found && { best: bestOf(found)[0] || null, ideas: found.ideas.length }), ...(body.state === 'stopped' && { problem: clean(body.problem, 200) }),
+        },
+      }
+      await writeJobs(jobs)
+      return json({ jobs })
+    }
     const keyword = clean(body?.keyword, 80)
     if (!isId(body?.niche) || !['look', 'check'].includes(body.action) || !keyword) return json({ error: 'Choose a niche and type what customers search for.' }, 400)
     const city = clean(body.city, 80)
@@ -63,6 +79,8 @@ export default async (req) => {
     // Read again just before saving, so another check that finished meanwhile is kept.
     const research = change({ ...empty, ...await readResearch(body.niche) })
     await writeResearch(body.niche, research)
+    const jobs = await readJobs()
+    if (jobs[body.niche]?.state === 'running') await writeJobs({ ...jobs, [body.niche]: { ...jobs[body.niche], at: new Date().toISOString() } })
     return json({ research })
   } catch (error) {
     if (error instanceof SerpError) return json({ error: `${error.message}.`, kind: error.kind }, 502)

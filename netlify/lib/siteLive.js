@@ -4,8 +4,8 @@ import { seal, unseal } from './secret.js'
 import { deployFiles, netlifyApi, packImages } from './sitePreview.js'
 import { isPhoto } from './siteImages.js'
 import { buildChanges, SiteError } from './siteRepo.js'
-import { allowForms, connectForms, isEmail } from './siteForms.js'
-import { draftRow, readLiveFiles, setRow, writeLiveFiles } from './siteStore.js'
+import { allowForms, connectForms, isEmail, matchedEmail } from './siteForms.js'
+import { draftRow, readForms, readLiveFiles, setRow, writeLiveFiles } from './siteStore.js'
 import { generatedSiteFiles, slugify } from '../../src/lib/siteGenerator.js'
 import { launchCheck } from '../../src/lib/cityPages.js'
 import { webAddress } from '../../src/lib/url.js'
@@ -92,7 +92,8 @@ export async function publishDraft(draft, { origin, replace = false }) {
     if (niche && !niche.fields.Site?.length) await update('Niches', niche.id, { Site: [siteId] })
   }
   // The site is online by now, so a problem here is reported and can be fixed by publishing again.
-  const requests = await connectForms(netlify, netlifyId, { origin, own: isEmail(draft.requestEmail?.trim()) ? draft.requestEmail.trim() : '' }).catch((error) => {
+  const own = draft.requestEmail?.trim()
+  const requests = await (async () => connectForms(netlify, netlifyId, { origin, email: isEmail(own) ? own : (await readForms(netlifyId))?.email || await matchedEmail({ name: draft.name, nicheIds: [draft.nicheId] }) }))().catch((error) => {
     console.error('form setup failed', error.status || '', error.message)
     return { email: '', warning: 'The site is going online, but HQ could not set up where its requests go. Publish again in a minute.' }
   })

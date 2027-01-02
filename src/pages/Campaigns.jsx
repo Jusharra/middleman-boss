@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { CRITERIA, NICHE_STATUSES, SORTS, URGENCIES, lineup, risky, scoreOf, scored, sortNiches, statusOf } from '../lib/niches'
 import { hqRequest } from '../lib/draftSync'
-import { roomLabel } from '../lib/research'
+import { RESEARCH_SEARCHES, roomLabel } from '../lib/research'
+import { useResearch } from '../lib/researchRunner'
 import { industriesOf } from '../lib/services'
 import { SITE_GOAL } from '../lib/stages'
 import { NewService } from '../components/Services'
@@ -40,7 +41,16 @@ export default function Campaigns() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [best, setBest] = useState({})
-  useEffect(() => { if (live) hqRequest('/api/campaign-research').then((data) => setBest(data.best), () => {}) }, [live])
+  const [added, setAdded] = useState('')
+  const { now, jobs, start } = useResearch()
+  // A new niche is researched by itself. Waits until Airtable has given the niche its id.
+  useEffect(() => {
+    const made = added && niches.find((n) => n.name.trim().toLowerCase() === added.toLowerCase())
+    if (!made || (live && made.id.startsWith('new-'))) return
+    setAdded('')
+    start(made)
+  }, [added, niches, live, start])
+  useEffect(() => { if (live) hqRequest('/api/campaign-research').then((data) => setBest(data.best), () => {}) }, [live, jobs])
 
   const plan = lineup(niches, websites, SITE_GOAL)
   const inIndustry = niches.filter((n) => !industry || n.industry === industry)
@@ -75,10 +85,13 @@ export default function Campaigns() {
     const row = { ...form, id: id || `new-${Date.now()}`, name: form.name.trim(), industry: form.industry.trim(), category: form.category.trim(), ticket: Number(form.ticket) || 0 }
     const same = (n) => n.id !== id && n.name.trim().toLowerCase() === row.name.toLowerCase()
     if (niches.some(same)) return setErr('That niche is already on the list.')
-    run('Not saved.', () => change(
-      (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
-      { action: 'saveNiche', ...row, id },
-    ))
+    run('Not saved.', async () => {
+      await change(
+        (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
+        { action: 'saveNiche', ...row, id },
+      )
+      if (!id && row.status !== 'Dropped') setAdded(row.name)
+    })
   }
 
   const move = (n, status) => run('Not moved.', () => change((d) => ({ niches: d.niches.map((x) => (x.id === n.id ? { ...x, status } : x)) }), { action: 'moveNiche', id: n.id, status }))
@@ -147,6 +160,7 @@ export default function Campaigns() {
                 {n.note && <p className="muted">{n.note}</p>}
                 {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
                 {best[n.id]?.map((item) => <div className="rowline" key={item.city}><span>{item.city}, {item.state}<small>{item.keyword}</small></span><Badge tone={roomLabel(item.room)[1]}>{roomLabel(item.room)[0]} · {item.room}</Badge></div>)}
+                {now[n.id] && <p className="muted" role="status">Researching: {now[n.id]}</p>}
                 <div className="after"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities and keywords</Link></div>
                 <div className="after">{siteOf(n) ? <Link className="btn ghost" to={`/websites/${n.siteId}/edit`}>Edit its website</Link> : <Link className="btn" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</div>
                 <div className="row after"><Move n={n} /><Buttons n={n} /></div>
@@ -206,7 +220,7 @@ export default function Campaigns() {
               <div><b>Score it (optional)</b><p className="muted">5 is best. Calls, need and SBA loan count double. A 1 or 2 on rules holds the total down to 2.</p></div>
               {CRITERIA.map(([k, , label, help]) => <Rate key={k} label={label} help={help} value={form.scores[k]} onChange={(v) => setForm({ ...form, scores: { ...form.scores, [k]: v } })} />)}
             </fieldset>
-            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}</p>
+            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}{!form.id && form.status !== 'Dropped' && ` HQ then looks up keywords and cities for it by itself, with up to ${RESEARCH_SEARCHES} searches, and the bell tells you when it is done.`}</p>
             {err && <div className="err" role="alert">{err}</div>}
             <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save niche'}</button>
           </form>

@@ -126,3 +126,15 @@
 .builder-form .builder-service > label > * { width: 100%; min-width: 0 }
 .builder-form .builder-service > label > input[type=checkbox] { width: auto }
 .builder-photo label.btn { padding: 6px 9px; font-size: 12px; white-space: nowrap; display: inline-block }
+.builder-names ul, .builder-seo-checks, .builder-guides { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.builder-names { display: grid; gap: 10px; justify-items: start }
+.builder-names li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
+.builder-seo-checks li { font-size: 13px; padding-left: 10px; border-left: 3px solid var(--gold) }
+.builder-seo-checks li.ok { border-color: #3fbf7f; color: var(--mut) }
+.builder-outline p { margin: 5px 0; font-size: 12px; overflow-wrap: anywhere }
+.builder-outline b { color: var(--gold) }
+.builder-guides li { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.builder-guides li > button:first-child { white-space: normal; text-align: left }
+.request-site { display: grid; gap: 8px; padding: 6px 0 12px; border-bottom: 1px solid var(--line) }
+.builder-guides li, .builder-guides { min-width: 0; grid-template-columns: minmax(0,1fr) }
+.builder-guides :is(button, label, select) { max-width: 100%; min-width: 0 }

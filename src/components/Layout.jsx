@@ -6,6 +6,7 @@ import { LayoutDashboard, PhoneCall, UserPlus, Globe, Phone, PhoneOutgoing, Targ
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { websiteSnapshot } from '../data/websiteSnapshot'
+import { useResearch } from '../lib/researchRunner'
 import { findAll } from '../lib/search'
 import { Tour } from './ui'
 
@@ -18,7 +19,7 @@ const nav = [
 const tourSteps = [
   { target: 'sidebar', title: 'Your command center', text: 'Overview shows your calls, leads and sites. Phone Numbers is where CallFire lives. Manage holds campaigns, clients, partners and assistants.' },
   { target: 'search', title: 'Search', text: 'Find any call, lead, partner or website from one box.' },
-  { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new clients and overdue invoices show up here.' },
+  { target: 'bell', title: 'Alerts', text: 'Free trials ending, free calls used up, new clients, overdue invoices and finished niche research show up here.' },
   { target: 'avatar', title: 'Your profile', text: 'See who is signed in, open settings, or sign out.' },
 ]
 
@@ -38,7 +39,9 @@ const untilt = (e) => {
 export default function Layout() {
   const { user, signOut, demoMode } = useAuth()
   const data = useData()
-  const { notifications, live, error } = data
+  const { live, error } = data
+  const { notices } = useResearch()
+  const notifications = [...notices, ...data.notifications]
   const loc = useLocation()
   const nav2 = useNavigate()
   const main = useRef(null)

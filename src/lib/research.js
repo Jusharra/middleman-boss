@@ -1,4 +1,5 @@
 // Turns what Google shows into a plain answer: is there room on page one for a new site, and where else could it show up?
+import { areaOf } from './cities.js'
 import { slugify } from './siteGenerator.js'
 
 const DIRECTORIES = /(?:^|\.)(?:yelp|angi|angieslist|homeadvisor|thumbtack|bbb|yellowpages|mapquest|houzz|porch|homeguide|networx|expertise|threebestrated|birdeye|manta|superpages|chamberofcommerce|forbes|bobvila|thisoldhouse|consumeraffairs|trustpilot|indeed|ziprecruiter|nextdoor|groupon|buildzoom|fixr|homedepot|lowes|todayshomeowner|usnews)\.[a-z.]+$/i
@@ -72,12 +73,48 @@ export function scoreCity({ home, area, plan, interest, room }) {
   return { score: Math.round(known.reduce((sum, [, part, value]) => sum + part * value, 0) / total), parts, final: room !== null && room !== undefined }
 }
 
+// Every city that fits the plan, best first. Checked cities come before the rest.
+export function rankCities(all, { research, name, plan = 'several' }) {
+  const best = {}
+  for (const item of Object.values(research.checks)) { const place = `${item.city}, ${item.state}`; if (item.room !== null && !(best[place] >= item.room)) best[place] = item.room }
+  const known = Object.keys(research.states).length > 0
+  return Object.values(all).flat().filter((home) => home.people >= PLANS[plan].min && home.people <= PLANS[plan].max).map((home) => {
+    const area = areaOf(all, home)
+    const room = best[`${home.city}, ${home.state}`]
+    return { home, area, room, rule: ruleFor(name, home.state), ...scoreCity({ home, area, plan, interest: known ? research.states[home.state] ?? 0 : null, room }) }
+  }).sort((a, b) => Number(a.rule?.[0] === 'skip') - Number(b.rule?.[0] === 'skip') || Number(b.final) - Number(a.final) || b.score - a.score || b.home.people - a.home.people)
+}
+
+// Researching a new niche: keywords and interest by state (2 searches), then page one in the best cities (1 each).
+export const RESEARCH_CITIES = 5
+export const RESEARCH_SEARCHES = 2 + RESEARCH_CITIES
+const openRows = (rows) => rows.filter((row) => row.room === undefined && row.rule?.[0] !== 'skip')
+export const citiesToCheck = (rows, count = RESEARCH_CITIES) => openRows(rows).slice(0, count).map(({ home }) => home)
+// The best city of each state, so a first look covers more of the country than one metro area.
+export const firstCities = (rows, count = RESEARCH_CITIES) => citiesToCheck([...new Map(openRows(rows).reverse().map((row) => [row.home.state, row])).values()].sort((a, b) => b.score - a.score || b.home.people - a.home.people), count)
+
+// What the bell says once a niche's research ends. It stays until the niche is opened.
+export function researchNotice(niche, job) {
+  if (!niche || !['done', 'stopped'].includes(job.state)) return null
+  const time = new Date(job.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const base = { id: `research-${niche.id}`, to: `/campaigns/${niche.id}`, at: job.at, time }
+  if (job.state === 'stopped') return { ...base, tone: 'red', title: `Research stopped: ${niche.name}`, body: `${job.problem || 'Something went wrong'}. Open it to try again.` }
+  const top = job.best && `Best so far: ${job.best.city}, ${job.best.state} (${roomLabel(job.best.room)[0].toLowerCase()}).`
+  return { ...base, tone: 'green', title: `Research ready: ${niche.name}`, body: [top, job.ideas && `${job.ideas} keyword ${job.ideas === 1 ? 'idea' : 'ideas'}.`, 'Open it to see cities and keywords.'].filter(Boolean).join(' ') }
+}
+
+// The two rules every niche has to pass: people call for it, and the provider goes to the customer. The industry does not matter.
+const SHOP = /\b(?:salon|restaurant|cafe|coffee|bakery|deli|brewery|winery|store|shop|boutique|gym|studio|museum|daycare|dentist|dental|hotel|spa|clinic|school|boarding|storage)\b/i
+const GOES = /\b(?:mobile|in[- ]home|on[- ]?site|house call|repair|install\w*|removal|cleaning|roadside|towing|locksmith|pest|moving|movers|junk|haul\w*|delivery|deliver\w*|rentals?|plumb\w*|electric\w*|hvac|heating|water heater|sewer|drain|drywall|concrete|paving|flooring|cabinets?|tree|lawn|landscap\w*|sprinkler|pressure washing|detailing|handyman|porta potty|sandblasting|painting|chimney|gate|fence|roof\w*|conversion|adu|sitting|walking|notary)\b/i
+export const goesToCustomer = (name) => /\bmobile\b|\bin[- ]home\b/i.test(name || '') ? 'yes' : SHOP.test(name || '') ? 'no' : GOES.test(name || '') ? 'yes' : 'unknown'
+
 // What the owner already knows about the niche, next to the rules from their playbook.
 export function nicheRules(niche) {
   const scored = (key) => niche.scores?.[key] || 0
   const answer = (good, bad) => good ? 'yes' : bad ? 'no' : 'unknown'
   return [
     ['Phone-driven', answer(scored('calls') >= 4 || (!scored('calls') && ['Emergency', 'Urgent'].includes(niche.urgency)), scored('calls') > 0 && scored('calls') < 3), 'From your Calls score, or how soon customers need it'],
+    ['They come to the customer', goesToCustomer(niche.name), 'Guessed from the name. A niche where customers drive to a shop does not fit'],
     ['Customers can\'t put it off', answer(scored('need') >= 4 || niche.urgency === 'Emergency', scored('need') > 0 && scored('need') < 3), 'From your Need score'],
     ['Local businesses want the calls', answer(scored('partners') >= 4, scored('partners') > 0 && scored('partners') < 3), 'From your Partners score'],
     ['Simple rules', answer(scored('rules') >= 3, scored('rules') > 0 && scored('rules') < 3), 'From your Rules score'],
