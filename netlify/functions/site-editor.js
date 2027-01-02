@@ -1,11 +1,11 @@
 // Opens one of your live websites in HQ's editor, and publishes the changes you approve to its GitHub repo.
 //   GET  /api/site-editor?site=<record id>&path=/  -> the page, its editable text, the site's pages and cities
-//   POST /api/site-editor { site, action: 'write' | 'publish' | 'undo', ... }
+//   POST /api/site-editor { site, action: 'write' | 'count' | 'publish' | 'undo', ... }
 // The repo and web address always come from the website's own record, never from the browser.
 import { AirtableError, list } from '../lib/airtable.js'
 import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCopy.js'
-import { findCities } from '../lib/siteCities.js'
-import { publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
+import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
+import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
 import { getUser, publishToken } from '../lib/session.js'
 import { webAddress } from '../../src/lib/url.js'
@@ -32,14 +32,14 @@ const paths = (text, pattern, base) => [...text.matchAll(pattern)].flatMap(([, l
   } catch { return [] }
 }).filter(({ path }) => !/\.(?!html?$)[a-z\d]+$/i.test(path))
 
-async function pagesOf(site, html) {
+async function pagesOf(site, html, own) {
   const map = await readLive(site.url, '/sitemap.xml').then((read) => read.text, () => '')
   // A sitemap can name an older domain, so only its paths are used.
   const listed = paths(map, /<loc>([^<]+)<\/loc>/gi, site.url)
   const linked = paths(html, /<a\b[^>]*\bhref=["']([^"'#]+)/gi, site.url).filter(({ url }) => url.origin === new URL(site.url).origin)
   const seen = new Map([['/', '/']])
   const plain = (path) => path.replace(/index\.html$/, '').replace(/\/$/, '') || '/'
-  for (const { path } of [...listed, ...linked]) if (!seen.has(plain(path))) seen.set(plain(path), path.replace(/index\.html$/, ''))
+  for (const { path } of [...listed, ...linked, ...own]) if (!seen.has(plain(path))) seen.set(plain(path), path.replace(/index\.html$/, ''))
   return [...seen.values()].slice(0, 400)
 }
 
@@ -48,26 +48,34 @@ async function open(req, url) {
   const path = url.searchParams.get('path') || '/'
   if (!/^\/(?!\/)[^\\\s]*$/.test(path) || path.length > 300) throw new SiteError('Choose a page on this website.')
   const [repo, live] = await Promise.all([readRepo(site.repo), readLive(site.url, path)])
-  const page = readPage(readSources(repo.files), live.text, path, { base: live.url, file: pageFile(repo.files, path) })
+  const { files } = repo
+  const file = pageFile(files, path)
+  const page = readPage(readSources(files), live.text, path, { base: live.url, file })
+  const cities = citiesOf(files)
+  // On a site of plain pages, every page in the repo is a page of the site.
+  const own = cities?.mode === 'pages' ? Object.keys(files).filter((name) => /\.html$/.test(name)).map((name) => ({ path: `/${name}` })) : []
   return {
-    site: site.name, repo: site.repo, url: site.url, path, ...page,
-    pages: await pagesOf(site, live.text), cities: findCities(repo.files), connected: Boolean(publishToken(req)),
+    site: site.name, repo: site.repo, url: site.url, path, file, ...page,
+    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), names: findNames(files, live.text), connected: Boolean(publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null }) {
+function readChanges({ edits = [], city = null, phones = [], words = [] }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
-    if (!isText(edit?.was, 20_000) || !isText(edit.value, 20_000) || !Array.isArray(edit.places) || !edit.places.length || edit.places.length > 6) bad()
+    if (!isText(edit?.was, 20_000) || !isText(edit.value, 20_000) || !Array.isArray(edit.places) || !edit.places.length || edit.places.length > 40) bad()
     const places = edit.places.map(({ file, start }) => isText(file, 300) && !file.split('/').includes('..') && Number.isInteger(start) ? { file, start } : bad())
     return { places, was: edit.was, value: edit.value }
   })
-  if (city && (!isText(city.name, 80) || !isText(city.state, 2) || !isText(city.phone, 30) || !city.values || typeof city.values !== 'object')) bad()
-  if (!clean.length && !city) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city }
+  if (city && (!isText(city.name, 80) || !isText(city.state, 2) || !isText(city.phone, 30) || !isText(city.areas ?? '', 600) || !city.values || typeof city.values !== 'object')) bad()
+  const pairs = (list, max) => Array.isArray(list) && list.length <= max && list.every((item) => isText(item?.from, 200) && isText(item.to, 200)) ? list : bad()
+  const numbers = pairs(phones, 60).map(({ from, to, city: slug = '' }) => isText(slug, 100) ? { from, to, city: slug } : bad())
+  const swaps = pairs(words, 20).map(({ from, to }) => ({ from, to }))
+  if (!clean.length && !city && !numbers.length && !swaps.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps }
 }
 
 export default async (req) => {
@@ -87,15 +95,18 @@ export default async (req) => {
         return json({ error: writerProblem(error) }, 502)
       }
     }
+    if (body?.action === 'count') {
+      let from
+      try { ({ from } = readWords({ from: body.from, to: body.to })) } catch (error) { throw new SiteError(error.message) }
+      const { repo } = await siteRecord(body.site)
+      return json({ count: countWords((await readRepo(repo)).files, from) })
+    }
     if (!['publish', 'undo'].includes(body?.action)) return json({ error: 'Unknown change.' }, 400)
     const token = publishToken(req)
     if (!token) return json({ error: 'Connect GitHub to publish.', reconnect: true }, 403)
     const site = await siteRecord(body.site)
     if (body.action === 'undo') return json(await undo(token, site.repo))
-    const changes = readChanges(body)
-    const cityFile = changes.city ? findCities((await readRepo(site.repo, { fresh: true })).files)?.file : ''
-    if (changes.city && !cityFile) throw new SiteError('This site has no list of cities to add to.')
-    return json(await publish(token, site.repo, { ...changes, cityFile }))
+    return json(await publish(token, site.repo, readChanges(body)))
   } catch (error) {
     if (error instanceof SiteError) return json({ error: error.message, ...(error.reconnect && { reconnect: true }) }, 422)
     console.error('site-editor failed', error.message)

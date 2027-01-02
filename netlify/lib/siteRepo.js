@@ -1,6 +1,8 @@
 // Reads a website's files from its GitHub repo, and publishes changes to it as one commit.
 import { gunzipSync } from 'node:zlib'
-import { addCity } from './siteCities.js'
+import { addCity, findCities } from './siteCities.js'
+import { addCityPages, findPageCities } from './siteCityPages.js'
+import { replacePhone, replaceWords } from './siteDetails.js'
 import { applyEdits, isSource } from './siteSource.js'
 
 const MARK = 'Saved from HQ'
@@ -38,11 +40,27 @@ export function unpack(archive) {
   return { files, commit }
 }
 
+export const citiesOf = (files) => findCities(files) || findPageCities(files)
+
+// Works out every file that the approved changes touch, without saving anything.
+export function buildChanges(files, { edits = [], city = null, phones = [], words = [] }) {
+  const now = { ...files }
+  const put = (part) => Object.assign(now, part)
+  if (edits.length) put(applyEdits(files, edits))
+  if (city) {
+    const list = findCities(files)
+    put(list ? { [list.file]: addCity(now[list.file], list.file, city) } : addCityPages(files, city, now['index.html']))
+  }
+  for (const phone of phones) put(replacePhone(now, phone, citiesOf(now)))
+  for (const change of words) put(replaceWords(now, change))
+  return Object.fromEntries(Object.entries(now).filter(([file, text]) => text !== files[file]))
+}
+
 const cache = new Map()
-export async function readRepo(repo, { fresh = false } = {}) {
+export async function readRepo(repo, { ref = 'HEAD' } = {}) {
   const saved = cache.get(repo)
-  if (!fresh && saved && Date.now() - saved.at < 60_000) return saved
-  const res = await fetch(`https://codeload.github.com/${repo}/tar.gz/HEAD`, { headers: AGENT, signal: AbortSignal.timeout(20_000) })
+  if (ref !== 'HEAD' ? saved?.commit === ref : saved && Date.now() - saved.at < 60_000) return saved
+  const res = await fetch(`https://codeload.github.com/${repo}/tar.gz/${ref}`, { headers: AGENT, signal: AbortSignal.timeout(20_000) })
   if (res.status === 404) throw new SiteError(`HQ cannot read ${repo}. Check the repo name in Site details, and that the repo is public.`)
   if (!res.ok) throw new SiteError('GitHub did not answer. Try again in a minute.')
   const read = { ...unpack(Buffer.from(await res.arrayBuffer())), at: Date.now() }
@@ -85,24 +103,18 @@ async function branchOf(call) {
   return { branch, head: (await call(`/git/ref/heads/${branch}`)).object.sha }
 }
 
-export async function publish(token, repo, { edits = [], city = null, cityFile = '' }) {
+export async function publish(token, repo, changes) {
+  const { edits = [], city = null, phones = [], words = [] } = changes
   const call = api(token, repo)
   const { branch, head } = await branchOf(call)
-  const names = new Set(edits.flatMap((edit) => edit.places.map((place) => place.file)))
-  if (city) names.add(cityFile)
-  const files = {}
-  for (const name of names) {
-    const found = await call(`/contents/${name.split('/').map(encodeURIComponent).join('/')}?ref=${head}`)
-    files[name] = Buffer.from(found.content, 'base64').toString('utf8')
-  }
+  const { files } = await readRepo(repo, { ref: head })
   let changed
-  try {
-    changed = edits.length ? applyEdits(files, edits) : {}
-    if (city) changed[cityFile] = addCity(changed[cityFile] ?? files[cityFile], cityFile, city)
-  } catch (error) { throw new SiteError(error.message) }
+  try { changed = buildChanges(files, changes) } catch (error) { throw new SiteError(error.message) }
+  if (!Object.keys(changed).length) throw new SiteError('These changes are already on the site.')
   const base = await call(`/git/commits/${head}`)
   const tree = await call('/git/trees', { base_tree: base.tree.sha, tree: Object.entries(changed).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) })
-  const what = [city && `Add ${city.name}`, edits.length && `${city ? 'edit' : 'Edit'} ${edits.length} ${edits.length === 1 ? 'text' : 'texts'}`].filter(Boolean).join(', ')
+  const count = edits.length + phones.length + words.length
+  const what = [city && `Add ${city.name}`, count && `${city ? 'make' : 'Make'} ${count} ${count === 1 ? 'edit' : 'edits'}`].filter(Boolean).join(', ')
   const commit = await call('/git/commits', { message: `${what}\n\n${MARK}`, tree: tree.sha, parents: [head] })
   // Not forced: if anything else landed in the meantime, GitHub refuses and nothing is overwritten.
   await call(`/git/refs/heads/${branch}`, { sha: commit.sha, force: false }, 'PATCH')
