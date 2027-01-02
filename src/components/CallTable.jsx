@@ -11,7 +11,7 @@ export default function CallTable({ rows }) {
       {!!rows.length && <div className="card tablecard reveal">
         <table>
           <thead>
-            <tr><th>Date</th><th>Caller</th><th>Website</th><th>Campaign</th><th>City</th><th>Status</th><th>Duration</th><th>Recording</th><th>Job</th><th>Number</th></tr>
+            <tr><th>Date</th><th>Caller</th><th>Website</th><th>City</th><th>Status</th><th>Duration</th><th>Recording</th><th>Job</th><th>Number</th><th>Campaign</th></tr>
           </thead>
           <tbody>
             {rows.map((c) => (
@@ -19,13 +19,13 @@ export default function CallTable({ rows }) {
                 <td>{new Date(c.date).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
                 <td>{c.caller}</td>
                 <td>{c.site || '—'}</td>
-                <td>{c.campaign ? <span className="campaign"><i><Flag size={12} aria-hidden="true" /></i>{c.campaign}</span> : '—'}</td>
                 <td>{c.city || '—'}</td>
                 <td><Badge tone={c.status === 'Answered' ? 'green' : 'red'}>{c.status}</Badge></td>
                 <td>{fmt(c.duration)}</td>
                 <td>{c.recording ? <a href={c.recording} target="_blank" rel="noreferrer" aria-label="Play recording" onClick={(e) => e.stopPropagation()}>▶</a> : '—'}</td>
                 <td>{c.job ? <Badge tone="gold">Job</Badge> : '—'}</td>
                 <td>{c.tracking || '—'}</td>
+                <td>{c.campaign ? <span className="campaign"><i><Flag size={12} aria-hidden="true" /></i>{c.campaign}</span> : '—'}</td>
               </tr>
             ))}
           </tbody>
