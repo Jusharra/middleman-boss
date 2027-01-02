@@ -33,16 +33,21 @@ export function ResearchProvider({ children }) {
   const [jobs, setJobs] = useState({})
   const [now, setNow] = useState({})
   const [fresh, setFresh] = useState({})
+  const [credits, setCredits] = useState(live ? {} : { connected: true, left: 180, perMonth: 250 })
   const demo = useRef({})
   const line = useRef(Promise.resolve())
   const queued = useRef(new Set())
 
+  // Asking how many searches are left costs none.
+  const refresh = useCallback(() => live ? hqRequest('/api/campaign-research?credits=1').then(setCredits, (error) => setCredits((old) => ({ ...old, problem: error.message }))) : Promise.resolve(), [live])
   const read = useCallback((id) => live ? hqRequest(`/api/campaign-research?niche=${id}&plan=1`) : Promise.resolve({ research: demo.current[id] || blankResearch, connected: true }), [live])
   const ask = useCallback(async (niche, body) => {
-    const research = live ? (await hqRequest('/api/campaign-research', { ...body, niche })).research : (demo.current[niche] = await sample(demo.current[niche] || blankResearch, body))
+    const spend = () => setCredits((old) => old.left === undefined ? old : { ...old, left: Math.max(0, old.left - (body.action === 'look' ? RESEARCH_SEARCHES - RESEARCH_CITIES : 1)) })
+    const research = live ? (await hqRequest('/api/campaign-research', { ...body, niche }).catch((error) => { refresh(); throw error })).research : (demo.current[niche] = await sample(demo.current[niche] || blankResearch, body))
+    spend()
     setFresh((old) => ({ ...old, [niche]: research }))
     return research
-  }, [live])
+  }, [live, refresh])
   const mark = useCallback(async (niche, state, extra = {}) => {
     const at = new Date().toISOString()
     if (live) setJobs((await hqRequest('/api/campaign-research', { action: 'job', niche, state, ...extra })).jobs)
@@ -83,11 +88,12 @@ export function ResearchProvider({ children }) {
         await mark(id, 'stopped', { problem: error.message.replace(/\.$/, '') }).catch(() => {})
       } finally {
         queued.current.delete(id)
+        refresh()
         setNow(({ [id]: gone, ...rest }) => rest)
       }
     }
     line.current = line.current.then(work)
-  }, [ask, mark, read])
+  }, [ask, mark, read, refresh])
 
   // Reads the saved list once, and carries on with anything a closed tab left unfinished.
   const names = useRef(niches)
@@ -104,5 +110,5 @@ export function ResearchProvider({ children }) {
   }, [live, start])
 
   const notices = useMemo(() => Object.entries(jobs).map(([id, job]) => researchNotice(niches.find((item) => item.id === id), job)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at)), [jobs, niches])
-  return <Ctx.Provider value={{ jobs, now, fresh, notices, read, ask, mark, start }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ credits, refresh, jobs, now, fresh, notices, read, ask, mark, start }}>{children}</Ctx.Provider>
 }

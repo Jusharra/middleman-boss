@@ -126,6 +126,19 @@ export function researchNotice(niche, job) {
   return { ...base, tone: 'green', title: `Research ready: ${niche.name}`, body: [top, job.ideas && `${job.ideas} keyword ${job.ideas === 1 ? 'idea' : 'ideas'}.`, 'Open it to see cities and keywords.'].filter(Boolean).join(' ') }
 }
 
+// What the searches left this month mean for research. Level: none (not known), ok, low or out.
+export function creditState({ connected, left, perMonth, problem } = {}) {
+  if (connected === false) return { level: 'out', label: 'Not connected', text: 'Research needs a SerpApi key. Add it on the Rankings page.' }
+  if (problem) return { level: 'none', label: 'Could not check', text: problem }
+  if (left === undefined) return { level: 'none', label: 'Checking', text: 'Checking your searches…' }
+  const niches = Math.floor(left / RESEARCH_SEARCHES)
+  const more = 'You get more when your SerpApi month starts over, or with a bigger SerpApi plan.'
+  if (!left) return { level: 'out', label: 'Out of searches', text: `Research can't run now. ${more}` }
+  if (!niches) return { level: 'out', label: 'Almost out', text: `A new niche needs ${RESEARCH_SEARCHES} searches. ${more}` }
+  const low = niches < 3 || left < perMonth / 10
+  return { level: low ? 'low' : 'ok', label: low ? 'Running low' : 'Ready', text: `Enough to research ${niches === 1 ? 'one more niche' : `about ${niches} more niches`}. Rankings uses these too.` }
+}
+
 // The two rules every niche has to pass: people call for it, and the provider goes to the customer. The industry does not matter.
 const SHOP = /\b(?:salon|restaurant|cafe|coffee|bakery|deli|brewery|winery|store|shop|boutique|gym|studio|museum|daycare|dentist|dental|hotel|spa|clinic|school|boarding|storage)\b/i
 const GOES = /\b(?:mobile|in[- ]home|on[- ]?site|house call|repair|install\w*|removal|cleaning|roadside|towing|locksmith|pest|moving|movers|junk|haul\w*|delivery|deliver\w*|rentals?|plumb\w*|electric\w*|hvac|heating|water heater|sewer|drain|drywall|concrete|paving|flooring|cabinets?|tree|lawn|landscap\w*|sprinkler|pressure washing|detailing|handyman|porta potty|sandblasting|painting|chimney|gate|fence|roof\w*|conversion|adu|sitting|walking|notary)\b/i
