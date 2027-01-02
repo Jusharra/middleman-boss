@@ -58,7 +58,7 @@ export default function CampaignResearch() {
   const { niches, live } = useData()
   const niche = niches.find((item) => item.id === nicheId)
   const [all, setAll] = useState(null)
-  const { credits, now, jobs, fresh, read, ask, mark, start } = useResearch()
+  const { credits, queue, now, jobs, fresh, read, ask, mark, start } = useResearch()
   const [data, setData] = useState({ research: blankResearch, connected: !live })
   const [typed, setTyped] = useState(null)
   const [plan, setPlan] = useState('several')
@@ -70,6 +70,7 @@ export default function CampaignResearch() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const running = now[nicheId]
+  const spot = queue.find(({ id }) => id === nicheId)
   const ended = jobs[nicheId]?.state
   const { research } = data
   const keyword = (typed ?? (research.keyword || searchWords(niche?.name || ''))).trim()
@@ -126,7 +127,7 @@ export default function CampaignResearch() {
     <Link className="website-back" to="/campaigns"><ArrowLeft size={16} /> Campaigns</Link>
     <PageHead title={niche.name} sub="Find the cities where this niche has room to rank, then build the site from there.">{!live && <Badge tone="gold">Sample data</Badge>}</PageHead>
     <SearchCredits />
-    {running && <div className="card" role="status"><h3>Researching now</h3><p className="muted">{running}. You can use other pages. The bell tells you when it is done. If you close HQ, it carries on next time you open it.</p></div>}
+    {running && <div className="card" role="status"><h3>{spot?.place ? 'Waiting for its turn' : 'Researching now'}</h3><p className="muted">{spot?.text}. You can use other pages. The bell tells you when it is done. {spot?.place ? 'Keep HQ open, or it will not start.' : 'If you close HQ, it carries on next time you open it.'}</p></div>}
     {problem && !running && <div className="err" role="alert">Research stopped. {problem}.</div>}
     {!running && data.connected && !research.looked && <div className="card rowline"><span><b>Not researched yet</b><small>Keywords, interest by state, and page one in the best {TOP} cities. Uses {RESEARCH_SEARCHES} searches.</small></span><button className="btn" disabled={!all || !!busy || credits.left < RESEARCH_SEARCHES} onClick={() => start(niche, keyword)}>Research this niche</button></div>}
     <div className="grid2">

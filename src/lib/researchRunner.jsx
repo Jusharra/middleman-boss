@@ -3,7 +3,7 @@ import { loadCities } from './cities'
 import { useData } from './data'
 import { hqRequest } from './draftSync'
 import { searchWords } from './niches'
-import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, researchNotice } from './research'
+import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, lineOf, researchNotice } from './research'
 
 const Ctx = createContext(null)
 export const useResearch = () => useContext(Ctx)
@@ -22,6 +22,7 @@ function samplePage(keyword, { city, state }) {
   }, { keyword, city, state })
 }
 async function sample(old, { action, keyword, city, state }) {
+  await new Promise((done) => setTimeout(done, 900))
   if (action === 'check') return { ...old, checks: { ...old.checks, [`${city}, ${state}|${keyword.toLowerCase()}`]: samplePage(keyword, { city, state }) } }
   const all = await loadCities()
   return { ...old, keyword, looked: 'sample', states: Object.fromEntries(Object.keys(all).map((code, index) => [code, 30 + (index * 37) % 70])), ideas: ['near me', 'cost', 'prices', 'company'].map((end) => `${keyword.toLowerCase()} ${end}`) }
@@ -59,7 +60,7 @@ export function ResearchProvider({ children }) {
     if (queued.current.has(id)) return
     queued.current.add(id)
     const say = (text) => setNow((old) => ({ ...old, [id]: text }))
-    say('Waiting for its turn')
+    say('Starting')
     const work = async () => {
       try {
         const [all, saved] = await Promise.all([loadCities(), read(id)])
@@ -110,5 +111,6 @@ export function ResearchProvider({ children }) {
   }, [live, start])
 
   const notices = useMemo(() => Object.entries(jobs).map(([id, job]) => researchNotice(niches.find((item) => item.id === id), job)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at)), [jobs, niches])
-  return <Ctx.Provider value={{ credits, refresh, jobs, now, fresh, notices, read, ask, mark, start }}>{children}</Ctx.Provider>
+  const queue = useMemo(() => lineOf(now, niches), [now, niches])
+  return <Ctx.Provider value={{ queue, credits, refresh, jobs, now, fresh, notices, read, ask, mark, start }}>{children}</Ctx.Provider>
 }

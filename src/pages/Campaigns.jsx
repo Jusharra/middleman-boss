@@ -49,7 +49,7 @@ export default function Campaigns() {
   const [sheet, setSheet] = useState(null)
   const [notice, setNotice] = useState('')
   const file = useRef(null)
-  const { credits, now, jobs, fresh, read, start } = useResearch()
+  const { credits, queue, now, jobs, fresh, read, start } = useResearch()
   // Keywords looked up before are not paid for again, so the cities are the least it can cost. The research itself checks the exact number.
   const short = (searches) => credits.connected === false ? 'Connect SerpApi first' : credits.left < searches ? `Needs ${searches} searches, and you have ${credits.left} left` : ''
   // A new niche is researched by itself. Waits until Airtable has given the niche its id.
@@ -208,7 +208,7 @@ export default function Campaigns() {
                 {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
                 {howMany(n) > 0 && <p className="muted">Best of {howMany(n)} {howMany(n) === 1 ? 'city' : 'cities'} checked, by room on page one</p>}
                 {citiesFound(n).map((item) => <div className="rowline" key={`${item.city}, ${item.state}`}><span>{item.city}, {item.state}<small>{item.keyword}</small></span><Badge tone={roomLabel(item.room)[1]}>{roomLabel(item.room)[0]} · {item.room}</Badge></div>)}
-                {now[n.id] && <p className="muted" role="status">Researching: {now[n.id]}</p>}
+                {queue.filter(({ id }) => id === n.id).map(({ place, text }) => <p key="line" className="muted">{place ? `Waiting to be researched: ${text.toLowerCase()}` : `Researching: ${text}`}</p>)}
                 <div className="row after"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities and keywords</Link>
                   {(!live || ready) && !now[n.id] && (howMany(n) ? <button className="btn ghost" disabled={!!short(RESEARCH_CITIES)} title={short(RESEARCH_CITIES) || `Uses ${RESEARCH_CITIES} searches`} aria-label={`New cities for ${n.name}`} onClick={() => start(n, '', true)}>New cities</button>
                     : <button className="btn" disabled={!!short(RESEARCH_CITIES)} title={short(RESEARCH_CITIES) || `Uses ${RESEARCH_SEARCHES} searches`} aria-label={`Research ${n.name}`} onClick={() => start(n)}>Research</button>)}</div>

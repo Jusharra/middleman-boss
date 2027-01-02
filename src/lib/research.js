@@ -139,6 +139,9 @@ export function creditState({ connected, left, perMonth, problem } = {}) {
   return { level: low ? 'low' : 'ok', label: low ? 'Running low' : 'Ready', text: `Enough to research ${niches === 1 ? 'one more niche' : `about ${niches} more niches`}. Rankings uses these too.` }
 }
 
+// The niches being researched, in order. They run one at a time, so the first is running and the rest wait.
+export const lineOf = (now, niches) => Object.entries(now).map(([id, doing], place) => ({ id, name: niches.find((n) => n.id === id)?.name || 'A niche', place, text: place ? place === 1 ? 'Next in line' : `Number ${place} in line` : doing }))
+
 // The two rules every niche has to pass: people call for it, and the provider goes to the customer. The industry does not matter.
 const SHOP = /\b(?:salon|restaurant|cafe|coffee|bakery|deli|brewery|winery|store|shop|boutique|gym|studio|museum|daycare|dentist|dental|hotel|spa|clinic|school|boarding|storage)\b/i
 const GOES = /\b(?:mobile|in[- ]home|on[- ]?site|house call|repair|install\w*|removal|cleaning|roadside|towing|locksmith|pest|moving|movers|junk|haul\w*|delivery|deliver\w*|rentals?|plumb\w*|electric\w*|hvac|heating|water heater|sewer|drain|drywall|concrete|paving|flooring|cabinets?|tree|lawn|landscap\w*|sprinkler|pressure washing|detailing|handyman|porta potty|sandblasting|painting|chimney|gate|fence|roof\w*|conversion|adu|sitting|walking|notary)\b/i

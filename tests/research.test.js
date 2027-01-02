@@ -6,7 +6,7 @@ import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore, writeResearch } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
-import { bestOf, citiesToCheck, creditState, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
+import { bestOf, citiesToCheck, creditState, lineOf, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
@@ -181,4 +181,9 @@ test('the searches left are shown without using one, and say when research can n
   const level = (left) => creditState({ connected: true, left, perMonth: 250 }).level
   assert.deepEqual([250, 24, 7, 6, 0].map(level), ['ok', 'low', 'low', 'out', 'out'])
   assert.deepEqual([creditState({ connected: false }).level, creditState({}).level, creditState({ connected: true, problem: 'x' }).level], ['out', 'none', 'none'])
+})
+
+test('the research line names what is running and what waits, in order', () => {
+  const line = lineOf({ b: 'Checking page one in Dayton, OH (1 of 5)', a: 'Starting', c: 'Starting' }, [{ id: 'a', name: 'Mold' }, { id: 'b', name: 'Wells' }])
+  assert.deepEqual(line.map(({ name, text }) => [name, text]), [['Wells', 'Checking page one in Dayton, OH (1 of 5)'], ['Mold', 'Next in line'], ['A niche', 'Number 2 in line']])
 })
