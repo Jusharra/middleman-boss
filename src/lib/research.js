@@ -74,9 +74,11 @@ export function scoreCity({ home, area, plan, interest, room }) {
 }
 
 // Every city that fits the plan, best first. Checked cities come before the rest.
+// Every check of a niche. HQ keeps the details of the newest ones, and of older ones (`past`) only the city and its room.
+export const allChecks = ({ checks = {}, past = [] }) => [...past, ...Object.values(checks)]
 export function rankCities(all, { research, name, plan = 'several' }) {
   const best = {}
-  for (const item of Object.values(research.checks)) { const place = `${item.city}, ${item.state}`; if (item.room !== null && !(best[place] >= item.room)) best[place] = item.room }
+  for (const item of allChecks(research)) { const place = `${item.city}, ${item.state}`; if (item.room !== null && !(best[place] >= item.room)) best[place] = item.room }
   const known = Object.keys(research.states).length > 0
   return Object.values(all).flat().filter((home) => home.people >= PLANS[plan].min && home.people <= PLANS[plan].max).map((home) => {
     const area = areaOf(all, home)
@@ -104,7 +106,7 @@ export function newCities(rows, count = RESEARCH_CITIES, random = Math.random) {
 }
 
 // Each city once, by its best keyword.
-export const bestOf = ({ checks = {} }) => [...new Map(Object.values(checks).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
+export const bestOf = (research) => [...new Map(allChecks(research).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
   .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].sort((a, b) => b.room - a.room)
 
 // What the bell says once a niche's research ends. It stays until the niche is opened.

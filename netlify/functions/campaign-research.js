@@ -46,7 +46,7 @@ export default async (req) => {
       const { [body.niche]: old, ...others } = await readJobs()
       const jobs = body.state === 'seen' ? others : {
         ...others, [body.niche]: {
-          state: body.state, at: new Date().toISOString(),
+          state: body.state, at: new Date().toISOString(), ...(body.state === 'running' && body.goal > 0 && { goal: Math.floor(body.goal) }),
           ...(found && { best: bestOf(found)[0] || null, ideas: found.ideas.length }), ...(body.state === 'stopped' && { problem: clean(body.problem, 200) }),
         },
       }
@@ -73,7 +73,12 @@ export default async (req) => {
     } else {
       const found = { ...await pageOne(key, { keyword, city, state }), at: new Date().toISOString() }
       const name = `${city}, ${state}|${keyword.toLowerCase()}`
-      change = (old) => ({ ...old, checks: Object.fromEntries(Object.entries({ ...old.checks, [name]: found }).sort((a, b) => b[1].at.localeCompare(a[1].at)).slice(0, KEEP)) })
+      const same = (item) => item.city === city && item.state === state && item.keyword.toLowerCase() === keyword.toLowerCase()
+      change = (old) => {
+        const sorted = Object.entries({ ...old.checks, [name]: found }).sort((a, b) => b[1].at.localeCompare(a[1].at))
+        const past = [...(old.past || []).filter((item) => !same(item)), ...sorted.slice(KEEP).map(([, item]) => ({ city: item.city, state: item.state, keyword: item.keyword, room: item.room }))]
+        return { ...old, checks: Object.fromEntries(sorted.slice(0, KEEP)), past }
+      }
     }
     // Read again just before saving, so another check that finished meanwhile is kept.
     const research = change({ ...empty, ...await readResearch(body.niche) })

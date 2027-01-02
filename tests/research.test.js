@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import research from '../netlify/functions/campaign-research.js'
 import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
-import { useStore } from '../netlify/lib/siteStore.js'
+import { useStore, writeResearch } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
 import { bestOf, citiesToCheck, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
@@ -149,6 +149,23 @@ test('new cities follow the same rules, and are never ones already checked', () 
   }
   assert.ok(new Set(draws.map((homes) => homes.map((home) => home.city).join())).size > 20)
   assert.equal(newCities(rows.filter((row) => row.home.state === 'SC'), 50).some((home) => home.city === 'Columbia'), false)
+})
+
+test('old checks keep their city and room, so a city is never drawn twice', async () => {
+  await connect()
+  const ask = (city) => call(research, '/api/campaign-research', { action: 'check', niche: ids.niche, keyword: 'history test', city, state: 'SC' })
+  const names = Array.from({ length: 62 }, (_, index) => `Town ${String.fromCharCode(65 + Math.floor(index / 26), 65 + index % 26)}`)
+  const old = names.slice(0, 60).map((city, index) => [`${city}, SC|history test`, { city, state: 'SC', keyword: 'history test', room: 50, at: new Date(index).toISOString() }])
+  await writeResearch(ids.niche, { keyword: '', looked: '', states: {}, ideas: [], checks: Object.fromEntries(old) })
+  await ask(names[60])
+  const found = (await ask(names[61])).data.research
+  assert.equal(Object.keys(found.checks).length, 60)
+  const towns = new Set(bestOf(found).map((item) => item.city))
+  assert.ok(names.every((town) => towns.has(town)))
+  const ranked = rankCities(all, { research: { states: {}, checks: {}, past: [{ city: 'Columbia', state: 'SC', keyword: 'x', room: 50 }] }, name: 'Sewer line' })
+  assert.equal(ranked.find((row) => row.home.city === 'Columbia' && row.home.state === 'SC').room, 50)
+  const job = (await call(research, '/api/campaign-research', { action: 'job', niche: ids.niche, state: 'running', goal: 10 })).data.jobs[ids.niche]
+  assert.equal(job.goal, 10)
 })
 
 test('a city is ranked by its best keyword, not its worst', () => {
