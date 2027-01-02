@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, FileText, Globe, Laptop, Smartphone } from 'lucide-react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Badge, Modal, PageHead } from '../components/ui'
+import SiteCityPanel from '../components/SiteCityPanel'
+import { useAuth } from '../lib/auth'
+import { useData } from '../lib/data'
+import { cityProblems, citySwaps, editKey, editProblem, framePage, holesIn, sectionOf, shown } from '../lib/siteEditor'
+import { local } from '../lib/store'
+import './websiteBuilder.css'
+
+const sections = [['text', 'Page text'], ['search', 'Title & description'], ['locations', 'Locations'], ['changes', 'Changes']]
+const empty = { edits: {}, city: null }
+const pageName = (path) => path === '/' ? 'Home' : decodeURI(path).replace(/^\/|\/$/g, '').replace(/\.html$/, '').split('/').map((part) => part.replace(/-/g, ' ')).join(' / ')
+
+async function ask(url, body) {
+  const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || 'HQ did not answer. Try again in a minute.'), { reconnect: data?.reconnect })
+  return data
+}
+
+function readWork(key) {
+  try {
+    const saved = JSON.parse(local.get(key) || 'null')
+    return saved?.edits ? { ...empty, ...saved } : empty
+  } catch { return empty }
+}
+
+export default function SiteEditor() {
+  const { siteId } = useParams()
+  // Each website keeps its own unpublished changes.
+  return <Editor key={siteId} siteId={siteId} />
+}
+
+function Editor({ siteId }) {
+  const storageKey = `hq-site-editor:${siteId}`
+  const { websites } = useData()
+  const { demoMode } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const website = websites.find((item) => item.id === siteId)
+  const [work, setWork] = useState(() => readWork(storageKey))
+  const [path, setPath] = useState(() => params.get('page') || '/')
+  const [turn, setTurn] = useState(0)
+  const [page, setPage] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState(() => ({ connected: 'GitHub is connected. You can publish now.', failed: 'GitHub was not connected. Use the same GitHub account you signed in to HQ with.' })[params.get('github')] || '')
+  const [section, setSection] = useState(() => params.get('github') ? 'changes' : 'text')
+  const [picked, setPicked] = useState('')
+  const [device, setDevice] = useState('desktop')
+  const [asCity, setAsCity] = useState(false)
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const frame = useRef(null)
+  const [frameReady, setFrameReady] = useState(0)
+  const jump = useRef(false)
+  const { edits, city } = work
+
+  useEffect(() => { local.set(storageKey, JSON.stringify(work)) }, [storageKey, work])
+  useEffect(() => { if (params.get('github')) setParams({}, { replace: true }) }, [params, setParams])
+
+  useEffect(() => {
+    if (!website || demoMode) return
+    let current = true
+    setLoading(true)
+    setError('')
+    ask(`/api/site-editor?${new URLSearchParams({ site: siteId, path })}`)
+      .then((data) => { if (current) { setPage(data); setPicked('') } })
+      .catch((failure) => { if (current) setError(failure.message) })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [siteId, path, turn, demoMode, !website])
+
+  const html = useMemo(() => page ? framePage(page.html) : '', [page])
+  const onModelPage = !!page?.cities && page.path.split('/').includes(page.cities.model.slug)
+  const showCity = asCity && !!city && onModelPage
+
+  useEffect(() => {
+    const receive = (event) => {
+      if (event.source !== frame.current?.contentWindow || !event.data?.siteEditor) return
+      if (event.data.kind === 'ready') setFrameReady((count) => count + 1)
+      if (event.data.kind === 'pick') {
+        setPicked(event.data.id)
+        setNotice('')
+        setSection('text')
+      }
+      if (event.data.kind === 'locked' && event.data.text) setNotice(`“${event.data.text}” can’t be changed here. It is a short label, a phone number or a city detail the site uses in several places.`)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [])
+
+  useEffect(() => {
+    if (!page || !frameReady) return
+    const texts = {}
+    const copied = showCity ? Object.fromEntries(page.cities.fields.map((field) => [`${page.cities.file}:${field.start}`, field])) : {}
+    for (const field of page.fields) {
+      const fromCity = field.places.map(({ file, start }) => copied[`${file}:${start}`]).find(Boolean)
+      if (fromCity && city.values[fromCity.id]) texts[field.id] = city.values[fromCity.id]
+      else if (edits[editKey(field)]) texts[field.id] = shown(edits[editKey(field)].value, field)
+    }
+    const swaps = showCity ? citySwaps(page.cities, city) : []
+    frame.current?.contentWindow?.postMessage({ texts, swaps, selected: picked, jump: jump.current }, '*')
+    jump.current = false
+  }, [page, frameReady, edits, city, picked, showCity])
+
+  useEffect(() => { if (picked) document.getElementById(`field-${picked}`)?.focus() }, [picked, section])
+
+  if (!website) return <div className="card"><p>Website not found.</p><Link className="link" to="/websites">Back to Websites</Link></div>
+
+  const fields = page?.fields.filter((field) => sectionOf(field) === section) || []
+  const changed = Object.entries(edits)
+  const problems = [...changed.map(([, edit]) => editProblem(edit)).filter(Boolean)]
+  const total = changed.length + (city?.approved ? 1 : 0)
+  const setCity = (update) => setWork((old) => ({ ...old, city: typeof update === 'function' ? update(old.city) : update }))
+  const edit = (field, value) => setWork((old) => {
+    const key = editKey(field)
+    const { [key]: gone, ...rest } = old.edits
+    return { ...old, edits: value === field.text ? rest : { ...rest, [key]: { places: field.places, was: field.text, value, page: page.path } } }
+  })
+  const undoEdit = (key) => setWork((old) => { const { [key]: gone, ...rest } = old.edits; return { ...old, edits: rest } })
+  const connect = () => { window.location.assign(`/api/auth/publish?site=${siteId}`) }
+
+  async function send(action) {
+    setBusy(true)
+    setError('')
+    try {
+      await ask('/api/site-editor', action === 'undo' ? { action, site: siteId } : {
+        action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
+        city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, values: city.values, confirmed: city.confirmed } : null,
+      })
+      if (action === 'publish') {
+        setWork((old) => ({ edits: {}, city: old.city?.approved ? null : old.city }))
+        setAsCity(false)
+      }
+      setNotice(action === 'undo' ? 'Undone. Your site is rebuilding, which usually takes a minute or two.' : 'Published. Your site is rebuilding, which usually takes a minute or two. Reload this page after that to keep editing.')
+    } catch (failure) {
+      setError(failure.message)
+      if (failure.reconnect) setPage((old) => old && { ...old, connected: false })
+    } finally {
+      setBusy(false)
+      setConfirm('')
+    }
+  }
+
+  return (
+    <div className="builder">
+      <Link className="website-back" to={`/websites/${siteId}`}><ArrowLeft size={16} /> {website.name}</Link>
+      <PageHead title={`Edit ${website.name}`} sub="Click any words on your site to change them. Nothing goes live until you publish.">
+        <Badge tone={total ? 'gold' : 'gray'}>{total ? `${total} unpublished ${total === 1 ? 'change' : 'changes'}` : 'No changes'}</Badge>
+        {website.url && <a className="btn ghost builder-icon-button" href={website.url} target="_blank" rel="noreferrer"><Globe size={15} /> Live site</a>}
+      </PageHead>
+      {error && <p className="err" role="alert">{error} {!page && !loading && <button className="btn ghost" onClick={() => setTurn((count) => count + 1)}>Try again</button>}</p>}
+      {notice && <p className="card builder-notice" role="status">{notice}</p>}
+      {demoMode && <p className="card">Sign in to HQ to open your live website here.</p>}
+      {!page && loading && <p className="muted">Opening {website.name}…</p>}
+      {page && <>
+        <div className="builder-toolbar card">
+          <div><h3>{pageName(page.path)}</h3><p className="muted">{loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
+          <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => setPath(event.target.value)}>
+            {!page.pages.includes(path) && <option value={path}>{pageName(path)}</option>}
+            {page.pages.map((item) => <option key={item} value={item}>{pageName(item)}</option>)}
+          </select></label>
+          <div className="toggle builder-devices" aria-label="Preview device">
+            <button aria-pressed={device === 'desktop'} className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')}><Laptop size={16} /> Desktop</button>
+            <button aria-pressed={device === 'mobile'} className={device === 'mobile' ? 'on' : ''} onClick={() => setDevice('mobile')}><Smartphone size={16} /> Mobile</button>
+          </div>
+          <button className="btn" onClick={() => setSection('changes')}>Review changes</button>
+        </div>
+        <div className="builder-workspace">
+          <aside className="card builder-fields"><nav aria-label="Edit website sections">
+            {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{label}{id === 'changes' && total ? ` (${total})` : ''}</button>)}
+          </nav><div className="form builder-form">
+            {['text', 'search'].includes(section) && <>
+              {section === 'search' && <p className="muted">The title and description Google can show for this page.</p>}
+              {!fields.length && <p className="muted">{section === 'search' ? 'This page’s title and description are made by the site’s code, so they can’t be changed here.' : 'This page has no text that can be changed here.'}</p>}
+              {fields.map((field) => {
+                const change = edits[editKey(field)]
+                const value = change?.value ?? field.text
+                const names = holesIn(field.text)
+                return <div className="builder-text" key={field.id}>
+                  <label htmlFor={`field-${field.id}`}>{{ title: 'Title', description: 'Description', heading: 'Heading' }[field.kind] || 'Text'}{change && <span className="builder-success"><Check size={12} /> Changed</span>}</label>
+                  <textarea id={`field-${field.id}`} rows={Math.min(7, Math.ceil(value.length / 32) || 1)} value={value}
+                    onFocus={() => { if (picked !== field.id) { jump.current = true; setPicked(field.id) } }} onChange={(event) => edit(field, event.target.value)} />
+                  {picked === field.id && names.length > 0 && <small className="muted">Keep {names.join(' and ')}. On this page it shows “{field.fills.join('”, “')}”. This text is shared by every page that uses it.</small>}
+                  {picked === field.id && field.places.length > 1 && <small className="muted">These words are used in {field.places.length} places. All of them change together.</small>}
+                  {change && editProblem(change) && <small className="err">{editProblem(change)}</small>}
+                </div>
+              })}
+            </>}
+            {section === 'locations' && (page.cities
+              ? <SiteCityPanel site={website.name} cities={page.cities} city={city} setCity={setCity} ask={(body) => ask('/api/site-editor', body)} openCity={page.path.split('/')[1]}
+                onOpen={(slug) => { setAsCity(false); setPath(page.pages.find((item) => item.split('/')[1] === slug && item.split('/').filter(Boolean).length === 1) || `/${slug}/`) }}
+                previewing={showCity} onPreview={() => {
+                  setAsCity(true)
+                  if (!onModelPage) setPath(page.pages.find((item) => item.split('/')[1] === page.cities.model.slug) || `/${page.cities.model.slug}/`)
+                }} />
+              : <p className="muted">This site has no list of cities that HQ can add to. You can still edit the words on every page.</p>)}
+            {section === 'changes' && <>
+              {!changed.length && !city && <p className="muted">Nothing to publish yet. Click words on the page to change them.</p>}
+              {changed.map(([key, item]) => <div className="builder-change" key={key}>
+                <button className="link" onClick={() => { setAsCity(false); setPath(item.page) }}>{pageName(item.page)}</button>
+                <p><del>{item.was}</del></p><p>{item.value}</p>
+                {editProblem(item) && <small className="err">{editProblem(item)}</small>}
+                <button className="btn ghost" aria-label={`Discard change to ${item.was.slice(0, 40)}`} onClick={() => undoEdit(key)}>Discard</button>
+              </div>)}
+              {city && <div className="builder-change">
+                <p><strong>{city.approved ? `New city: ${city.name}, ${city.state}` : `${city.name}, ${city.state} is not approved yet`}</strong></p>
+                {!city.approved && <p className="muted">It stays out until you approve it in Locations{page.cities && cityProblems(page.cities, city).length ? `. Still to do: ${cityProblems(page.cities, city).join(', ')}` : ''}.</p>}
+              </div>}
+              {total > 0 && <p className="muted">Words in a shared layout change on every page that uses them.</p>}
+              {page.connected
+                ? <button className="btn" disabled={!total || problems.length > 0 || busy} onClick={() => setConfirm('publish')}>Publish to live site</button>
+                : <>
+                  <button className="btn" onClick={connect}>Connect GitHub to publish</button>
+                  <p className="muted">GitHub will ask you to approve HQ. The permission covers your public repos, stays in this browser for 7 days, and ends when you sign out. Your changes here are kept.</p>
+                </>}
+              {page.connected && <button className="btn ghost" disabled={busy} onClick={() => setConfirm('undo')}>Undo last publish</button>}
+            </>}
+          </div></aside>
+          <div className="builder-canvas">
+            <div className="builder-browser-bar"><span /><span /><span /><code>{showCity ? `Preview of ${city.name}, using the ${page.cities.model.name} page` : `${page.url.replace(/^https?:\/\//, '')}${page.path}`}</code>
+              {showCity && <button className="btn ghost" onClick={() => setAsCity(false)}>Show {page.cities.model.name}</button>}</div>
+            <div className={`builder-frame-wrap ${device}`}><iframe ref={frame} title={`${website.name} preview`} sandbox="allow-scripts" srcDoc={html} /></div>
+          </div>
+        </div>
+      </>}
+      <Modal open={!!confirm} onClose={() => !busy && setConfirm('')} title={confirm === 'undo' ? 'Undo the last publish?' : `Publish to ${website.name}?`}>
+        <p>{confirm === 'undo'
+          ? 'This puts the live site back to how it was before the last change you published from HQ.'
+          : `${[changed.length && `${changed.length} text ${changed.length === 1 ? 'change' : 'changes'}`, city?.approved && `new pages for ${city.name}`].filter(Boolean).join(' and ')} will go on your live site.`}</p>
+        <div className="row"><button className="btn" disabled={busy} onClick={() => send(confirm)}>{busy ? 'Working…' : confirm === 'undo' ? 'Undo it' : 'Publish now'}</button><button className="btn ghost" disabled={busy} onClick={() => setConfirm('')}>Cancel</button></div>
+      </Modal>
+    </div>
+  )
+}
