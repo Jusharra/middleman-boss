@@ -85,3 +85,16 @@
 .builder pre { white-space: pre-wrap; overflow-wrap: anywhere }
 @media(max-width:950px){.builder-workspace{grid-template-columns:minmax(0,1fr)}.builder-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.builder-fields .builder-form{max-height:none}}
 @media(max-width:560px){.builder-gallery,.builder-form{grid-template-columns:minmax(0,1fr)}.builder-frame-wrap iframe{height:620px}}
+.builder-notice { padding: 10px 14px; margin-bottom: 12px }
+.builder-text, .builder-change { display: grid; gap: 4px; min-width: 0; grid-template-columns: minmax(0,1fr) }
+.builder-text label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px }
+.builder-text textarea, .builder-city details textarea { width: 100%; min-width: 0; resize: vertical }
+.builder-text small { font-size: 12px; overflow-wrap: anywhere }
+.builder-city details { min-width: 0 }
+.builder-city details summary { cursor: pointer; padding: 4px 0 }
+.builder-city details label { display: grid; gap: 3px; margin-top: 8px }
+.builder-change { border-bottom: 1px solid var(--line); padding-bottom: 10px; overflow-wrap: anywhere; font-size: 13px }
+.builder-change p { margin: 0 }
+.builder-change del { color: var(--mut) }
+.builder-change .btn, .builder-change .link { justify-self: start }
+.builder-change .link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--gold2); text-decoration: underline }

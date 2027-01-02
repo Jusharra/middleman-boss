@@ -25,6 +25,7 @@ import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
 const WebsiteBuilder = lazy(() => import('./pages/WebsiteBuilder'))
+const SiteEditor = lazy(() => import('./pages/SiteEditor'))
 
 function Gate() {
   const { user, ready } = useAuth()
@@ -40,6 +41,7 @@ function Gate() {
           <Route path="leads" element={<Leads />} />
           <Route path="websites" element={<Websites />} />
           <Route path="websites/new" element={<Suspense fallback={<p className="muted">Opening Website Builder…</p>}><WebsiteBuilder /></Suspense>} />
+          <Route path="websites/:siteId/edit" element={<Suspense fallback={<p className="muted">Opening your website…</p>}><SiteEditor /></Suspense>} />
           <Route path="websites/:siteId" element={<WebsiteDashboard />} />
           <Route path="listings" element={<Listings />} />
           <Route path="rankings" element={<Rankings />} />

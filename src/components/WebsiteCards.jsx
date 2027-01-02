@@ -50,7 +50,7 @@ export function WebsiteCard({ site, keyword, rankStatus, months, hasCalls, callS
         <div className="website-title"><h3><Link to={path}>{site.name}</Link></h3><WebsiteStatus status={site.status} />{inTransfer && <Badge tone="gold">In transfer</Badge>}</div>
         {site.url ? <a className="website-domain" href={site.url} target="_blank" rel="noreferrer">{siteDomain(site)}</a> : <span className="muted">Domain not added</span>}
         <div className="website-actions">
-          <Link to={path}>Dashboard</Link><button onClick={onEdit}>Quick Edit</button><button onClick={onPreview}>Preview</button><button onClick={onClone}>Clone</button>
+          <Link to={path}>Dashboard</Link><Link to={`${path}/edit`}>Edit website</Link><button onClick={onEdit}>Quick Edit</button><button onClick={onPreview}>Preview</button><button onClick={onClone}>Clone</button>
         </div>
         {site.note && <p className="website-note muted">{site.note}</p>}
         <WebsiteDetails site={site} />
