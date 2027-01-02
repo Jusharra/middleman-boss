@@ -82,11 +82,27 @@ export async function formsOverview(netlify) {
   }))
 }
 
+// A website that was not made in HQ may still ignore its forms. Netlify finds them only when the website is put up again,
+// so a website that comes from GitHub is rebuilt once. Returns what is left to do by hand.
+async function turnOnForms(netlify, netlifyId) {
+  const site = await netlify(`/sites/${netlifyId}`)
+  if (site.processing_settings?.ignore_html_forms === false) return ''
+  await netlify(`/sites/${netlifyId}`, { method: 'PATCH', body: JSON.stringify({ processing_settings: { ...site.processing_settings, ignore_html_forms: false } }) })
+  const byHand = 'Forms are switched on in Netlify now. Put this website up again once, so Netlify finds its form.'
+  if (!site.build_settings?.repo_url) return byHand
+  try { await netlify(`/sites/${netlifyId}/builds`, { method: 'POST', body: '{}' }) } catch (error) {
+    console.error('rebuild for forms failed', error.status || '', error.message)
+    return byHand
+  }
+  return ''
+}
+
 // Connects one website's forms to HQ and to its own address. An empty address means Clients only.
 export async function setRequests(netlify, siteId, email, origin) {
   const site = (await projects(netlify)).find((item) => item.id === siteId)
   if (!site?.netlifyId) throw new SiteError('HQ could not find this website in your Netlify account.')
-  return connectForms(netlify, site.netlifyId, { origin, email })
+  const { email: used, warning } = await connectForms(netlify, site.netlifyId, { origin, email })
+  return { email: used, warning: [warning, await turnOnForms(netlify, site.netlifyId)].filter(Boolean).join(' ') }
 }
 
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

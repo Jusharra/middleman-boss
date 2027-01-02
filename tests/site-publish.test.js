@@ -49,7 +49,7 @@ beforeEach(() => {
   })
   air = fakeAirtable()
   Object.assign(air.tables, { 'Website Drafts': [], Connections: [] })
-  netlify = { sites: 0, made: 0, online: {}, deploys: 0, failUpload: false, taken: [], hooks: [], allowed: false, refuse: '' }
+  netlify = { sites: 0, made: 0, online: {}, deploys: 0, failUpload: false, taken: [], hooks: [], allowed: false, refuse: '', builds: [], repo: 'https://github.com/a/b' }
   let pending
   globalThis.fetch = async (to, options = {}) => {
     const url = new URL(String(to))
@@ -65,7 +65,9 @@ beforeEach(() => {
       return Response.json({ id: netlifyId, name, ssl_url: `https://${name}.netlify.app` })
     }
     if (path === '/sites') return Response.json([{ id: oldId, name: 'applianceheros', url: 'http://applianceheros.netlify.app' }])
-    if (options.method === 'PATCH') { netlify.allowed = JSON.parse(options.body).processing_settings.ignore_html_forms === false; return Response.json({}) }
+    if (/^\/sites\/[\w-]+$/.test(path) && options.method === 'GET') return Response.json({ processing_settings: { skip: true, ignore_html_forms: !netlify.allowed }, build_settings: { repo_url: netlify.repo } })
+    if (path.endsWith('/builds')) { netlify.builds.push(path); return Response.json({}) }
+    if (options.method === 'PATCH') { netlify.settings = JSON.parse(options.body).processing_settings; netlify.allowed = netlify.settings.ignore_html_forms === false; return Response.json({}) }
     if (path === '/hooks' && options.method === 'POST') {
       const hook = { id: `hook${++netlify.made}`, ...JSON.parse(options.body) }
       if (hook.data.email && hook.data.email === netlify.refuse) return new Response('', { status: 422 })
@@ -308,6 +310,22 @@ test('each request becomes one new lead, also from older websites, and only Netl
   assert.equal(second['Contact Name'], 'Bo')
   assert.equal(second.Notes, 'City: Fresno, CA\nRequest from Appliance Heros\nTire Size: 205/55R16\n\nFlat tire')
   assert.equal((await call(siteForms, '/api/site-forms', { action: 'set', site: ids.site, email: '' }, { cookie: '' })).status, 401)
+})
+
+test('connecting an older website switches its forms on and rebuilds it once', async () => {
+  await live()
+  air.tables.Sites[0].fields['Netlify URL'] = 'https://applianceheros.netlify.app'
+  const connect = async () => (await call(siteForms, '/api/site-forms', { action: 'set', site: ids.site, email: '' })).data
+  netlify.allowed = false
+  assert.equal((await connect()).warning, '')
+  assert.deepEqual(netlify.settings, { skip: true, ignore_html_forms: false })
+  assert.deepEqual(netlify.builds, [`/sites/${oldId}/builds`])
+  await connect()
+  assert.equal(netlify.builds.length, 1)
+  // Without a repository HQ cannot rebuild it, so it says so.
+  Object.assign(netlify, { allowed: false, repo: '' })
+  assert.match((await connect()).warning, /Put this website up again once/)
+  assert.equal(netlify.builds.length, 1)
 })
 
 test('a lead that could not be saved can be sent again', async () => {

@@ -5,7 +5,7 @@ import { useData } from '../lib/data'
 import { hqRequest } from '../lib/draftSync'
 
 const demo = import.meta.env.MODE === 'preview'
-const sample = { connected: true, sites: [{ id: '1', name: 'Roadside sample', match: 'roadside.sample@gmail.com', found: true, forms: 1, requests: 2, on: true, email: 'roadside.sample@gmail.com' }, { id: '2', name: 'Plumbing sample', match: 'plumbing.sample@yahoo.com', found: true, forms: 1, requests: 0, on: false, email: '' }] }
+const sample = { connected: true, sites: [{ id: '1', name: 'Roadside sample', match: 'roadside.sample@gmail.com', found: true, forms: 1, requests: 2, on: true, email: 'roadside.sample@gmail.com' }, { id: '2', name: 'Plumbing sample', match: 'plumbing.sample@yahoo.com', found: true, forms: 1, requests: 0, on: false, email: '' }, { id: '3', name: 'Pest control sample', match: '', found: true, forms: 1, requests: 0, on: false, email: '' }] }
 const OTHER = 'other'
 
 // The inboxes from Outreach, or any other address. `match` is the inbox HQ found for this website's service.
@@ -29,7 +29,7 @@ export function RequestEmail({ label, value, match = '', onChange, disabled }) {
 
 function status({ found, forms, requests, on, email }) {
   if (!found) return 'Not found in your Netlify account'
-  if (!forms && !on) return 'No Netlify form on it yet. Its email is used once it has one'
+  if (!forms && !on) return 'Netlify has not seen a form on it yet. Connecting it switches forms on'
   const count = `${requests} ${requests === 1 ? 'request' : 'requests'} so far`
   return !on ? `${count}. HQ does not get them yet` : `${forms ? count : 'Netlify has not seen a form on it yet'}. ${email ? `Goes to ${email} and Clients` : 'Goes to Clients only'}`
 }
@@ -41,7 +41,7 @@ function SiteRow({ site, disabled, busy, save }) {
   const target = email || site.match
   return <div className="request-site">
     <div className="rowline"><div><b>{site.name}</b><small>{status(site)}</small></div>{site.on && <Badge tone={site.email ? 'green' : 'gold'}>{site.email ? 'On' : 'No email yet'}</Badge>}</div>
-    {site.found && (site.on || site.forms > 0) && <>
+    {site.found && <>
       <RequestEmail label={`Where ${site.name} sends its requests`} value={email === site.match ? '' : email} match={site.match} onChange={setEmail} disabled={disabled} />
       {!site.match && !email && <p className="muted">No inbox for this service yet. <Link className="textlink" to="/outreach">Add one in Outreach</Link>, and HQ picks it for this site.</p>}
       {(!site.on || target !== site.email) && <button className="btn" disabled={disabled} onClick={() => save(site, target)}>{busy ? 'Saving…' : target ? `Send to ${target}` : 'Send to Clients only'}</button>}
@@ -76,6 +76,9 @@ export function SiteRequest({ siteId, onSite }) {
   </section>
 }
 
+// Websites with a form that HQ does not get requests from yet.
+const waiting = (sites = []) => sites.filter((site) => site.found && site.forms > 0 && !site.on)
+
 // Each website's forms go to the inbox of its own service.
 export default function WebsiteRequests({ live }) {
   const [data, setData] = useState(demo ? sample : null)
@@ -98,12 +101,36 @@ export default function WebsiteRequests({ live }) {
     } catch (failure) { setError(failure.message) } finally { setBusy('') }
   }
 
+  // One after the other, so a website that fails does not stop the rest.
+  async function connectAll() {
+    setBusy('all')
+    setError('')
+    setNote('')
+    const done = []
+    const problems = []
+    let mailed = false
+    for (const site of waiting(data.sites)) {
+      try {
+        const { email, warning } = await hqRequest('/api/site-forms', { action: 'set', site: site.id, email: site.match })
+        done.push(`${site.name} (${email ? `${email} and Clients` : 'Clients only'})`)
+        if (email) mailed = true
+        if (warning) problems.push(`${site.name}: ${warning}`)
+      } catch (failure) { problems.push(`${site.name}: ${failure.message}`) }
+    }
+    if (done.length) setNote(`Connected: ${done.join(', ')}.${mailed ? ' Netlify may first send an inbox an email with a Confirm button.' : ''}`)
+    setError(problems.join(' '))
+    await load().catch((failure) => setError([...problems, failure.message].join(' ')))
+    setBusy('')
+  }
+  const left = waiting(data?.sites)
+
   return <div className="card reveal" id="website-requests">
     <h3>Website forms</h3>
     <p>Every website has its own email. HQ picks the inbox from Outreach that matches the site's service. Each request also becomes a new lead in Clients, and your websites never show these emails.</p>
     {note && <p role="status">{note}</p>}
     {error && <p className="err" role="alert">{error}</p>}
     {data && !data.connected && <p className="muted">Connect Netlify once under Go live at the top of the Website Builder. Then your websites show here.</p>}
+    {left.length > 0 && <div><button className="btn" disabled={!real || !!busy} onClick={connectAll}>{busy === 'all' ? 'Connecting…' : left.length === 1 ? `Connect ${left[0].name}` : `Connect all ${left.length} websites`}</button><p className="muted">Each one uses its matching Outreach inbox. Without one, its requests go to Clients only until you add it.</p></div>}
     {data?.sites.map((site) => <SiteRow key={`${site.id}:${site.email}`} site={site} disabled={!real || !!busy} busy={busy === site.id} save={save} />)}
   </div>
 }
