@@ -8,7 +8,169 @@ const plan = (match, groups) => ({
   })),
 })
 
+// The first plan that matches wins, so a French drain does not get sewer pages.
 export const nichePlans = [
+  plan(/\b(?:foundation|slab) (?:repair|leveling|crack|problem)|\bfoundation\b(?!.*\bconcrete)/i, {
+    'Repair': [
+      'Foundation Crack Repair | Tell us how wide the crack is, which way it runs, and whether water comes through.',
+      'Foundation Settlement Repair | For a house that is sinking on one side. Look for sloping floors and gaps at the trim.',
+      'Foundation Leveling | Share which rooms slope and how old the house is.',
+      'Bowing Wall Repair | A wall that leans in needs a prompt look. Measure it now and again in a few weeks.',
+      'Slab Foundation Repair | Cracked tile or doors that stick can point to a moving slab.',
+      'Pier and Beam Repair | For houses with a crawl space, sagging floors or worn supports.',
+    ],
+    'Ways to hold it up': [
+      'Steel Push Piers | Carry the weight of the house down to firmer soil.',
+      'Helical Piers | Screwed into the ground, often used for lighter parts such as porches.',
+      'Wall Anchors | Hold a leaning basement wall from the soil outside.',
+      'Crawl Space Support Posts | Hold up floors that sag or bounce in the middle.',
+    ],
+    'Find the cause': [
+      'Foundation Inspection | Ask what is measured and what the written report covers.',
+      'Foundation Inspection for Home Buyers | Have it done before the inspection period ends.',
+      'Foundation Drainage | Water next to the house is a common reason soil moves.',
+      'Chimney Settlement Repair | A chimney that pulls away from the house needs a close look.',
+      'Porch and Step Leveling | Tell us how far the steps have dropped or pulled away.',
+    ],
+  }),
+  plan(/^(?!.*\b(?:mou?ld|asbestos|abatement|remediation|radon)\b).*\b(?:basements?|crawl\s*spaces?|waterproof\w*|sump)\b/i, {
+    'Basements': [
+      'Basement Waterproofing | Tell us where the water shows up and how soon after rain.',
+      'Interior Drain System | Catches water at the edge of the floor and leads it to a pump.',
+      'Exterior Waterproofing | Seals the wall from the outside. It needs digging, so tell us what is along the wall.',
+      'Basement Wall Crack Repair | Share the length of the crack and whether it is damp.',
+      'Basement Wall Sealing | Damp walls can come from outside water or from humid air, so the cause comes first.',
+      'Window Well Drains | For water that comes in around basement windows.',
+    ],
+    'Crawl spaces': [
+      'Crawl Space Encapsulation | A sealed liner over the ground and walls keeps damp soil air out.',
+      'Crawl Space Vapor Barrier | Tell us the size of the space and how you get into it.',
+      'Crawl Space Dehumidifiers | Keeps the air dry after the space is sealed.',
+      'Crawl Space Drainage | Standing water has to go before anything is sealed.',
+      'Crawl Space Insulation | Wet or fallen insulation is replaced once the space is dry.',
+    ],
+    'Pumps and help': [
+      'Sump Pump Installation | Tell us whether there is a pit now and where the water can go.',
+      'Sump Pump Repair | Describe the noise, or whether it runs without moving water.',
+      'Battery Backup Sump Pumps | Keeps working when a storm takes the power out.',
+      'Emergency Basement Water Removal | Stay out of the water if it is near outlets or the electrical panel.',
+    ],
+  }),
+  plan(/\bfrench drains?|\b(?:yard|lawn|landscape) drain|\bdrainage\b/i, {
+    'Drains': [
+      'French Drain Installation | Tell us where the water sits and which way the yard slopes.',
+      'French Drain Repair | An old drain can clog with soil or roots. Say when it stopped working.',
+      'Channel and Trench Drains | For water that runs across a driveway or patio.',
+      'Catch Basin Installation | Collects water at the low spot and pipes it away.',
+      'Downspout Drainage | Takes roof water away from the house in a buried pipe.',
+      'Curtain Drains | Catch water coming down a slope before it reaches the house.',
+      'Dry Well Installation | Gives water a place to soak in when there is nowhere to send it.',
+    ],
+    'Yard and slope': [
+      'Yard Regrading | Changes the slope so water runs away from the house.',
+      'Standing Water Removal | Say how many days the puddle stays after rain.',
+      'Swale Construction | A shallow, planted channel that guides water across the yard.',
+      'Erosion Control | For slopes that wash out. Photos after rain help.',
+      'Retaining Wall Drainage | Water trapped behind a wall can push it over.',
+    ],
+    'Find the problem': [
+      'Yard Drainage Inspection | The best time to look is during or right after rain.',
+      'Foundation Drainage | Water along the wall can end up inside.',
+      'Driveway Drainage | Tell us whether water runs toward the garage.',
+    ],
+  }),
+  plan(/\bmou?ld\b/i, {
+    'Find it': [
+      'Mold Inspection | Tell us where you see it or smell it, and about any past leaks.',
+      'Mold Testing | Ask whether a test would change what happens next. Visible mold often needs removal either way.',
+      'Mold Inspection for Home Buyers | Have it done before the inspection period ends.',
+      'Moisture Source Detection | Mold comes back if the water does, so the leak comes first.',
+    ],
+    'Remove it': [
+      'Mold Removal | Share the room, the surface and about how large the area is.',
+      'Black Mold Removal | Color alone does not tell you the type. Keep the door closed until someone looks.',
+      'Basement Mold Removal | Say whether the basement takes on water.',
+      'Attic Mold Removal | A roof leak or poor airflow is a common cause.',
+      'Crawl Space Mold Removal | Tell us how you get in and whether the ground is wet.',
+      'Bathroom Mold Removal | Mention the fan, and whether the wall feels soft.',
+      'HVAC and Duct Mold Removal | Turn the system off if you see growth at the vents.',
+      'Commercial Mold Removal | Tell us who uses the building and when rooms can be closed.',
+    ],
+    'After the work': [
+      'Structural Drying | Dries framing and floors so new material does not trap water.',
+      'Mold Clearance Testing | Ask for someone other than the removal crew to check the result.',
+      'Mold Prevention | Better airflow, dry air and fixed leaks keep it away.',
+    ],
+  }),
+  plan(/\b(?:grease|(?:kitchen|restaurant|vent) hoods?|hood clean\w*|kitchen exhaust|exhaust clean\w*|commercial kitchens?)\b/i, {
+    'Grease': [
+      'Grease Trap Cleaning | Tell us the size of the trap and when it was last emptied.',
+      'Grease Interceptor Pumping | For large tanks outside. Say where the lids are and whether a truck can reach them.',
+      'Grease Trap Installation | Share the sinks it serves. Your city may have rules on the size.',
+      'Grease Trap Repair | Describe the smell, the slow drain or the broken lid.',
+      'Used Cooking Oil Pickup | Tell us how much you have and how often it fills up.',
+      'Kitchen Hydro Jetting | High-pressure water clears grease from the drain lines.',
+      'Kitchen Drain Cleaning | Say which sinks and floor drains are slow.',
+    ],
+    'Hoods and exhaust': [
+      'Kitchen Hood Cleaning | Tell us the length of the hood and what you cook most.',
+      'Exhaust Duct Cleaning | Grease in the duct is a fire risk. Ask for photos from before and after.',
+      'Rooftop Exhaust Fan Cleaning | Mention how we get onto the roof.',
+      'Hood Filter Exchange | Clean filters are swapped in on a schedule.',
+      'Hood Inspection | Ask what the report shows, because your fire inspector or insurer may want it.',
+    ],
+    'Keep it running': [
+      'Scheduled Kitchen Service | One plan for traps, hoods and drains, set to your closed hours.',
+      'Emergency Grease Overflow Service | Stop the water and keep people off the wet floor.',
+      'Food Truck Kitchen Cleaning | Tell us where the truck parks and when it is free.',
+    ],
+  }),
+  plan(/\b(?:parking lots?|(?:line |lot )?striping|seal\s*coat\w*|asphalt|paving|potholes?|blacktop)\b/i, {
+    'Lines and signs': [
+      'Parking Lot Striping | Tell us about how many spaces there are and whether the layout stays the same.',
+      'Parking Lot Restriping | Old lines that still show make the job simpler.',
+      'Accessible Parking Markings | Space sizes and signs follow rules, so ask what your lot needs.',
+      'Fire Lane Marking | Your fire department may set the color and the wording.',
+      'Warehouse Floor Striping | Share the floor type and when the area can be empty.',
+      'Parking Signs and Wheel Stops | Give us a count, or a photo of the lot.',
+    ],
+    'Surface': [
+      'Asphalt Sealcoating | Tell us the size of the lot and when it was last sealed.',
+      'Asphalt Crack Filling | Filling cracks early keeps water out of the base.',
+      'Pothole Repair | Say how many there are and whether cars have to drive through them.',
+      'Asphalt Patching | For broken areas that a filler will not hold.',
+      'Asphalt Overlay | A new layer over a surface whose base is still sound.',
+    ],
+    'New and larger work': [
+      'Parking Lot Paving | Share the size, the drainage and what is there now.',
+      'Asphalt Driveway Paving | Give us the length, the width and how it meets the street.',
+      'Speed Bump Installation | Tell us where cars go too fast.',
+      'Parking Lot Maintenance | One plan for cracks, sealing and lines over the years.',
+    ],
+  }),
+  plan(/\b(?:water wells?|wells? (?:pumps?|drill\w*|services?|repairs?|water|inspections?|tanks?))\b/i, {
+    'No water or low water': [
+      'Well Pump Repair | Tell us what the taps are doing and whether the breaker has tripped.',
+      'Well Pump Replacement | Share the age of the pump and the depth of the well, if you know it.',
+      'Emergency Well Service | For a house with no water. Turn the pump off at the breaker if it runs without stopping.',
+      'Low Water Pressure Repair | Say whether it is every tap or only some.',
+      'Well Pressure Tank Replacement | A pump that clicks on and off quickly can mean a worn tank.',
+      'Pressure Switch Replacement | A small part that tells the pump when to start and stop.',
+    ],
+    'Wells': [
+      'Water Well Drilling | Tell us where the land is, what the water is for, and how a rig can get in.',
+      'Well Deepening | For a well that runs low in dry months.',
+      'Well Cleaning and Rehabilitation | Can bring back flow in an older well.',
+      'Well Cap and Casing Repair | A cracked cap lets insects and surface water in.',
+      'Well Abandonment and Sealing | An unused well should be closed the way your state requires.',
+    ],
+    'Water and checks': [
+      'Well Inspection | Ask for the flow, the water level and the state of the pump.',
+      'Well Inspection for Home Buyers | Have it done before the inspection period ends.',
+      'Well Water Testing | Say whether the taste, smell or color has changed.',
+      'Well Water Treatment | Test first, so the filter fits what is in the water.',
+    ],
+  }),
   plan(/\bsewer|septic|\bdrain/i, {
     'Repair and replace': [
       'Sewer Line Repair | Tell us which drains back up and how old the house is.',

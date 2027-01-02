@@ -16,6 +16,8 @@ const TONES = ['line', 'pill', 'tab', 'caps', 'box']
 // kind, line style, and what the two lists are called. No two designs share the first two.
 const DESIGNS = {
   'water-heater': ['plain', 'tab', 'Services', 'Service areas'], cabinet: ['panel', 'line', 'What we make', 'Where we work'], tree: ['row', 'caps', 'Tree services', 'Towns'],
+  ground: ['mid', 'tab', 'What we fix', 'Towns we cover'], remedy: ['plain', 'caps', 'How we help', 'Areas'], facility: ['row', 'line', 'Services', 'Service areas'],
+  lot: ['row', 'box', 'Lot services', 'Where we work'], well: ['panel', 'pill', 'Well services', 'Where we drive'],
   sewer: ['row', 'tab', 'Our services', 'Service areas'], blasting: ['panel', 'caps', 'What we do', 'Where we go'], pest: ['mid', 'pill', 'What we treat', 'Towns we cover'],
   drywall: ['plain', 'line', 'Services', 'Areas'], tire: ['side', 'box', 'Get help', 'Where we drive'], roadside: ['row', 'pill', 'Roadside help', 'Coverage'],
   potty: ['drop', 'pill', 'What we rent', 'Delivery areas'], concrete: ['mid', 'caps', 'Our work', 'Job areas'], event: ['mid', 'line', 'For your event', 'Where we go'],

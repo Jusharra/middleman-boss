@@ -5,7 +5,7 @@ import { webAddress } from './url.js'
 import { publishablePages } from './cityPages.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
 import { serviceIcon } from './serviceIcons.js'
-import { tradeDesigns, tradeLooks, tradePalettes } from './tradeLooks.js'
+import { tradeDesign, tradeLooks, tradePalettes } from './tradeLooks.js'
 import templatePhotos from './templatePhotos.json' with { type: 'json' }
 
 const waterHeaterKeyword = /\b(?:water[\s-]+heaters?|hot[\s-]+water)\b/i
@@ -504,7 +504,7 @@ ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'n
 ${page.group === 'location' ? `<meta name="hq-city" content="${escape(place)}">` : ''}
 ${preview || !base || page.id === 'thanks' ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
 ${base && !preview && page.id !== 'thanks' ? structuredData(draft, page, pages, { base, phone, description }) : ''}
-<style>${theme}${styles}${generatedSiteDesigns}${MENU_STYLE}${template.look ? tradeDesigns : ''}${body.includes('data-hq-proof') || reviews.includes('data-hq-proof') ? PROOF_STYLE : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
+<style>${theme}${styles}${generatedSiteDesigns}${MENU_STYLE}${template.look ? tradeDesign(template.look) : ''}${body.includes('data-hq-proof') || reviews.includes('data-hq-proof') ? PROOF_STYLE : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
 <header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call || quoteLink}</div></header>
 <main>
 <section class="hero${backdrop ? ' has-photo' : ''}${quoteBelow && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${quoteBelow ? media : quote}</div></section>
