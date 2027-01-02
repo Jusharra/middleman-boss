@@ -43,7 +43,7 @@ export async function readRepo(repo, { fresh = false } = {}) {
   const saved = cache.get(repo)
   if (!fresh && saved && Date.now() - saved.at < 60_000) return saved
   const res = await fetch(`https://codeload.github.com/${repo}/tar.gz/HEAD`, { headers: AGENT, signal: AbortSignal.timeout(20_000) })
-  if (res.status === 404) throw new SiteError(`HQ cannot read ${repo}. Check the repo name with Quick Edit, and that the repo is public.`)
+  if (res.status === 404) throw new SiteError(`HQ cannot read ${repo}. Check the repo name in Site details, and that the repo is public.`)
   if (!res.ok) throw new SiteError('GitHub did not answer. Try again in a minute.')
   const read = { ...unpack(Buffer.from(await res.arrayBuffer())), at: Date.now() }
   cache.clear()
@@ -56,7 +56,7 @@ export async function readLive(base, path) {
   const url = new URL(path, base)
   if (url.origin !== new URL(base).origin) throw new SiteError('Choose a page on this website.')
   const res = await fetch(url, { headers: { ...AGENT, Accept: 'text/html,application/xml' }, signal: AbortSignal.timeout(12_000) })
-    .catch(() => { throw new SiteError('The live site did not answer. Check its web address with Quick Edit.') })
+    .catch(() => { throw new SiteError('The live site did not answer. Check its web address in Site details.') })
   const host = (value) => new URL(value).hostname.replace(/^www\./, '')
   if (!res.ok || (res.url && host(res.url) !== host(base))) throw new SiteError(`The live site has no page at ${url.pathname}.`)
   const text = await res.text()

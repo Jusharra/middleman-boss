@@ -20,8 +20,8 @@ async function siteRecord(id) {
   const { fields: f } = found
   const repo = (f['GitHub Repo'] || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/(?:\.git)?\/?$/, '')
   const url = webAddress(f['Custom Domain'] || f['Netlify URL'])
-  if (!/^[\w-]+\/[\w.-]+$/.test(repo) || /\/\.+$/.test(repo)) throw new SiteError('Add this website\'s GitHub repo with Quick Edit first.')
-  if (!url) throw new SiteError('Add this website\'s web address with Quick Edit first.')
+  if (!/^[\w-]+\/[\w.-]+$/.test(repo) || /\/\.+$/.test(repo)) throw new SiteError('Add this website\'s GitHub repo in Site details first.')
+  if (!url) throw new SiteError('Add this website\'s web address in Site details first.')
   return { name: f['Site Name'] || repo, repo, url }
 }
 
