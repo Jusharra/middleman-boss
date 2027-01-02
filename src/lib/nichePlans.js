@@ -33,7 +33,7 @@ export const nichePlans = [
       'Porch and Step Leveling | Tell us how far the steps have dropped or pulled away.',
     ],
   }),
-  plan(/\b(?:basements?|crawl\s*spaces?|waterproof\w*|sump)\b/i, {
+  plan(/^(?!.*\b(?:mou?ld|asbestos|abatement|remediation|radon)\b).*\b(?:basements?|crawl\s*spaces?|waterproof\w*|sump)\b/i, {
     'Basements': [
       'Basement Waterproofing | Tell us where the water shows up and how soon after rain.',
       'Interior Drain System | Catches water at the edge of the floor and leads it to a pump.',

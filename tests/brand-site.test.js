@@ -37,6 +37,7 @@ test('guides come from real questions and the niche, and every planned guide sup
   const draft = { ...start('concrete repair'), searches: ['concrete repair cost', 'why do concrete driveways crack'] }
   assert.deepEqual(articleIdeas(draft)[0], { title: 'Why do concrete driveways crack', from: 'Asked on Google', serviceId: draft.services.find((item) => item.title === 'Concrete Driveways').id })
   assert.equal(nichePlans.length, 18)
+  assert.equal(planFor('Basement mold removal'), planFor('Mold remediation'))
   assert.match(planFor('French drain installation').services?.[0]?.name || JSON.stringify(planFor('French drain installation')), /French|Drain/)
 })
 
@@ -103,7 +104,7 @@ test('niches are any phone-driven service that goes to the customer, not only ho
   for (const name of ['Mobile Dog Grooming', 'Roadside Assistance', 'Party Rentals', 'Junk Removal', 'Mobile Notary', 'Porta Potty', 'Mobile Spa']) assert.equal(goesToCustomer(name), 'yes', name)
   for (const name of ['Nail Salon', 'Coffee Shop', 'Dog Boarding']) assert.equal(goesToCustomer(name), 'no', name)
   assert.equal(goesToCustomer('Life Coaching'), 'unknown')
-  const looks = Object.entries({ 'Mobile dog grooming': 'care', 'Bounce house rental': 'event', 'Junk removal': 'haul', 'House cleaning': 'shine', 'Locksmith': 'visit', 'Drain cleaning': 'sewer', 'Mobile tire repair': 'tire', 'Foundation repair': 'ground', 'French drain installation': 'ground', 'Mold remediation': 'remedy', 'Grease trap cleaning': 'facility', 'Parking lot striping': 'lot', 'Water well drilling': 'well' })
+  const looks = Object.entries({ 'Mobile dog grooming': 'care', 'Bounce house rental': 'event', 'Junk removal': 'haul', 'House cleaning': 'shine', 'Locksmith': 'visit', 'Drain cleaning': 'sewer', 'Mobile tire repair': 'tire', 'Foundation repair': 'ground', 'French drain installation': 'ground', 'Mold remediation': 'remedy', 'Basement mold removal': 'remedy', 'Crawl space mold removal': 'remedy', 'Basement waterproofing': 'ground', 'Grease trap cleaning': 'facility', 'Parking lot striping': 'lot', 'Water well drilling': 'well' })
   for (const [keyword, look] of looks) assert.equal(suggestedTemplate(keyword)?.id, look, keyword)
   const draft = newDraft({ name: 'Dayton Dog Grooming', city: 'Dayton', state: 'OH', keyword: 'Mobile dog grooming' }, 'care', 'd')
   assert.match(generatedSiteFiles(draft)['index.html'], /<body class="starter look-care">[\s\S]*Where should we come\?/)

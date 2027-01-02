@@ -9,7 +9,7 @@ const look = (id, sample, name, label, layout, order, intro, question, answer) =
 
 // The first design that matches wins, so narrow kinds of work come before broad ones: a French drain is not a sewer, and a flat roof is not a house call.
 export const tradeLooks = [
-  look('ground', /\b(?:foundations?|basements?|crawl\s*spaces?|waterproof\w*|french drains?|(?:yard|lawn|landscape) drain\w*|drainage|retaining walls?|sump)\b/i, 'Dry Footing', 'Foundations, drainage and everything below the floor', 'split', ['questions', 'services', 'written', 'case', 'project', 'stats'],
+  look('ground', /^(?!.*\b(?:mou?ld|asbestos|abatement|remediation|radon)\b).*\b(?:foundations?|basements?|crawl\s*spaces?|waterproof\w*|french drains?|(?:yard|lawn|landscape) drain\w*|drainage|retaining walls?|sump)\b/i, 'Dry Footing', 'Foundations, drainage and everything below the floor', 'split', ['questions', 'services', 'written', 'case', 'project', 'stats'],
     'Cracks, damp walls, standing water or a sloping floor? Tell us what you see, where it is, and whether it gets worse after rain.',
     'How do I know if it is serious?', 'Take a photo with something in it for size, write down the date, and look again after the next heavy rain. Cracks that grow, doors that start to stick, and water that keeps coming back are worth a visit.'),
   look('remedy', /\b(?:mou?ld|asbestos|lead (?:paint|abatement|testing|removal|inspection)|abatement|remediation|biohazard|trauma|crime scene|radon|oil tanks?|(?:water|fire|flood|smoke) damage(?! (?:drywall|ceiling)))\b/i, 'Clear Air', 'Mold, asbestos, cleanup and other careful work', 'starter', ['written', 'questions', 'services', 'case', 'stats', 'project'],
