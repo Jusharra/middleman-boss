@@ -2,12 +2,15 @@
 //   GET  /api/site-editor?site=<record id>&path=/  -> the page, its editable text, the site's pages and cities
 //   POST /api/site-editor { site, action: 'write' | 'count' | 'publish' | 'undo', ... }
 // The repo and web address always come from the website's own record, never from the browser.
+import { findMenu } from '../lib/siteMenu.js'
+import { readMenu } from '../../src/lib/menus.js'
 import { AirtableError, list } from '../lib/airtable.js'
 import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCopy.js'
 import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
 import { publishHosted, readHosted, undoHosted } from '../lib/siteLive.js'
 import { findPhoto, mimeOf } from '../lib/siteImages.js'
 import { findNap, readNap } from '../lib/siteNap.js'
+import { readShell } from '../lib/sitePages.js'
 import { findProof } from '../lib/siteProof.js'
 import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
@@ -15,6 +18,7 @@ import { findColors, isColor } from '../lib/siteStyle.js'
 import { readPhoto } from '../lib/siteStore.js'
 import { getUser, publishToken } from '../lib/session.js'
 import { readProof, proofProblem } from '../../src/lib/proof.js'
+import { readPages } from '../../src/lib/livePages.js'
 import { webAddress } from '../../src/lib/url.js'
 
 export const config = { path: '/api/site-editor' }
@@ -72,13 +76,13 @@ async function open(req, url) {
   const pages = await pagesOf(site, live.text, own)
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages, proof: findProof(files, pages, cities), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
+    pages, proof: findProof(files, pages, cities), menu: findMenu(files), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null }) {
+function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [], menu = null }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
@@ -95,6 +99,10 @@ function readChanges({ edits = [], city = null, phones = [], words = [], colors 
   const pictures = photos.map(({ file = '', link = '', ref } = {}) => isText(file, 400) && isText(link, 2000) && Boolean(file) !== Boolean(link) && isText(ref, 100) ? { file, link, ref } : bad())
   let business = null
   if (nap) try { business = readNap(nap) } catch (error) { throw new SiteError(error.message) }
+  let fresh = []
+  try { fresh = readPages(made) } catch (error) { throw new SiteError(error.message) }
+  // New pages are linked from the blocks on the home page, so those are written again too.
+  if (fresh.length && !proof) bad()
   let shown = null
   if (proof) {
     try { shown = readProof(proof) } catch (error) { throw new SiteError(error.message) }
@@ -104,8 +112,10 @@ function readChanges({ edits = [], city = null, phones = [], words = [], colors 
     shown.logo = /^\/(?!\/)[\w./-]{1,300}$/.test(proof.logo || '') ? proof.logo : ''
     shown.sitePages = Array.isArray(proof.sitePages) ? proof.sitePages.filter((path) => isText(path, 300)).slice(0, 400) : []
   }
-  if (!shown && !business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business, proof: shown }
+  let bar = null
+  if (menu) try { bar = readMenu(menu) } catch (error) { throw new SiteError(error.message) }
+  if (!bar && !fresh.length && !shown && !business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business, proof: shown, made: fresh, menu: bar }
 }
 
 async function proofPhotos(proof) {
@@ -113,7 +123,25 @@ async function proofPhotos(proof) {
   const refs = [...new Set(proof.projects.flatMap((item) => [item.before, item.after]).filter((src) => src.startsWith('hq-photo:')))]
   return { ...proof, photos: Object.fromEntries(await Promise.all(refs.map(async (ref) => [ref, await readPhoto(ref)]))) }
 }
+// The live website's header, footer and styles, for new pages.
+async function shellOf(site) {
+  const base = new URL(site.url).origin
+  const [{ files }, home] = await Promise.all([filesOf(site), readLive(site.url, '/')])
+  let count = 0
+  const get = async (href, kind) => {
+    if (new URL(href).origin !== base || count++ > 25) throw new SiteError('HQ could not read this website’s styles.')
+    const res = await fetch(href, { signal: AbortSignal.timeout(10_000) }).catch(() => null)
+    if (!res?.ok) throw new SiteError('HQ could not read this website’s styles. Try again in a minute.')
+    return kind === 'text' ? res.text() : Buffer.from(await res.arrayBuffer())
+  }
+  try { return await readShell(home.text, base, files, get) } catch (error) { throw new SiteError(error.message) }
+}
 const withPhotos = async (changes) => ({ ...changes, proof: await proofPhotos(changes.proof), photos: await Promise.all(changes.photos.map(async ({ ref, ...place }) => ({ ...place, data: await readPhoto(ref) }))) })
+
+async function ready(site, body) {
+  const changes = await withPhotos(readChanges(body))
+  return changes.made.length ? { ...changes, shell: await shellOf(site) } : changes
+}
 
 export default async (req) => {
   if (!getUser(req)) return json({ error: 'Sign in to HQ first.' }, 401)
@@ -137,14 +165,15 @@ export default async (req) => {
       try { ({ from } = readWords({ from: body.from, to: body.to })) } catch (error) { throw new SiteError(error.message) }
       return json({ count: countWords((await filesOf(await siteRecord(body.site))).files, from) })
     }
+    if (body?.action === 'shell') return json({ shell: await shellOf(await siteRecord(body.site)) })
     if (!['publish', 'undo'].includes(body?.action)) return json({ error: 'Unknown change.' }, 400)
     const token = publishToken(req)
     // Without GitHub, only a website that HQ keeps itself can be changed.
     const site = await siteRecord(body.site).catch((error) => { if (token) throw error })
-    if (site?.hosted) return json(await (body.action === 'undo' ? undoHosted(site.hosted) : publishHosted(site.hosted, await withPhotos(readChanges(body)))))
+    if (site?.hosted) return json(await (body.action === 'undo' ? undoHosted(site.hosted) : publishHosted(site.hosted, await ready(site, body))))
     if (!token) return json({ error: 'Connect GitHub to publish.', reconnect: true }, 403)
     if (body.action === 'undo') return json(await undo(token, site.repo))
-    return json(await publish(token, site.repo, await withPhotos(readChanges(body))))
+    return json(await publish(token, site.repo, await ready(site, body)))
   } catch (error) {
     if (error instanceof SiteError) return json({ error: error.message, ...(error.reconnect && { reconnect: true }) }, 422)
     console.error('site-editor failed', error.message)

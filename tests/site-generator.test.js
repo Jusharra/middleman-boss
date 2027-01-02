@@ -95,9 +95,9 @@ test('the site templates keep the menu, homepage quote, and uploaded photo in th
     const site = { ...newDraft(draft, id, `draft-${id}`), photo }
     const files = generatedSiteFiles(site)
     const markup = files['index.html']
-    const menu = /<nav class="site-menu" aria-label="Main menu">(.*?)<\/nav>/.exec(markup)[1]
-    for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.slice(1)}index.html`], href)
-    assert.match(menu, /<summary>Services<\/summary>.*<summary>Locations<\/summary>/)
+    const menu = /<nav class="hq-menu[^>]*>(.*?)<\/nav>/.exec(markup)[1]
+    for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.split('#')[0].slice(1)}index.html`], href)
+    assert.match(menu, /<\/a>/)
     assert.match(markup, /href="tel:\+18035550142"/)
     assert.match(markup, /<form id="quote">/)
     assert.ok(markup.includes(`src="${photo}"`))

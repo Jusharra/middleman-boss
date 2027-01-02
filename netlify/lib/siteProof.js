@@ -1,12 +1,15 @@
 // Puts reviews and before and after jobs into a live website's own files, and reads them back.
 import { createHash } from 'node:crypto'
-import { isShown, PROOF_STYLE, realReviews, reviewBlock, workBlock, workOn } from '../../src/lib/proof.js'
+import { factsBlock, isShown, pagesBlock, PROOF_STYLE, realReviews, reviewBlock, workBlock, workOn } from '../../src/lib/proof.js'
 import { servicePages } from '../../src/lib/siteEditor.js'
+import { madePages, staticFolder } from './sitePages.js'
 import { codeEnds, htmlEnd, pageEnd } from './siteNap.js'
 import { attribute, pageFile, parseSource, walkHtml } from './siteSource.js'
 
 const isHtml = (file) => /\.html?$/i.test(file)
-const HTML = /<section\b[^>]*data-hq-proof=(["'])(work|reviews)\1[^>]*>[\s\S]*?<\/section>/g
+// The order the blocks have on a page.
+const KINDS = ['work', 'reviews', 'about', 'pages']
+const HTML = /<section\b[^>]*data-hq-proof=(["'])(work|reviews|about|pages)\1[^>]*>[\s\S]*?<\/section>/g
 const JSX = /<div data-hq-box="proof" dangerouslySetInnerHTML=\{\{ __html: ("(?:\\.|[^"\\])*") \}\} \/>/g
 const STYLE = /<style data-hq-proof-style>[\s\S]*?<\/style>/g
 const pathOf = (file) => `/${file.replace(/^public\//, '').replace(/(?:^|\/)index\.html?$/i, '').replace(/\.html?$/i, '')}`
@@ -33,7 +36,7 @@ function homeFile(files) {
 }
 
 // Some websites draw many pages with one file, or make their pages with a script. There, one small file of HQ's own adds the blocks.
-const TAG = '<script src="/hq-proof.js" defer></script>'
+const PROOF = '/hq-proof.js'
 const FILE = /^const pages = (\{.*\})$/m
 function runner() {
   let box = null
@@ -59,10 +62,11 @@ const writeScript = (pages) => `// Made by HQ: the reviews and before and after 
 const readScript = (files) => { const file = Object.keys(files).find(isOurs); return file ? attempt(() => JSON.parse(FILE.exec(files[file])[1])) || {} : {} }
 
 // Every page of the website gets HQ's file through the code that closes the page.
-function addTag(files) {
+export function addTag(files, src = PROOF) {
+  const TAG = `<script src="${src}" defer></script>`
   const changed = {}
   for (const [file, source] of Object.entries(files)) {
-    if (typeof source !== 'string' || isOurs(file) || source.includes('/hq-proof.js') || !source.includes('</body>')) continue
+    if (typeof source !== 'string' || /(?:^|\/)hq-\w+\.js$/.test(file) || source.includes(src) || !source.includes('</body>')) continue
     const ends = isHtml(file) ? [source.toLowerCase().lastIndexOf('</body>')] : /\.[cm]?[jt]sx?$/i.test(file) ? (attempt(() => codeEnds(file, source, 'body')) || []).map((end) => end.at) : []
     let next = source
     for (const at of ends.sort((a, b) => b - a)) {
@@ -73,7 +77,7 @@ function addTag(files) {
   }
   return changed
 }
-const canTag = (files) => Object.values(files).some((source) => typeof source === 'string' && source.includes('/hq-proof.js')) || Object.keys(addTag(files)).length > 0
+export const canTag = (files, src = PROOF) => Object.values(files).some((source) => typeof source === 'string' && source.includes(src)) || Object.keys(addTag(files, src)).length > 0
 
 // A page has a place for jobs when one file draws that page alone.
 function fileFor(files, path, paths) {
@@ -94,6 +98,7 @@ function readBlocks(markup, path, found) {
     if (get('data-site')) found.site = get('data-site')
     if (get('data-job')) { item = found.jobs.get(get('data-job')) || { id: get('data-job'), title: '', before: '', after: '', text: '', beforeText: '', afterText: '', by: '', look: '', pages: [] }; item.look = get('data-look') || ''; if (!item.pages.includes(path)) item.pages.push(path); found.jobs.set(item.id, item) }
     if (get('data-review')) { item = { id: get('data-review'), name: '', text: '', date: '', link: '', stars: Number(get('data-stars')) || 0, of: get('data-of') || '' }; found.reviews.set(item.id, item) }
+    if (get('data-facts')) found.facts = attempt(() => JSON.parse(get('data-facts'))) || {}
     if (get('data-place')) { const place = attempt(() => JSON.parse(get('data-place'))); if (place?.title || place?.url) found.place = place }
     const part = get('data-p')
     if (part && item) item[part] = part === 'before' || part === 'after' ? get('src') : part === 'link' ? get('href') : textOf(node).trim()
@@ -116,7 +121,7 @@ export function findProof(files, pages = [], cities = null) {
     for (const [, text] of source.matchAll(JSX)) readBlocks(JSON.parse(text), path, found)
   }
   return {
-    reviews: [...found.reviews.values()], projects: [...found.jobs.values()], place: found.place, site: found.site || '',
+    reviews: [...found.reviews.values()], projects: [...found.jobs.values()], place: found.place, facts: found.facts || {}, site: found.site || '',
     spots: [...(home || any ? ['/'] : []), ...service.filter((path) => any || fileFor(files, path, pages)).map(plain)],
   }
 }
@@ -124,7 +129,7 @@ export function findProof(files, pages = [], cities = null) {
 // A block stays where it is. Only its content changes. Gives back null when the page has no clear end.
 function inHtml(source, blocks) {
   const left = [...blocks]
-  const bare = source.replace(STYLE, '').replace(HTML, (all, q, kind) => { const at = kind === 'work' ? 0 : 1; const block = left[at]; left[at] = ''; return block })
+  const bare = source.replace(STYLE, '').replace(HTML, (all, q, kind) => { const at = KINDS.indexOf(kind); const block = left[at]; left[at] = ''; return block })
   if (!blocks.some(Boolean)) return bare
   const add = left.join('')
   const foot = htmlEnd(bare, 'footer')
@@ -152,10 +157,10 @@ function inCode(file, source, text, style) {
 }
 
 // `photos` holds the new pictures by their reference, as data addresses.
-export function applyProof(files, images, { reviews, place, projects, brand, site = '', logo = '', photos = {} }, pages = []) {
+export function applyProof(files, images, { reviews, place, projects, facts = {}, brand, site = '', logo = '', photos = {} }, pages = []) {
   const changed = {}
-  const names = Object.keys(files)
-  const folder = [...images, ...names].some((file) => file.startsWith('public/')) || names.some((file) => /\.(?:jsx|tsx|vue|svelte|astro)$/i.test(file)) ? 'public/' : ''
+  const folder = staticFolder(files, images)
+  const made = madePages(files)
   const stored = new Map()
   const photo = (src) => {
     if (!src.startsWith('hq-photo:')) return src
@@ -170,12 +175,13 @@ export function applyProof(files, images, { reviews, place, projects, brand, sit
   }
   const home = homeFile(files)
   const style = `<style>${PROOF_STYLE}</style>`
-  const draw = (path, had = false) => {
+  const draw = (path, source = '') => {
     const mine = workOn(projects, path)
-    return [mine.length ? workBlock(mine, { brand, site, logo, photo, home: path === '/' }) : '', path === '/' || had ? reviewBlock(reviews, place, { brand }) : '']
+    const has = (kind) => path === '/' || new RegExp(`data-hq-proof=\\\\?["']${kind}`).test(source)
+    return [mine.length ? workBlock(mine, { brand, site, logo, photo, home: path === '/' }) : '', has('reviews') ? reviewBlock(reviews, place, { brand }) : '', has('about') ? factsBlock(facts, { brand, className: '' }) : '', path === '/' ? pagesBlock(made) : '']
   }
   const wanted = new Set(projects.filter(isShown).flatMap((item) => item.pages.map(plain)))
-  if (realReviews(reviews).length || place?.url) wanted.add('/')
+  if (realReviews(reviews).length || place?.url || made.length || factsBlock(facts, { brand })) wanted.add('/')
   const byScript = {}
   const owned = new Map()
   for (const path of wanted) {
@@ -187,7 +193,7 @@ export function applyProof(files, images, { reviews, place, projects, brand, sit
   for (const [file, source] of Object.entries(files)) if (typeof source === 'string' && !isOurs(file) && (source.match(HTML) || source.match(JSX)) && !owned.has(file)) owned.set(file, file === home ? '/' : isHtml(file) ? plain(pathOf(file)) : file)
   for (const [file, path] of owned) {
     const source = files[file]
-    const blocks = draw(path, /data-hq-proof=\\?["']reviews/.test(source))
+    const blocks = draw(path, source)
     const next = isHtml(file) ? inHtml(source, blocks) : inCode(file, source, blocks.join(''), style)
     if (next === null) byScript[path] = true
     else if (next !== source) changed[file] = next

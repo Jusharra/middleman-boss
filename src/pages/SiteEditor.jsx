@@ -13,17 +13,21 @@ import { useData } from '../lib/data'
 import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
 import { ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
 import { WebsiteDriveProvider } from '../components/WebsiteDrive'
-import { PROOF_STYLE, proofProblem, reviewBlock, workBlock, workOn } from '../lib/proof'
+import { AddPages, BrandFacts, LiveSeo, NewPageFields, WritePages } from '../components/SitePagesPanel'
+import { blankPlan, livePage, MAX_NEW, newPages, pageData, planState, planView, withoutLive } from '../lib/livePages'
+import MenuSelect from '../components/MenuSelect'
+import { autoTone, liveTree, MENU_STYLE, MENUS, renderMenu } from '../lib/menus'
+import { factsBlock, PROOF_STYLE, proofProblem, reviewBlock, workBlock, workOn } from '../lib/proof'
 import { sitePhases } from '../lib/launchTracker'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
 
 // The same sections as the Website Builder, plus what only a live site has.
-const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['content', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['calls', 'Calls & quotes'], ['search', 'Title & description'], ['changes', 'Changes']]
+const sections = [['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['articles', 'Guides'], ['extra', 'Other pages'], ['content', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['calls', 'Calls & quotes'], ['search', 'Title & description'], ['seo', 'SEO check'], ['changes', 'Changes']]
 const withText = ['homepage', 'content', 'faq', 'proof', 'calls', 'search']
 const hints = { search: 'The title and description Google can show for this page.', faq: 'Questions and answers on this page.', proof: 'Reviews and projects on this page.', calls: 'Buttons and form words on this page.' }
 const none = { search: 'This page’s title and description are made by the site’s code, so they can’t be changed here.', faq: 'HQ found no questions on this page. Pick another page above.', proof: 'HQ found no reviews or projects on this page.', calls: 'HQ found no button or form words on this page that can be changed.' }
-const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null, proof: null, drive: {} }
+const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null, proof: null, drive: {}, plan: null, menu: '' }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -47,7 +51,7 @@ export default function SiteEditor() {
 
 function Editor({ siteId }) {
   const storageKey = `hq-site-editor:${siteId}`
-  const { websites } = useData()
+  const { websites, niches } = useData()
   const { demoMode } = useAuth()
   const [params, setParams] = useSearchParams()
   const website = websites.find((item) => item.id === siteId)
@@ -71,7 +75,7 @@ function Editor({ siteId }) {
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
   const [words, setWords] = useState('')
-  const { edits, city, phones, words: swaps, colors, photos, nap, proof, drive } = work
+  const { edits, city, phones, words: swaps, colors, photos, nap, proof, drive, plan, menu } = work
   // The new photos themselves are kept by HQ. This tab only holds copies to show.
   const [shots, setShots] = useState({})
   const [pickedPhoto, setPickedPhoto] = useState('')
@@ -101,6 +105,37 @@ function Editor({ siteId }) {
     return () => { current = false }
   }, [siteId, path, turn, demoMode, !website])
 
+  // New pages, not live yet. `fresh` is the one that is open.
+  const [fresh, setFresh] = useState('')
+  const [shell, setShell] = useState(null)
+  const niche = niches.find((item) => item.siteId === siteId)
+  const site = page?.proof.site || siteId
+  const liveServices = useMemo(() => page ? servicePages(page.pages, page.cities).filter((at) => at.split('/').filter(Boolean).length < 4).slice(0, 60).map((at) => ({ path: at, title: pageName(at.replace(/^\/services?\//i, '/')).replace(/^./, (letter) => letter.toUpperCase()) })) : [], [page?.pages, page?.cities])
+  const factsNow = proof?.facts || page?.proof.facts || {}
+  const basePlan = (old) => ({ ...(old || blankPlan(siteId, { keyword: niche?.name || '', city: page?.cities?.model?.state ? page.cities.model.name : '', state: page?.cities?.model?.state || '' })) })
+  const wide = (old) => ({ ...planView(basePlan(old.plan), { name: website?.name || '', services: liveServices }), brand: old.proof?.facts || page?.proof.facts || {} })
+  const view = page ? wide(work) : null
+  const setView = (update) => setWork((old) => ({ ...old, plan: withoutLive(typeof update === 'function' ? update(wide(old)) : update) }))
+  const made = useMemo(() => view ? newPages(view, page.pages) : [], [plan, page, factsNow]) // eslint-disable-line react-hooks/exhaustive-deps
+  const open = made.find((item) => item.id === fresh)
+  const planned = view ? planState(view, made) : { empty: [], waiting: [], ready: [] }
+  const sending = planned.ready.slice(0, MAX_NEW)
+  // '' keeps the menu as it is, 'site' goes back to the website's own.
+  const front = page?.path === '/' ? page : home
+  const tree = useMemo(() => front ? liveTree(front.html, front.pages, { service: liveServices.map((item) => item.path), cities: front.cities?.mode === 'pages' ? [] : (front.cities?.cities || []).flatMap((item) => front.pages.filter((at) => item.slug && at.split('/').includes(item.slug))), made: sending, nameOf: pageName }) : null, [front, liveServices, plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  const menuKind = menu && menu !== 'site' ? menu : menu ? '' : page?.menu?.style || ''
+  const menuTone = page?.menu?.tone || autoTone(siteId)
+  // New pages go in the menu too, where HQ makes the menu.
+  const menuGoes = Boolean(menu || (sending.length && page?.menu?.style)) && Boolean(tree)
+  const menuHtml = useMemo(() => tree && menuKind && (menu || !page?.menu?.own) ? `<style>${MENU_STYLE}[data-hq-old]{display:none!important}</style>${renderMenu({ style: menuKind, tone: menuTone }, tree)}` : null, [tree, menu, menuKind, menuTone, page?.menu])
+  const needShell = Boolean(open) && !shell
+  useEffect(() => {
+    if (!needShell) return
+    let current = true
+    ask('/api/site-editor', { action: 'shell', site: siteId }).then((data) => { if (current) setShell(data.shell) }, (failure) => { if (current) setError(failure.message) })
+    return () => { current = false }
+  }, [needShell, siteId])
+
   const opened = !!page
   useEffect(() => {
     if (!opened || demoMode) return
@@ -110,7 +145,8 @@ function Editor({ siteId }) {
     return () => { current = false }
   }, [siteId, demoMode, opened])
 
-  const html = useMemo(() => page ? framePage(page.html) : '', [page])
+  const freshHtml = useMemo(() => open && shell ? livePage(shell, { ...pageData(view, open, sending), intro: view.pageContent?.[open.id]?.intro?.trim() || 'This page is empty. Write it under Write pages, or type it in Page content.' }) : '', [open, shell, plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => !page ? '' : fresh ? freshHtml && framePage(freshHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<head>/i, `<head><base href="${page.url}">`)) : framePage(page.html), [page, fresh, freshHtml])
   const byPages = page?.cities?.mode === 'pages'
   const onModelPage = !!page?.cities && (byPages ? page.cities.pages.includes(page.file) : page.path.split('/').includes(page.cities.model.slug))
   const showCity = asCity && !!city && onModelPage
@@ -142,7 +178,6 @@ function Editor({ siteId }) {
   }, [])
 
   const facts = page && napOf(page, work, website.name)
-  const site = page?.proof.site || siteId
   // A logo that the site's build gives a new name each time can't be used in a block. The name is used instead.
   const logo = useMemo(() => {
     const top = page?.images.find((image) => image.top && image.file)
@@ -152,12 +187,13 @@ function Editor({ siteId }) {
     if (!page || !proof) return null
     const at = page.path.replace(/index\.html?$/i, '').replace(/\.html?$/i, '').replace(/\/$/, '') || '/'
     const jobs = workOn(proof.projects, at)
-    const blocks = (jobs.length ? workBlock(jobs, { brand: facts.name, site, logo, home: at === '/', photo: (src) => shots[src] || src }) : '') + (at === '/' ? reviewBlock(proof.reviews, proof.place, { brand: facts.name }) : '')
+    const blocks = (jobs.length ? workBlock(jobs, { brand: facts.name, site, logo, home: at === '/', photo: (src) => shots[src] || src }) : '') + (at === '/' ? reviewBlock(proof.reviews, proof.place, { brand: facts.name }) + factsBlock(proof.facts || {}, { brand: facts.name, className: '' }) : '')
     return blocks && `<style>${PROOF_STYLE}</style>${blocks}`
   }, [page, proof, shots, facts?.name, site, logo])
 
   useEffect(() => {
     if (!page || !frameReady) return
+    if (fresh) { frame.current?.contentWindow?.postMessage({ texts: {}, swaps: [], selected: '', colors: [], photos: {}, menu: menuHtml }, '*'); return }
     const texts = {}
     const copied = showCity ? Object.fromEntries(page.cities.fields.map((field) => [`${field.file || page.cities.file}:${field.start}`, field])) : {}
     for (const field of page.fields) {
@@ -167,9 +203,9 @@ function Editor({ siteId }) {
     }
     const now = napOf(page, { nap, phones, words: swaps }, '')
     const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, menu: menuHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml, menuHtml, fresh])
 
   useEffect(() => {
     if (!picked || !page) return
@@ -191,7 +227,7 @@ function Editor({ siteId }) {
   const problems = [napWrong, proofWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
   const paints = Object.entries(colors)
   const pictures = Object.entries(photos)
-  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0) + (proof ? 1 : 0)
+  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0) + (proof ? 1 : 0) + (menu ? 1 : 0) + sending.length
   const total = count + (city?.approved ? 1 : 0)
   const setPhone = (phone, to) => setWork((old) => {
     const { [phone.key]: gone, ...rest } = old.phones
@@ -202,9 +238,9 @@ function Editor({ siteId }) {
     setWork((old) => { const { [id]: gone, ...rest } = old.photos; return { ...old, photos: next ? { ...rest, [id]: { file, link, ...next } } : rest } })
     setShots((old) => { const { [id]: gone, ...rest } = old; return data ? { ...rest, [id]: data } : rest })
   }
-  const proofNow = proof || (page && { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects })
+  const proofNow = proof || (page && { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects, facts: page.proof.facts })
   const setProof = (key) => (update) => setWork((old) => {
-    const now = old.proof || { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects }
+    const now = old.proof || { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects, facts: page.proof.facts }
     return { ...old, proof: { ...now, [key]: update(now[key]) } }
   })
   const keepPhoto = async (data) => {
@@ -212,7 +248,7 @@ function Editor({ siteId }) {
     setShots((old) => ({ ...old, [ref]: data }))
     return ref
   }
-  const places = page ? page.proof.spots.map((at) => ({ id: at, label: pageName(at) })) : []
+  const places = page ? [...page.proof.spots.map((at) => ({ id: at, label: pageName(at) })), ...sending.map((item) => ({ id: item.path.replace(/\/$/, ''), label: `${item.label} (new)` }))] : []
   // Google Drive keeps one folder per website, as in the Website Builder.
   const folder = { id: siteId, name: website.name, driveAssets: drive }
   const setFolder = (update) => setWork((old) => ({ ...old, drive: update({ id: siteId, name: website.name, driveAssets: old.drive }).driveAssets }))
@@ -223,9 +259,10 @@ function Editor({ siteId }) {
     return { ...old, nap: Object.keys(next).length ? next : null }
   })
   // Each section opens where its words are: Homepage on the home page, the rest on the page you have open.
-  const openSection = (id) => { setPicked(''); setPickedPhoto(''); setSection(id); if (id === 'homepage') { setAsCity(false); setPath('/') } }
+  const openSection = (id) => { if (!['content', 'write', 'services', 'locations', 'articles', 'extra', 'seo'].includes(id)) setFresh(''); setPicked(''); setPickedPhoto(''); setSection(id); if (id === 'homepage') { setAsCity(false); setPath('/') } }
+  const openFresh = (id) => { setFresh(id); setAsCity(false); setNotice('') }
   const openStep = ({ section: next, path: at }) => { openSection(next); if (at) { setAsCity(false); setPath(at) } showSection() }
-  const { phases } = page ? sitePhases(page, { business, home, forms, hosted: website.hosted, changes: total, city }) : {}
+  const { phases } = page ? sitePhases(page, { business, home, forms, changes: total, city, made, planned, facts: factsNow }) : {}
   const setSwaps = (list) => setWork((old) => ({ ...old, words: list }))
   const setCity = (update) => setWork((old) => ({ ...old, city: typeof update === 'function' ? update(old.city) : update }))
   const edit = (field, value) => setWork((old) => {
@@ -244,11 +281,16 @@ function Editor({ siteId }) {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
         phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
         colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })), nap: nap ? business : null,
-        proof: proof && { ...proof, brand: business.name, site, logo, sitePages: page.pages },
+        menu: menuGoes ? menuKind ? { style: menuKind, tone: menuTone, tree } : { style: '' } : null,
+        made: sending.map((item) => pageData(view, item, sending)),
+        // The home page links to new pages, so its blocks go along with them.
+        proof: (proof || sending.length > 0) && { ...proofNow, brand: business.name, site, logo, sitePages: page.pages },
         city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, areas: city.areas, values: city.values, confirmed: city.confirmed } : null,
       })
       if (action === 'publish') {
-        setWork((old) => ({ ...empty, city: old.city?.approved ? null : old.city }))
+        const gone = new Set(sending.map((item) => item.id))
+        setFresh('')
+        setWork((old) => ({ ...empty, plan: old.plan && { ...old.plan, services: old.plan.services.filter((item) => !gone.has(item.id)), extraPages: old.plan.extraPages.filter((item) => !gone.has(item.id)), locations: old.plan.locations.filter((item) => !gone.has(item.id)) }, city: old.city?.approved ? null : old.city }))
         setAsCity(false)
         setShots({})
       }
@@ -278,10 +320,11 @@ function Editor({ siteId }) {
         <LaunchTracker phases={phases} go={openStep} status={total ? `This website is live. ${total} ${total === 1 ? 'change is' : 'changes are'} waiting to be published.` : 'This website is live. Keep adding what is missing, one step at a time.'} />
         <WebsiteDriveProvider draft={folder} setDraft={setFolder}>
         <div className="builder-toolbar card">
-          <div><h3>{pageName(page.path)}</h3><p className="muted">{loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
-          <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => { const next = event.target.value; setPath(next); if (section === 'homepage' && next !== '/') setSection('content') }}>
+          <div><h3>{open ? open.label : pageName(page.path)}</h3><p className="muted">{open ? 'New page, not live yet' : loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
+          <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={open ? `new:${open.id}` : path} onChange={(event) => { const next = event.target.value; if (next.startsWith('new:')) { openFresh(next.slice(4)); if (!['seo', 'write'].includes(section)) setSection('content'); return } setFresh(''); setPath(next); if (section === 'homepage' && next !== '/') setSection('content') }}>
             {!page.pages.includes(path) && <option value={path}>{pageName(path)}</option>}
             {page.pages.map((item) => <option key={item} value={item}>{pageName(item)}</option>)}
+            {made.length > 0 && <optgroup label="New, not live yet">{made.map((item) => <option key={item.id} value={`new:${item.id}`}>{item.label}</option>)}</optgroup>}
           </select></label>
           <div className="toggle builder-devices" aria-label="Preview device">
             <button aria-pressed={device === 'desktop'} className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')}><Laptop size={16} /> Desktop</button>
@@ -293,13 +336,25 @@ function Editor({ siteId }) {
           <aside className="card builder-fields"><nav aria-label="Edit website sections">
             {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => openSection(id)}>{label}{id === 'changes' && total ? ` (${total})` : ''}</button>)}
           </nav><div className="form builder-form">
-            {section === 'style' && <SiteColors colors={page.colors} changes={colors} setColor={setColor} />}
+            {section === 'write' && <WritePages view={view} setView={setView} pages={made} open={(id) => { openFresh(id); setSection('content') }} go={openSection} />}
+            {section === 'brand' && <BrandFacts facts={factsNow} setFacts={(next) => setProof('facts')(() => next)} />}
+            {section === 'articles' && <AddPages kind="article" {...{ view, setView, niche }} pages={made} open={openFresh} current={fresh} />}
+            {section === 'extra' && <><p className="muted">Any page that is not a service or a city, such as Financing, Pricing or About us.</p><AddPages kind="extra" {...{ view, setView, niche }} pages={made} open={openFresh} current={fresh} /></>}
+            {section === 'seo' && <LiveSeo key={open?.id || page.path} html={open ? freshHtml : page.html} path={open?.path || page.path} name={open ? open.label : pageName(page.path)} city={page.path === '/' || open ? view.city : ''}
+              guess={open ? (['extra', 'article'].includes(open.group) ? open.extra.title : open.service?.title || view.keyword) : page.path === '/' ? view.keyword || page.fields.find((field) => field.kind === 'title')?.text.split(/[|–-]/)[0].trim() || '' : pageName(page.path.replace(/^\/services?\//i, '/')).split(' / ').at(-1)}
+              go={(next) => openSection(open ? 'content' : next === 'content' && page.path === '/' ? 'homepage' : next)} />}
+            {section === 'content' && open && <NewPageFields view={view} setView={setView} page={open} />}
+            {section === 'style' && <>
+              <MenuSelect value={menu === 'site' ? '' : menu || page.menu.style} automatic={page.menu.own ? 'As it is now' : 'The website’s own menu'} onChange={(next) => setWork((old) => ({ ...old, menu: next === page.menu.style ? '' : next || (page.menu.own || !page.menu.style ? '' : 'site') }))} />
+              <SiteColors colors={page.colors} changes={colors} setColor={setColor} />
+            </>}
             {section === 'services' && <>
               <p className="muted">Open a service to change its page.</p>
               <ul className="builder-location-list">{servicePages(page.pages, page.cities).slice(0, 80).map((item) => <li key={item}>
-                <button className="btn ghost" aria-pressed={path === item} onClick={() => { setAsCity(false); setPath(item); setSection('content') }}>{pageName(item.replace(/^\/services?\//i, '/'))}</button>
+                <button className="btn ghost" aria-pressed={path === item} onClick={() => { setFresh(''); setAsCity(false); setPath(item); setSection('content') }}>{pageName(item.replace(/^\/services?\//i, '/'))}</button>
               </li>)}</ul>
               {!servicePages(page.pages, page.cities).length && <p className="muted">This site has no separate service pages. Its services are in the words on the Homepage.</p>}
+              <AddPages kind="service" {...{ view, setView, niche }} pages={made} open={openFresh} current={fresh} />
             </>}
             {section === 'proof' && <>
               {places.length > 0 ? <>
@@ -311,7 +366,7 @@ function Editor({ siteId }) {
               <SitePhotos images={page.images.filter((image) => !image.top)} photos={photos} shown={shots} setPhoto={setPhoto} picked={pickedPhoto} empty="HQ found no photo on this page that can be replaced." />
             </>}
             {section === 'calls' && <SitePhones page={page} phones={phones} setPhone={setPhone} />}
-            {withText.includes(section) && <>
+            {withText.includes(section) && !open && <>
               {hints[section] && <p className="muted">{hints[section]}</p>}
               {!fields.length && <p className="muted">{none[section] || 'This page has no text that can be changed here.'}</p>}
               {fields.map((field) => {
@@ -343,7 +398,7 @@ function Editor({ siteId }) {
                   setAsCity(true)
                   if (!onModelPage) setPath(byPages ? '/' : page.cities.preview || cityPage(page.pages, page.cities.model.slug))
                 }} />
-              : <p className="muted">This site has no list of cities that HQ can add to. You can still edit the words on every page.</p>)}
+              : <><p className="muted">Each city gets its own page.</p><AddPages kind="location" {...{ view, setView, niche }} pages={made} open={openFresh} current={fresh} /></>)}
             {section === 'changes' && <>
               {!count && !city && <p className="muted">Nothing to publish yet. Click words on the page to change them.</p>}
               {changed.map(([key, item]) => <div className="builder-change" key={key}>
@@ -366,8 +421,16 @@ function Editor({ siteId }) {
                 {napWrong && <small className="err">{napWrong}</small>}
                 <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, nap: null }))}>Discard</button>
               </div>}
+              {made.length > 0 && <div className="builder-change">
+                <strong>New pages</strong>
+                {sending.map((item) => <p key={item.id}>{item.label}</p>)}
+                {planned.ready.length > MAX_NEW && <p className="muted">HQ publishes {MAX_NEW} pages at a time. Publish again for the rest.</p>}
+                {made.length > planned.ready.length && <p className="muted">{made.length - planned.ready.length} more {made.length - planned.ready.length === 1 ? 'page waits' : 'pages wait'} until written and checked.</p>}
+                <button className="btn ghost" onClick={() => openSection('write')}>Open Write pages</button>
+              </div>}
+              {menu && <div className="builder-change"><strong>Menu style</strong><p>{MENUS[menu] || 'The website’s own menu'}</p><button className="btn ghost" onClick={() => setWork((old) => ({ ...old, menu: '' }))}>Discard</button></div>}
               {proof && <div className="builder-change">
-                <strong>Reviews and before and after jobs</strong><p>{proof.reviews.length} {proof.reviews.length === 1 ? 'review' : 'reviews'}, {proof.projects.length} {proof.projects.length === 1 ? 'job' : 'jobs'}</p>
+                <strong>Reviews, jobs and brand facts</strong><p>{proof.reviews.length} {proof.reviews.length === 1 ? 'review' : 'reviews'}, {proof.projects.length} {proof.projects.length === 1 ? 'job' : 'jobs'}, {Object.values(proof.facts || {}).filter((text) => text.trim()).length} facts</p>
                 {proofWrong && <small className="err">{proofWrong}</small>}
                 <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, proof: null }))}>Discard</button>
               </div>}
@@ -394,7 +457,7 @@ function Editor({ siteId }) {
             </>}
           </div></aside>
           <div className="builder-canvas">
-            <div className="builder-browser-bar"><span /><span /><span /><code>{showCity ? `Preview of ${city.name}${byPages ? '' : `, using the ${page.cities.model.name} page`}` : `${page.url.replace(/^https?:\/\//, '')}${page.path}`}</code>
+            <div className="builder-browser-bar"><span /><span /><span /><code>{showCity ? `Preview of ${city.name}${byPages ? '' : `, using the ${page.cities.model.name} page`}` : `${page.url.replace(/^https?:\/\//, '')}${open ? open.path : page.path}`}</code>
               {showCity && <button className="btn ghost" onClick={() => setAsCity(false)}>Close preview</button>}</div>
             <div className={`builder-frame-wrap ${device}`}><iframe ref={frame} title={`${website.name} preview`} sandbox="allow-scripts" srcDoc={html} /></div>
           </div>

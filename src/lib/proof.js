@@ -1,4 +1,5 @@
 // Before and after jobs, and customer reviews. New websites and live ones use the same blocks, so they look and save alike.
+import { brandFacts, brandFields } from './siteGenerator.js'
 export const MAX_PROJECTS = 12
 export const MAX_REVIEWS = 12
 const clean = (value, max = 800) => String(value ?? '').trim().slice(0, max)
@@ -25,6 +26,7 @@ export const PROOF_STYLE = [
   '[data-hq-proof] .hq-flip{display:block;position:relative;margin:0;padding:0;aspect-ratio:4/3;perspective:1400px;cursor:pointer}[data-hq-proof] .hq-flip input{position:absolute;width:1px;height:1px;min-height:0;margin:0;opacity:0}.hq-card{display:block;position:absolute;inset:0;transition:transform .6s;transform-style:preserve-3d}.hq-card .hq-side{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}.hq-card .hq-side.after,.hq-flip input:checked~.hq-card{transform:rotateY(180deg)}',
   '.hq-hint{position:absolute;left:10px;bottom:10px;padding:6px 12px;border-radius:20px;background:#111d;color:#fff;font-size:13px;font-weight:700;line-height:1.3;pointer-events:none}@media(prefers-reduced-motion:reduce){.hq-card{transition:none}}',
   '.hq-job figcaption,.hq-review{padding:16px}.hq-review{display:flex;flex-direction:column;gap:10px}.hq-job h3{margin:0 0 6px;font-size:18px}.hq-job p{margin:4px 0;font-size:14px}.hq-review blockquote{margin:0;padding:0;border:0;font-size:15px;line-height:1.6}.hq-review figcaption{margin-top:auto;font-size:13px}',
+  '.hq-links{display:flex;flex-wrap:wrap;gap:8px 22px;list-style:none;margin:0 0 22px;padding:0}[data-hq-proof=about] ul{margin:0;padding:0;list-style:none}[data-hq-proof=about] li{padding:8px 0}',
   '.hq-stars{color:#e39a06;letter-spacing:2px;font-size:17px}.hq-place{margin:0 0 16px;font-size:15px}.hq-all{margin:16px 0 0;font-size:14px}[data-hq-proof] a{color:inherit;text-decoration:underline}@media(max-width:480px){.hq-tag{font-size:10px;padding:3px 7px}}',
 ].join('')
 
@@ -66,6 +68,16 @@ export function reviewBlock(reviews, place, { brand, edit = '', className = '' }
     + `<p class="hq-all" data-place="${safe(JSON.stringify(saved))}">${list.some((item) => web(item.link)) ? 'We chose these reviews to show here. ' : ''}${url ? `<a href="${url}" rel="noopener noreferrer">Read all reviews on Google</a>` : ''}</p></section>`
 }
 
+// Brand facts, only what the owner typed.
+export function factsBlock(facts, { brand, edit = '', className = 'section' }) {
+  const lines = brandFacts(facts)
+  return lines.length ? `<section data-hq-proof="about" data-facts="${safe(JSON.stringify(Object.fromEntries(brandFields.map(([key]) => [key, clean(facts[key], 600)]).filter(([, text]) => text))))}"${className && ` class="${className}"`}>${edit}<h2>About ${safe(brand)}</h2><ul class="facts">${lines.map(([label, text]) => `<li><strong>${label}</strong> ${safe(text)}</li>`).join('')}</ul></section>` : ''
+}
+
+// Links to the pages HQ added, so visitors and Google find them from the home page.
+const LISTS = { service: 'More services', location: 'Cities we serve', article: 'Good to know', extra: 'More information' }
+export const pagesBlock = (pages) => pages.length ? `<section data-hq-proof="pages">${Object.entries(LISTS).map(([kind, title]) => { const mine = pages.filter((page) => page.kind === kind); return mine.length ? `<h2>${title}</h2><ul class="hq-links">${mine.map((page) => `<li><a href="${safe(page.path)}">${safe(page.label)}</a></li>`).join('')}</ul>` : '' }).join('')}</section>` : ''
+
 // Older drafts kept one review and one home page job in fields of their own.
 export function draftProof(draft) {
   const old = draft.testimonial || {}
@@ -89,6 +101,7 @@ export function readProof(value) {
   const src = (text) => /^hq-photo:[a-f0-9]{64}$|^\/[\w./-]{1,300}$/.test(text || '') && !text.startsWith('//') ? text : ''
   const id = (text) => /^[\w-]{1,80}$/.test(text || '') ? text : bad()
   return {
+    facts: Object.fromEntries(brandFields.map(([key]) => [key, clean(value.facts?.[key], 600)]).filter(([, text]) => text)),
     place: value.place ? { title: clean(value.place.title, 200), rating: Number(value.place.rating) || 0, count: Number(value.place.count) || 0, at: clean(value.place.at, 40), url: isGoogle(value.place.url) ? value.place.url : '' } : null,
     reviews: value.reviews.map((item) => ({ id: id(item?.id), name: clean(item.name, 120), text: clean(item.text, 1500), stars: Number(item.stars) || 0, date: clean(item.date, 60), link: web(item.link), of: clean(item.of, 200) })),
     projects: value.projects.map((item) => ({ id: id(item?.id), title: clean(item.title, 240), look: LOOKS[item.look] ? item.look : '', text: clean(item.text), before: src(item.before), after: src(item.after), beforeText: clean(item.beforeText), afterText: clean(item.afterText), by: clean(item.by, 120), pages: Array.isArray(item.pages) ? item.pages.filter((path) => typeof path === 'string' && path.length < 300).slice(0, 60) : [] })),

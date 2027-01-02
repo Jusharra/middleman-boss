@@ -63,22 +63,25 @@ export function draftPhases(draft, { requestEmail = '', live = false } = {}) {
 }
 
 // `home` is the home page as Quick Edit last read it. `forms` is where its requests go, when Netlify knows the website.
-export function sitePhases(page, { business, home, forms, hosted = false, changes = 0, city = null }) {
-  const services = servicePages(page.pages, page.cities).length
-  const guides = page.pages.filter((path) => /^\/(?:guides?|blog|articles?|news|resources?)\/[^/]/i.test(path)).length
-  const locations = page.cities ? page.cities.cities.length : page.pages.filter((path) => /^\/(?:locations?|areas?|service-areas?|cities)\/[^/]/i.test(path)).length
-  const add = hosted ? 'Add more in the Website Builder, under Saved drafts, then publish again.' : ''
+export function sitePhases(page, { business, home, forms, changes = 0, city = null, made = [], planned = { empty: [], waiting: [] }, facts = {} }) {
+  const fresh = (kind) => made.filter((item) => item.group === kind).length
+  const services = servicePages(page.pages, page.cities).length + fresh('service')
+  const guides = page.pages.filter((path) => /^\/(?:guides?|blog|articles?|news|resources?)\/[^/]/i.test(path)).length + fresh('article')
+  const locations = page.cities ? page.cities.cities.length : page.pages.filter((path) => /^\/(?:locations?|areas?|service-areas?|cities)\/[^/]/i.test(path)).length + fresh('location')
   const phases = build({
     pages: [
-      count('services', 'Service pages', services, TARGETS.services, { section: 'services', note: add || 'Quick Edit changes these pages. It can’t add a new one to this website yet.' }),
-      count('locations', 'Location pages', locations, TARGETS.locations, { section: 'locations', note: page.cities ? '' : add || 'This website has no list of cities that HQ can add to.' }),
-      count('guides', 'Guides that answer longer questions', guides, TARGETS.guides, { note: add || 'Quick Edit can’t add guides to this website yet.' }),
+      count('services', 'Service pages', services, TARGETS.services, { section: 'services' }),
+      count('locations', 'Location pages', locations, TARGETS.locations, { section: 'locations' }),
+      count('guides', 'Guides that answer longer questions', guides, TARGETS.guides, { section: 'articles' }),
     ],
     business: [
+      count('brand', 'Brand facts, only what is true', brandFacts(facts).length, TARGETS.brand, { section: 'brand' }),
       ...contact({ ...business, go: 'details' }),
       forms && { id: 'requests', text: forms.on && forms.email ? `Form requests go to ${forms.email}` : 'Choose the inbox for form requests', done: Boolean(forms.on && forms.email), section: 'details' },
     ],
     writing: [
+      planned.empty.length > 0 && { id: 'write', text: `Write ${planned.empty.length} new ${planned.empty.length === 1 ? 'page' : 'pages'}`, done: false, section: 'write' },
+      planned.waiting.length > 0 && { id: 'facts', text: `Check the facts on ${planned.waiting.length} new ${planned.waiting.length === 1 ? 'page' : 'pages'}`, done: false, section: 'write' },
       city && !city.approved && { id: 'city', text: `Finish the pages for ${city.name}`, done: false, section: 'locations' },
       home && { id: 'words', text: 'Home page words', done: home.fields.some((field) => !['title', 'description'].includes(field.kind)), section: 'homepage', path: '/' },
       home && { id: 'faq', text: 'Questions and answers on the home page', done: home.fields.some((field) => field.zone === 'faq'), section: 'faq', path: '/' },

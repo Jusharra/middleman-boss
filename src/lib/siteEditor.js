@@ -1,4 +1,5 @@
 // The browser side of the editor for websites that are already live.
+import { placeMenu } from './menus.js'
 const HOLE = /\$?\{[^{}<>]*\}/g
 export const WRITE_BATCH = 12
 export const editKey = (field) => field.places.map(({ file, start }) => `${file}:${start}`).join('|')
@@ -132,7 +133,7 @@ export const writeRequest = (site, cities, city, fields) => ({
 })
 
 // Runs inside the preview frame: shows edits in place, and reports which words were clicked.
-function frameScript() {
+function frameScript(showIn) {
   const first = new Map()
   const walker = () => document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   const words = []
@@ -204,12 +205,27 @@ function frameScript() {
     if (spot) spot.before(proofBox)
     else (document.querySelector('main') || document.body).append(proofBox)
   }
+  // The menu: one made here is swapped in place, any other is covered by the new one.
+  const ownMenu = document.querySelector('[data-hq-menu]')
+  const firstMenu = ownMenu?.innerHTML
+  const firstLook = ownMenu?.className
+  let menuNow = null
+  const showMenu = (html) => {
+    if (html === menuNow) return
+    menuNow = html
+    if (!ownMenu) return showIn(html)
+    const next = html && new DOMParser().parseFromString(html, 'text/html').querySelector('[data-hq-menu]')
+    ownMenu.innerHTML = next ? next.innerHTML : firstMenu
+    ownMenu.className = next ? next.className : firstLook
+  }
+  addEventListener('resize', () => { if (!ownMenu && menuNow) showIn(menuNow) })
   addEventListener('input', (event) => event.target.closest('.hq-slide')?.style.setProperty('--at', `${event.target.value}%`))
   const tell = (data) => parent.postMessage({ siteEditor: true, ...data }, '*')
   document.querySelectorAll('hq-text').forEach((node) => first.set(node, node.textContent))
   addEventListener('message', (event) => {
     if (event.source !== parent || !event.data || !event.data.texts) return
-    const { texts, swaps, selected, jump, colors, photos, nap, proof = null, showing } = event.data
+    const { texts, swaps, selected, jump, colors, photos, nap, proof = null, menu = null, showing } = event.data
+    showMenu(menu)
     showNap(nap)
     showProof(proof)
     if (showing) (proofBox || proofs[0]?.[0])?.scrollIntoView({ block: 'center' })
@@ -236,7 +252,7 @@ function frameScript() {
   })
   addEventListener('submit', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => {
-    if (event.target.closest('.hq-flip, .hq-slide')) return
+    if (event.target.closest('.hq-flip, .hq-slide, .hq-menu summary')) return
     event.preventDefault()
     event.stopPropagation()
     const photo = event.target.closest('[data-hq-photo]')
@@ -253,7 +269,7 @@ const style = 'hq-text{cursor:text}hq-text:hover{outline:2px dashed #d6b36a;outl
 export function framePage(html) {
   const nonce = crypto.randomUUID()
   const head = `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src https:"><style>${style}</style>`
-  const script = `<script nonce="${nonce}">(${frameScript})()</script>`
+  const script = `<script nonce="${nonce}">(${frameScript})(${placeMenu})</script>`
   const withHead = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (tag) => tag + head) : head + html
   const end = withHead.toLowerCase().lastIndexOf('</body>')
   return end < 0 ? withHead + script : withHead.slice(0, end) + script + withHead.slice(end)

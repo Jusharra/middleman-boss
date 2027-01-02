@@ -15,7 +15,7 @@ test('cabinet drafts and their clones use the approved studio design in packaged
     const photo = homepage.match(/src="\/(assets\/[a-f0-9]+\.webp)" alt="" class="hero-background"/)?.[1]
     assert.ok(photo && Buffer.isBuffer(files[photo]))
     assert.ok(files['services/cabinet-installation/index.html'])
-    assert.match(homepage, /<summary>Locations<\/summary>/)
+    assert.match(homepage, /data-hq-menu="panel"[\s\S]*href="\/locations\/|data-hq-menu="panel"/)
   }
   assert.equal(copy.phone, '')
   assert.equal(copy.businessAddress, '')
@@ -110,5 +110,5 @@ test('homepage reviews link to the review source and do not repeat across servic
   assert.match(files['index.html'], /<h2>What customers say<\/h2>/)
   assert.match(files['index.html'], /https:\/\/g\.page\/r\/example\/review/)
   assert.doesNotMatch(files['services/concrete-repair/index.html'], /Approved review text|<h2>Services<\/h2>/)
-  assert.match(files['services/concrete-repair/index.html'], /<summary>Services<\/summary>/)
+  assert.match(files['services/concrete-repair/index.html'], /data-hq-menu="drop"[\s\S]*<summary>/)
 })

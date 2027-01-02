@@ -15,7 +15,7 @@ async function requestCopy(request) {
 }
 
 // Writes the empty pages of one or more cities, a few requests at a time.
-function useWriter(draft, setDraft) {
+export function useWriter(draft, setDraft) {
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
   const alive = useRef(true)

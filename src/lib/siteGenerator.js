@@ -1,4 +1,5 @@
-import { draftProof, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
+import { MENU_STYLE, menuOf, renderMenu } from './menus.js'
+import { draftProof, factsBlock, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
 import { webAddress } from './url.js'
 import { publishablePages } from './cityPages.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
@@ -298,7 +299,9 @@ document.addEventListener('click', event => {
   const control = event.target.closest('[data-edit],[data-page],[data-call],[data-quote-link]');
   if (!control) return;
   event.preventDefault();
-  if (control.dataset.edit) send('edit', control.dataset.edit);
+  const part = control.dataset.part && document.getElementById(control.dataset.part);
+  if (part) part.scrollIntoView();
+  else if (control.dataset.edit) send('edit', control.dataset.edit);
   else if (control.dataset.page) send('page', control.dataset.page);
   else if (control.hasAttribute('data-quote-link')) document.querySelector('#quote').scrollIntoView();
   else {
@@ -403,9 +406,20 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const faq = localContent.faq?.question && localContent.faq?.answer ? localContent.faq : draft.faq
   const questions = page.id === 'thanks' ? [] : [faq, ...(localContent.faqs || [])].filter((item) => item?.question && item.answer)
   const locations = pages.filter((item) => item.group === 'location')
-  const menuLink = (item, label = item.label) => link(item, escape(label), item.id === page.id ? 'aria-current="page"' : '')
-  const menuGroup = (label, group) => group.length ? `<details><summary>${label}</summary><div class="menu-links">${group.map((item) => menuLink(item)).join('')}</div></details>` : ''
-  const menu = `<nav class="site-menu" aria-label="Main menu">${menuLink(pages[0], 'Home')}${menuGroup('Services', cityServices.length ? cityServices : services)}${menuGroup('Locations', locations)}${menuGroup('More', pages.filter((item) => item.group === 'extra'))}${pages.filter((item) => item.id === 'guides').map((item) => menuLink(item)).join('')}${menuLink(contact)}</nav>`
+  const menuLink = (item, label = item.label, markup = escape(label)) => link(item, markup, item.id === page.id ? 'aria-current="page"' : '')
+  const nearby = pages.some((item) => item.group === 'location' && item.id !== page.id)
+  const design = menuOf(template.id, draft.menu, !template.matches || template.matches.test(draft.keyword))
+  const homePage = pages[0]
+  const entry = (item, label = item.label) => ({ label, path: item.path, item })
+  const menu = renderMenu(design, {
+    home: { item: homePage },
+    groups: [
+      { label: design.labels.services, anchor: '/#services', links: (cityServices.length ? cityServices : services).map((item) => entry(item)) },
+      { label: design.labels.areas, anchor: locations.length ? '/#areas' : '', links: locations.map((item) => entry(item)) },
+      { label: 'More', links: pages.filter((item) => item.group === 'extra').map((item) => entry(item)) },
+    ],
+    ends: [...pages.filter((item) => item.id === 'guides'), contact].map((item) => entry(item)),
+  }, ({ item, path }, text) => item ? menuLink(item, null, text) : `<a href="${path}" ${preview ? `data-page="home" data-part="${path.slice(2)}"` : ''}>${text}</a>`)
   const quoteLink = page.id === 'thanks' ? link(pages[0], 'Back to the home page') : `<a href="#quote" class="primary quote-link" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
   const photo = page.id === 'contact' || page.id === 'thanks' ? '' : (page.group ? localContent.photo : draft.photo) || templatePhoto(template, draft.keyword)
   const usePhotoBackground = template.layout === 'split' || template.layout === 'project'
@@ -432,7 +446,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   }
   const groups = [...new Set(services.map((item) => item.service.group || ''))]
   const trade = `${sentence(draft.keyword).replace(/\s+services?$/i, '')} services`
-  const serviceSections = services.length ? `<section class="section">${edit('services', 'services')}<h2>${escape(trade)} in ${escape(page.city)}</h2>${groups.map((group) => `${groups.length > 1 ? `<p class="group-name">${escape(group || 'More services')}</p>` : ''}<div class="links">${services.filter((item) => (item.service.group || '') === group).map(serviceCard).join('')}</div>`).join('')}</section>` : ''
+  const serviceSections = services.length ? `<section class="section" id="services">${edit('services', 'services')}<h2>${escape(trade)} in ${escape(page.city)}</h2>${groups.map((group) => `${groups.length > 1 ? `<p class="group-name">${escape(group || 'More services')}</p>` : ''}<div class="links">${services.filter((item) => (item.service.group || '') === group).map(serviceCard).join('')}</div>`).join('')}</section>` : ''
   // Each service page points to its neighbors in the same group first, so related pages support each other.
   const at = services.findIndex((item) => item.id === page.id)
   const related = at < 0 ? [] : [...services.slice(at + 1), ...services.slice(0, at)]
@@ -449,8 +463,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const paragraphs = (text) => String(text).split(/\n\s*\n/).filter((part) => part.trim()).map((part) => `<p>${linked(part.trim())}</p>`).join('')
   const written = (localContent.sections || []).filter((item) => item.heading && item.text)
     .map((item) => `<section class="section"><h2>${escape(item.heading)}</h2>${paragraphs(item.text)}</section>`).join('')
-  const brandLines = page.id === 'contact' || page.id === 'thanks' ? [] : brandFacts(draft.brand)
-  const brandSection = brandLines.length && !page.locationId ? `<section class="section">${edit('brand', 'brand facts')}<h2>About ${escape(draft.name)}</h2><ul class="facts">${brandLines.map(([label, text]) => `<li><strong>${label}</strong> ${escape(text)}</li>`).join('')}</ul></section>` : ''
+  const brandSection = page.id === 'contact' || page.id === 'thanks' || page.locationId ? '' : factsBlock(draft.brand, { brand: draft.name, edit: edit('brand', 'brand facts') })
   const cityServiceLinks = cityServices.filter((item) => item.id !== page.id)
     .map((item) => link(item, `<h3>${escape(item.label)}</h3>`, 'class="service"')).join('')
   const cityLinks = cityServiceLinks || page.locationId ? `<section class="section"><h2>${page.locationId ? 'More' : 'Services'} in ${escape(place)}</h2><div class="links">${cityServiceLinks}${page.locationId && hub ? link(hub, `<h3>All services in ${escape(hub.city)}</h3>`, 'class="service"') : ''}</div></section>` : ''
@@ -487,7 +500,7 @@ ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'n
 ${page.group === 'location' ? `<meta name="hq-city" content="${escape(place)}">` : ''}
 ${preview || !base || page.id === 'thanks' ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
 ${base && !preview && page.id !== 'thanks' ? structuredData(draft, page, pages, { base, phone, description }) : ''}
-<style>${theme}${styles}${generatedSiteDesigns}${template.look ? tradeDesigns : ''}${body.includes('data-hq-proof') || reviews.includes('data-hq-proof') ? PROOF_STYLE : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
+<style>${theme}${styles}${generatedSiteDesigns}${MENU_STYLE}${template.look ? tradeDesigns : ''}${body.includes('data-hq-proof') || reviews.includes('data-hq-proof') ? PROOF_STYLE : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
 <header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call || quoteLink}</div></header>
 <main>
 <section class="hero${backdrop ? ' has-photo' : ''}${quoteBelow && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${quoteBelow ? media : quote}</div></section>
@@ -502,7 +515,7 @@ ${brandSection}${gallerySection}
 ${page.id === 'home' ? reviews : ''}
 ${page.locationId ? cityLinks : ''}
 ${relatedSection}${hereSection}
-${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Nearby cities we serve</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
+${nearby ? `<section class="section" id="areas">${edit('locations', 'locations')}<h2>Nearby cities we serve</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
 </div></main>
 <footer><div class="wrap"><div class="footer-brand">${nap('footer')}</div>
 <nav aria-label="Footer">${locations[0] ? link(locations[0], escape(locations[0].label)) : ''}${link(contact, 'Contact')}${quote ? `<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a>` : ''}</nav></div></footer>
