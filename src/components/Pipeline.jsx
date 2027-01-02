@@ -107,7 +107,7 @@ export default function Pipeline({ title, sub, stages, tabs, empty, bulk }) {
         {!bulk && <ViewToggle value={view} onChange={setView} options={['board', 'cards', 'list']} />}
         <button className="btn ghost" onClick={() => file.current.click()}>Import</button>
         <input ref={file} type="file" accept=".csv" hidden onChange={importCsv} />
-        <button className="btn add" onClick={() => setOpen({ what: 'add', start: { stage: stages[0], industry: f.industry, trade: f.trade, serviceIds: niches.filter((n) => f.service && n.name === f.service && n.category === f.trade).map((n) => n.id) } })}><Plus size={16} /> Add opportunity</button>
+        <button className="btn add" onClick={() => setOpen({ what: 'add', start: { stage: stages[0], industry: f.industry, trade: f.trade, serviceIds: niches.filter((n) => f.service && n.name === f.service && n.category === f.trade).map((n) => n.id) } })}><Plus size={16} /> {stages.includes('Prospect') ? 'Add lead' : 'Add partner'}</button>
       </PageHead>
       {tabs}
       <div className="filters">

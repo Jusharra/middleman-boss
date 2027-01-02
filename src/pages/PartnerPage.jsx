@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ArrowLeft, Calendar, MessageSquare, Pencil, Phone, Trash2 } from 'lucide-react'
 import { DeleteBox, Face, MeetingForm, MessageForm, PartnerForm, Toast, TrialForm, usePartners } from '../components/PartnerTools'
 import { EmailCard } from '../components/Inbox'
-import { Badge, downloadCsv, money } from '../components/ui'
+import { BillingTab, JobsTab, LeadCrm } from '../components/PartnerMoney'
+import { Badge, Tabs, downloadCsv, money } from '../components/ui'
 import { useData } from '../lib/data'
 import { DEAL_STAGES, HINTS, WON, homeOf, isLead, stageName, stageTone } from '../lib/partners'
 import { labelOf } from '../lib/services'
@@ -90,6 +91,8 @@ export default function PartnerPage() {
   const tools = usePartners()
   const nav = useNavigate()
   const [open, setOpen] = useState('')
+  const [tab, setTab] = useState(window.sessionStorage?.getItem('partner-tab') || 'about')
+  const pickTab = (t) => { setTab(t); try { sessionStorage.setItem('partner-tab', t) } catch { /* private window */ } }
   const p = partners.find((x) => x.id === id)
   if (!p) return <div className="card"><p>This business isn't on your list any more.</p><Link className="link" to="/partners">See all partners</Link></div>
   const rows = jobs.filter((j) => j.partnerId === p.id)
@@ -113,6 +116,10 @@ export default function PartnerPage() {
         </div>
       </div>
 
+      {!isLead(p) && <Tabs value={tab} onChange={pickTab} options={[['about', 'About them'], ['billing', 'Deal and billing'], ['jobs', 'Jobs and CRM']]} />}
+      {!isLead(p) && tab === 'billing' && <BillingTab p={p} />}
+      {!isLead(p) && tab === 'jobs' && <JobsTab p={p} />}
+      {(isLead(p) || tab === 'about') && <>
       <div className="card stagecard">
         <h3>Stage</h3>
         <div className="chips">{DEAL_STAGES.map((s) => <button key={s} title={HINTS[s]} aria-pressed={p.stage === s} className={'chip' + (p.stage === s ? ' on' : '')} onClick={() => p.stage !== s && tools.move([p.id], s)}>{stageName(s)}</button>)}</div>
@@ -125,6 +132,7 @@ export default function PartnerPage() {
           {p.notes && <><h4 className="sect">Notes</h4><p className="notes">{p.notes}</p></>}
         </div>
         <Assigned p={p} tools={tools} />
+        {isLead(p) && <LeadCrm p={p} />}
         <History p={p} tools={tools} />
         <div className="card">
           <h3>Jobs and money</h3>
@@ -146,7 +154,9 @@ export default function PartnerPage() {
         </div>
       </div>
 
-      {!!mail.length && <><h2 className="gap">Emails</h2><div className="pitches">{mail.map((e) => <EmailCard key={e.id} e={e} showPartner={false} />)}</div></>}
+      </>}
+
+      {!!mail.length && (isLead(p) || tab === 'about') && <><h2 className="gap">Emails</h2><div className="pitches">{mail.map((e) => <EmailCard key={e.id} e={e} showPartner={false} />)}</div></>}
 
       {open === 'edit' && <PartnerForm partner={p} onClose={close} onDone={(m) => { close(); tools.setMsg(m) }} />}
       {open === 'message' && <MessageForm p={p} tools={tools} onClose={close} onEdit={() => setOpen('edit')} />}
