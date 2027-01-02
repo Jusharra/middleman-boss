@@ -33,7 +33,7 @@ export function RankChange({ keyword }) {
 export function WebsiteDetails({ site }) {
   return (
     <dl className="website-details">
-      <div><dt>Repo</dt><dd>{site.repo ? <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">{site.repo}</a> : 'Not added'}</dd></div>
+      <div><dt>Repo</dt><dd>{site.repo ? <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">{site.repo}</a> : site.hosted ? 'HTML on Netlify' : 'Not added'}</dd></div>
       <div><dt>Cities</dt><dd>{site.cities}</dd></div>
       <div><dt>Territories</dt><dd>{site.territories}</dd></div>
       <div><dt>One of the 10</dt><dd>{site.counts ? 'Yes' : 'No'}</dd></div>

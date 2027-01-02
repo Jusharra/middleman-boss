@@ -65,6 +65,7 @@ export function shape(raw, now = new Date()) {
       name: f['Site Name'] || '',
       repo: (f['GitHub Repo'] || '').replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''),
       url: f['Custom Domain'] || f['Netlify URL'] || '',
+      hosted: Boolean(f['Netlify Site ID'] && !f['GitHub Repo']),
       status: f.Status || 'Not set',
       cities: new Set(mine.map((t) => t.place).filter(Boolean)).size,
       territories: mine.length,

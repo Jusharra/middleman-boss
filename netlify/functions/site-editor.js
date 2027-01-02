@@ -5,6 +5,7 @@
 import { AirtableError, list } from '../lib/airtable.js'
 import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCopy.js'
 import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
+import { publishHosted, readHosted, undoHosted } from '../lib/siteLive.js'
 import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
 import { getUser, publishToken } from '../lib/session.js'
@@ -20,6 +21,9 @@ async function siteRecord(id) {
   const { fields: f } = found
   const repo = (f['GitHub Repo'] || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/(?:\.git)?\/?$/, '')
   const url = webAddress(f['Custom Domain'] || f['Netlify URL'])
+  // Websites built in HQ have no GitHub repo. HQ keeps their files itself.
+  const hosted = !repo && /^[a-f0-9-]{36}$/i.test(f['Netlify Site ID'] || '') && url && await readHosted(f['Netlify Site ID'])
+  if (hosted) return { name: f['Site Name'] || 'this website', repo: '', url, hosted: f['Netlify Site ID'], files: hosted.files }
   if (!/^[\w-]+\/[\w.-]+$/.test(repo) || /\/\.+$/.test(repo)) throw new SiteError('Add this website\'s GitHub repo in Site details first.')
   if (!url) throw new SiteError('Add this website\'s web address in Site details first.')
   return { name: f['Site Name'] || repo, repo, url }
@@ -43,11 +47,13 @@ async function pagesOf(site, html, own) {
   return [...seen.values()].slice(0, 400)
 }
 
+const filesOf = (site) => site.hosted ? { files: site.files } : readRepo(site.repo)
+
 async function open(req, url) {
   const site = await siteRecord(url.searchParams.get('site'))
   const path = url.searchParams.get('path') || '/'
   if (!/^\/(?!\/)[^\\\s]*$/.test(path) || path.length > 300) throw new SiteError('Choose a page on this website.')
-  const [repo, live] = await Promise.all([readRepo(site.repo), readLive(site.url, path)])
+  const [repo, live] = await Promise.all([filesOf(site), readLive(site.url, path)])
   const { files } = repo
   const file = pageFile(files, path)
   const page = readPage(readSources(files), live.text, path, { base: live.url, file })
@@ -56,7 +62,7 @@ async function open(req, url) {
   const own = cities?.mode === 'pages' ? Object.keys(files).filter((name) => /\.html$/.test(name)).map((name) => ({ path: `/${name}` })) : []
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), names: findNames(files, live.text), connected: Boolean(publishToken(req)),
+    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), names: findNames(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
@@ -98,13 +104,14 @@ export default async (req) => {
     if (body?.action === 'count') {
       let from
       try { ({ from } = readWords({ from: body.from, to: body.to })) } catch (error) { throw new SiteError(error.message) }
-      const { repo } = await siteRecord(body.site)
-      return json({ count: countWords((await readRepo(repo)).files, from) })
+      return json({ count: countWords((await filesOf(await siteRecord(body.site))).files, from) })
     }
     if (!['publish', 'undo'].includes(body?.action)) return json({ error: 'Unknown change.' }, 400)
     const token = publishToken(req)
+    // Without GitHub, only a website that HQ keeps itself can be changed.
+    const site = await siteRecord(body.site).catch((error) => { if (token) throw error })
+    if (site?.hosted) return json(await (body.action === 'undo' ? undoHosted(site.hosted) : publishHosted(site.hosted, readChanges(body))))
     if (!token) return json({ error: 'Connect GitHub to publish.', reconnect: true }, 403)
-    const site = await siteRecord(body.site)
     if (body.action === 'undo') return json(await undo(token, site.repo))
     return json(await publish(token, site.repo, readChanges(body)))
   } catch (error) {

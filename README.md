@@ -34,6 +34,16 @@ Inboxes are added on the Outreach page. Yahoo and Hostinger need an app password
 
 The `check-mail` function reads each inbox over IMAP every 15 minutes without marking anything as read. The rules in `netlify/lib/sort.js` pick what HQ keeps: Netlify form emails, Airtable intake emails (from airtableemail.com, with a subject like "New roadside call: Flat Tire in Fresno"), emails from leads and partners, emails about the inbox's service, a few companies the business runs on, and any words you asked for. Only those are opened and saved in the Emails table. An inbox can also read one folder (a label in Gmail): then HQ keeps everything in that folder and never looks at the rest. HQ makes the folder if it is missing; you add the filter that fills it. The first check looks back 30 days, or takes everything in the folder. A reply is sent, or saved as a draft, only when you click.
 
+## Website Builder
+
+Campaigns has a "Build this site" button on each niche without a website. It opens the builder with the niche filled in.
+
+- **Pages:** ten niches have a built-in list of about 15 service pages (`src/lib/nichePlans.js`). For any other niche, "Plan the service pages" asks the AI writer.
+- **Drafts:** saved by themselves. The text and photos are in Netlify Blobs; the Airtable table `Website Drafts` holds one row per draft with its name, city and status. The browser keeps its own copy too.
+- **Publish:** makes a Netlify project and uploads plain HTML, without GitHub. Connect Netlify once on the Launch section with a personal access token. HQ keeps it encrypted in the `Connections` table. Publishing waits until the home page is written and every fact is checked. Pages that are not written stay out.
+- **Quote form:** posts to `/api/quote`, which adds a new lead to Clients.
+- **Later changes:** Quick Edit opens these websites from the copy HQ keeps of their files, and can undo the last publish. The builder asks before it replaces Quick Edit changes.
+
 ## Keyword rankings
 
 Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked.

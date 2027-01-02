@@ -1,23 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
 import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import WebsiteCityPanel, { CityStatus } from '../components/WebsiteCityPanel'
+import WebsiteLaunchPanel, { PlanPages } from '../components/WebsiteLaunchPanel'
 import { useData } from '../lib/data'
-import { readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
-import { isHeldBack, newCity, removeCity } from '../lib/cityPages'
+import { deleteBuilderDraft, readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
+import { isHeldBack, launchCity, newCity, removeCity } from '../lib/cityPages'
+import { hqRequest, known, openFromHq, remember, saveToHq } from '../lib/draftSync'
+import { planFor, withIds } from '../lib/nichePlans'
 import { local } from '../lib/store'
-import { cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
+import { brandFields, cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
 import { webAddress } from '../lib/url'
 import './websiteBuilder.css'
 
 const storageKey = 'hq-website-builder-v1'
-const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
+const sections = [['launch', 'Launch'], ['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
 const templateCategories = ['All', 'Business', 'Layouts', 'Landing', 'Custom']
 const PAGE_TARGET = 20
-const blankCity = { city: '', state: '', areas: '', notes: '' }
+const blankCity = { city: '', state: '', areas: '', notes: '', servicePages: false }
 const blank = { name: '', nicheId: '', city: '', state: '', keyword: '', domain: '', phone: '' }
 const sampleNumber = '(803) 555-0142'
 const demo = import.meta.env.MODE === 'preview'
@@ -69,6 +72,22 @@ function PhotoField({ label, value, onChange, assetKey }) {
   </div>
 }
 
+// Extra sections or questions on a page: a list of two-field blocks.
+function Blocks({ label, items = [], fields, onChange, max }) {
+  const [first, second] = fields
+  const set = (at, key, value) => onChange(items.map((item, index) => index === at ? { ...item, [key]: value } : item))
+  return <fieldset className="builder-service"><legend>{label}</legend>
+    {items.map((item, at) => <div className="builder-block" key={at}>
+      <Field label={`${first[1]} ${at + 1}`} value={item[first[0]] || ''} onChange={(value) => set(at, first[0], value)} maxLength={240} />
+      <Field label={`${second[1]} ${at + 1}`} value={item[second[0]] || ''} onChange={(value) => set(at, second[0], value)} multiline rows={3} maxLength={1500} />
+      <button type="button" className="builder-remove-location" onClick={() => onChange(items.filter((_, index) => index !== at))}>Remove</button>
+    </div>)}
+    {items.length < max && <button type="button" className="btn ghost" onClick={() => onChange([...items, { [first[0]]: '', [second[0]]: '' }])}>Add one</button>}
+  </fieldset>
+}
+const sectionFields = [['heading', 'Section heading'], ['text', 'Section text']]
+const questionFields = [['question', 'Question'], ['answer', 'Answer']]
+
 function PageOptions({ pages }) {
   return <>
     {pages.filter((item) => !item.group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -80,13 +99,15 @@ function PageOptions({ pages }) {
 
 export default function WebsiteBuilder() {
   const { niches } = useData()
+  const [params, setParams] = useSearchParams()
+  const picked = niches.find((item) => item.id === params.get('niche'))
   const [draft, setDraft] = useState(() => restoreDraft(niches))
-  const [setup, setSetup] = useState(() => !draft)
-  const [brief, setBrief] = useState(blank)
+  const [setup, setSetup] = useState(() => !draft || !!picked)
+  const [brief, setBrief] = useState(() => picked ? { ...blank, nicheId: picked.id, keyword: picked.name } : blank)
   const [step, setStep] = useState(1)
   const [category, setCategory] = useState('All')
   const [templatePreview, setTemplatePreview] = useState(null)
-  const [section, setSection] = useState('homepage')
+  const [section, setSection] = useState('launch')
   const [pageId, setPageId] = useState('home')
   const [phonePageId, setPhonePageId] = useState('home')
   const [device, setDevice] = useState('desktop')
@@ -95,12 +116,19 @@ export default function WebsiteBuilder() {
   const [showFiles, setShowFiles] = useState(false)
   const [draftList, setDraftList] = useState(null)
   const [cloneBrief, setCloneBrief] = useState(null)
+  const [doomedDraft, setDoomedDraft] = useState('')
   const [draftError, setDraftError] = useState('')
   const [savingClone, setSavingClone] = useState(false)
   const [restoring, setRestoring] = useState(true)
   const [storageError, setStorageError] = useState('')
   const [newLocation, setNewLocation] = useState(blankCity)
   const [locationError, setLocationError] = useState('')
+  const [hqState, setHqState] = useState(demo ? 'demo' : 'saved')
+  const [hqError, setHqError] = useState('')
+  const [hqDrafts, setHqDrafts] = useState([])
+  const saving = useRef(Promise.resolve())
+  const latest = useRef(null)
+  latest.current = draft
   const frame = useRef(null)
   const pages = useMemo(() => draft ? generatedPages(draft) : [], [draft])
   const page = pages.find((item) => item.id === pageId) ?? pages[0]
@@ -117,11 +145,58 @@ export default function WebsiteBuilder() {
     readBuilderDraft().then((saved) => {
       if (!cancelled && saved?.id && Array.isArray(saved.services)) {
         setDraft(saved)
-        setSetup(false)
+        if (!picked) setSetup(false)
       }
     }).catch(() => {}).finally(() => { if (!cancelled) setRestoring(false) })
     return () => { cancelled = true }
   }, [])
+
+  // One save at a time, always of the newest copy.
+  const saveHq = useCallback(() => {
+    const next = saving.current.catch(() => {}).then(async () => {
+      const copy = latest.current
+      setHqState('saving')
+      try {
+        const version = await saveToHq(copy)
+        const same = latest.current === copy
+        remember(copy.id, { dirty: !same })
+        setHqState(same ? 'saved' : 'waiting')
+        setHqError('')
+        return version
+      } catch (failure) {
+        setHqState(failure.conflict ? 'conflict' : 'failed')
+        setHqError(failure.message)
+        throw failure
+      }
+    })
+    saving.current = next
+    return next
+  }, [])
+
+  // A draft opened here may have been changed on another computer since.
+  const draftId = draft?.id
+  const checked = useRef('')
+  useEffect(() => {
+    if (demo || restoring || !draftId || checked.current === draftId) return
+    checked.current = draftId
+    openFromHq(draftId).then(({ draft: newest, version }) => {
+      const mine = known(draftId)
+      if (latest.current?.id !== draftId || version === mine.version) return
+      if (mine.dirty) { setHqState('conflict'); setHqError('This draft was changed on another computer or tab.') }
+      else { remember(draftId, { version, dirty: false }); setDraft(newest) }
+    }).catch(() => {})
+  }, [draftId, restoring])
+
+  const firstCopy = useRef(null)
+  useEffect(() => {
+    if (demo || !draft || restoring || hqState === 'conflict') return
+    // Opening a saved draft is not a change.
+    if (firstCopy.current !== draft.id) { firstCopy.current = draft.id; if (known(draft.id).version && !known(draft.id).dirty) return }
+    remember(draft.id, { dirty: true })
+    setHqState('waiting')
+    const timer = setTimeout(() => { saveHq().catch(() => {}) }, 4000)
+    return () => clearTimeout(timer)
+  }, [draft, restoring, saveHq]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!draft || restoring) return
@@ -164,6 +239,22 @@ export default function WebsiteBuilder() {
     const current = old.pageContent?.[page.id] || {}
     return { ...old, pageContent: { ...old.pageContent, [page.id]: { ...current, project: { ...current.project, [key]: value } } } }
   })
+
+  async function resolveConflict(keep) {
+    try {
+      const { draft: newest, version } = await openFromHq(draft.id)
+      remember(draft.id, { version, dirty: keep })
+      setHqState('waiting')
+      if (keep) await saveHq()
+      else { setDraft(newest); setHqState('saved') }
+      setHqError('')
+    } catch (failure) { setHqState('conflict'); setHqError(failure.message) }
+  }
+
+  function go(next, nextPage) {
+    setSection(next)
+    if (nextPage) setPageId(nextPage)
+  }
 
   function addLocation(event) {
     event.preventDefault()
@@ -209,27 +300,60 @@ export default function WebsiteBuilder() {
   }
 
   function selectTemplate(template) {
-    setDraft(newDraft(brief, template.id, globalThis.crypto.randomUUID()))
+    const plan = planFor(brief.keyword) || planFor(niches.find((item) => item.id === brief.nicheId)?.name)
+    setDraft(newDraft(brief, template.id, globalThis.crypto.randomUUID(), plan && withIds(plan)))
+    setParams({}, { replace: true })
+    if (!demo) setHqState('saved')
+    setHqError('')
     setEvents([])
     setPageId('home')
     setPhonePageId('home')
-    setSection('homepage')
+    setSection('launch')
     setSetup(false)
     setTemplatePreview(null)
   }
 
   function openDraft(next) {
     setDraft(next)
+    if (!demo) setHqState('saved')
+    setHqError('')
     setEvents([])
     setPageId('home')
     setPhonePageId('home')
-    setSection('homepage')
+    setSection('launch')
     setSetup(false)
     setDraftList(null)
   }
 
+  async function openSaved(item) {
+    setDraftError('')
+    if (!item.inHq) return openDraft(item.draft)
+    const mine = item.draft && known(item.id)
+    // Unsaved work in this browser wins; the check after opening warns if HQ has something newer.
+    if (mine?.dirty) return openDraft(item.draft)
+    try {
+      const { draft: saved, version } = await openFromHq(item.id)
+      remember(item.id, { version, dirty: false })
+      checked.current = item.id
+      openDraft(saved)
+    } catch (failure) { setDraftError(failure.message) }
+  }
+
+  async function removeDraft(item) {
+    setDraftError('')
+    try {
+      if (item.inHq) await hqRequest('/api/site-drafts', { action: 'delete', id: item.id })
+      await deleteBuilderDraft(item.id)
+      remember(item.id, { version: '', dirty: false })
+      setDoomedDraft('')
+      setHqDrafts((old) => old.filter((row) => row.id !== item.id))
+      setDraftList((old) => old.filter((row) => row.id !== item.id))
+    } catch (failure) { setDraftError(failure.message) }
+  }
+
   async function showDrafts() {
     setDraftError('')
+    if (!demo) hqRequest('/api/site-drafts').then((data) => setHqDrafts(data.drafts), (failure) => setDraftError(failure.message))
     try {
       if (draft) await writeBuilderDraft(draft)
       setDraftList(await readBuilderDrafts())
@@ -262,6 +386,10 @@ export default function WebsiteBuilder() {
   const selections = [...niches].sort((a, b) => [a.industry, a.category, a.name].join(' ').localeCompare([b.industry, b.category, b.name].join(' ')))
   const niche = niches.find((item) => item.id === draft?.nicheId)
   const editable = { maxLength: 240 }
+  const savedDrafts = [
+    ...hqDrafts.map((row) => ({ ...row, inHq: true, draft: (draftList || []).find((item) => item.id === row.id) })),
+    ...(draftList || []).filter((item) => !hqDrafts.some((row) => row.id === item.id)).map((item) => ({ id: item.id, name: item.name, place: `${item.city}, ${item.state}`, niche: item.keyword, status: demo ? 'Draft' : 'Only in this browser', draft: item })),
+  ]
   const files = draft && showFiles ? generatedSiteFiles(draft) : {}
 
   if (restoring) return <p className="muted">Opening your website draft…</p>
@@ -269,8 +397,8 @@ export default function WebsiteBuilder() {
   return (
     <div className="builder">
       <Link className="website-back" to="/websites"><ArrowLeft size={16} /> Websites</Link>
-      <PageHead title="Website Builder" sub="Create and preview a niche site in HQ.">
-        <Badge tone="gold">Local draft</Badge>
+      <PageHead title="Website Builder" sub="Plan, write and publish a site for a niche and a city.">
+        {!setup && draft && <Badge tone={{ saved: 'green', failed: 'red', conflict: 'red' }[hqState] || 'gold'}>{{ saved: 'Saved in HQ', saving: 'Saving…', waiting: 'Saving soon', failed: 'Not saved in HQ', conflict: 'Changed elsewhere', demo: 'Demo draft' }[hqState]}</Badge>}
         <button className="btn ghost" onClick={showDrafts}>Saved drafts</button>
         {setup && draft && <button className="btn ghost" onClick={() => setSetup(false)}>Resume current draft</button>}
         {!setup && <button className="btn ghost builder-icon-button" onClick={begin}><Plus size={15} /> New draft</button>}
@@ -318,10 +446,12 @@ export default function WebsiteBuilder() {
         </>}
       </>}
       {!setup && draft && <>
+        {hqState === 'conflict' && <div className="card builder-notice" role="alert"><p>{hqError} Choose which copy to keep.</p><div className="row"><button className="btn" onClick={() => resolveConflict(false)}>Open the newest copy</button><button className="btn ghost" onClick={() => resolveConflict(true)}>Keep the copy on this screen</button></div></div>}
+        {hqState === 'failed' && <div className="card builder-notice" role="alert"><p>{hqError} This browser still has your work.</p><button className="btn ghost" onClick={() => saveHq().catch(() => {})}>Save again</button></div>}
         {storageError && <p className="err" role="status">{storageError}</p>}
         {draftError && !cloneBrief && <p className="err" role="alert">{draftError}</p>}
         <div className="builder-toolbar card">
-          <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location pages</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
+          <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location {locations.length === 1 ? 'page' : 'pages'}</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Preview page" value={page.id} onChange={(event) => setPageId(event.target.value)}><PageOptions pages={pages} /></select></label>
           <div className="toggle builder-devices" aria-label="Preview device">
             <button aria-pressed={device === 'desktop'} className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')}><Laptop size={16} /> Desktop</button>
@@ -335,11 +465,19 @@ export default function WebsiteBuilder() {
           <aside className="card builder-fields"><nav aria-label="Edit site sections">
             {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{label}</button>)}
           </nav><div className="form builder-form">
+            {section === 'launch' && <WebsiteLaunchPanel key={draft.id} draft={draft} setDraft={setDraft} niche={niche} go={go} saveNow={saveHq} conflict={hqState === 'conflict'} />}
+            {section === 'write' && <WebsiteCityPanel key={`${draft.id}:launch`} draft={draft} setDraft={setDraft} location={launchCity(draft)} onOpenPage={(id, next) => go(next, id)} />}
+            {section === 'brand' && <>
+              <p className="muted">Only type what is true. The site shows these facts, and the AI writer uses them.</p>
+              {brandFields.map(([key, label, hint]) => <Field key={key} label={label} value={draft.brand?.[key] || ''} onChange={(value) => setDraft((old) => ({ ...old, brand: { ...old.brand, [key]: value } }))} multiline={key === 'different' || key === 'opinion'} maxLength={key === 'different' || key === 'opinion' ? 600 : 240} placeholder={hint} />)}
+            </>}
             {section === 'homepage' && <>
               <Field label="Headline" value={draft.headline} onChange={set('headline')} {...editable} />
               <Field label="Intro" value={draft.intro} onChange={set('intro')} multiline rows={3} maxLength={1200} />
               <Field label="Local coverage" value={draft.coverage} onChange={set('coverage')} multiline rows={2} maxLength={1000} />
-              <Field label="Domain" value={draft.domain} onChange={set('domain')} maxLength={250} />
+              <Blocks label="Homepage sections" items={draft.pageContent?.home?.sections} fields={sectionFields} max={5} onChange={(sections) => setDraft((old) => ({ ...old, pageContent: { ...old.pageContent, home: { ...old.pageContent?.home, sections } } }))} />
+              <Field label="Domain you plan to use" value={draft.domain} onChange={set('domain')} maxLength={250} />
+              <p className="muted">A new site goes live on a free netlify.app address. To use your own domain, connect it in Netlify, save it in the website's Site details, then publish again.</p>
             </>}
             {section === 'style' && <>
               <label>Template layout<select value={draft.templateId} onChange={(event) => {
@@ -361,6 +499,7 @@ export default function WebsiteBuilder() {
               <button className="btn ghost" onClick={() => setPageId('contact')}>Preview Contact page</button>
             </>}
             {section === 'services' && <>
+              <PlanPages draft={draft} setDraft={setDraft} niche={niche} />
               {draft.services.length < PAGE_TARGET && <button className="btn ghost" onClick={() => {
                 const id = globalThis.crypto.randomUUID()
                 setDraft((old) => ({ ...old, services: [...old.services, { id, title: 'New service', text: '' }] }))
@@ -391,7 +530,7 @@ export default function WebsiteBuilder() {
                 }}>Remove</button>}
               </li>)}</ul>
               {openCity
-                ? <WebsiteCityPanel key={`${draft.id}:${openCity.id}`} draft={draft} setDraft={setDraft} location={openCity} onOpenPage={(id) => { setPageId(id); setSection('pageContent') }} />
+                ? <WebsiteCityPanel key={`${draft.id}:${openCity.id}`} draft={draft} setDraft={setDraft} location={openCity} onOpenPage={(id, next) => go(next, id)} />
                 : page.id === 'city' && <button className="btn ghost" onClick={() => setSection('pageContent')}>Edit the {draft.city} page</button>}
               {locations.length < PAGE_TARGET && <form className="form" onSubmit={addLocation}>
                 <h4>Add a city</h4>
@@ -401,7 +540,8 @@ export default function WebsiteBuilder() {
                 </div>
                 <Field label="Areas you serve there (optional)" value={newLocation.areas} onChange={(areas) => setNewLocation((old) => ({ ...old, areas }))} maxLength={600} placeholder="Neighborhoods and nearby towns" />
                 <Field label="What you know about this city (optional)" value={newLocation.notes} onChange={(notes) => setNewLocation((old) => ({ ...old, notes }))} multiline rows={2} maxLength={2000} placeholder="Older homes, hard water, which highways you cover" />
-                <p className="muted">Adds a city page and {draft.services.length} service {draft.services.length === 1 ? 'page' : 'pages'}.</p>
+                <label className="check"><input type="checkbox" checked={newLocation.servicePages} onChange={(event) => { const { checked: servicePages } = event.target; setNewLocation((old) => ({ ...old, servicePages })) }} /> Also make a page for each service there</label>
+                <p className="muted">{newLocation.servicePages ? `Adds ${draft.services.length + 1} pages to write and check.` : 'Adds one page for this city. It links to all your service pages.'}</p>
                 {locationError && <p className="err" role="alert">{locationError}</p>}
                 <button className="btn ghost">Add city</button>
               </form>}
@@ -418,6 +558,8 @@ export default function WebsiteBuilder() {
                 <Field label="Local coverage" value={pageContent.coverage || ''} onChange={editPage('coverage')} multiline rows={2} maxLength={1000} />
                 <Field label="Page FAQ question" value={pageContent.faq?.question || ''} onChange={editPageFaq('question')} {...editable} placeholder="Uses the site FAQ when empty" />
                 <Field label="Page FAQ answer" value={pageContent.faq?.answer || ''} onChange={editPageFaq('answer')} multiline rows={2} maxLength={1200} />
+                <Blocks label="Page sections" items={pageContent.sections} fields={sectionFields} max={5} onChange={editPage('sections')} />
+                <Blocks label="More questions" items={pageContent.faqs} fields={questionFields} max={6} onChange={editPage('faqs')} />
                 <Field label="Local stat or fact" value={pageContent.stat || ''} onChange={editPage('stat')} multiline rows={2} maxLength={500} />
                 <Field label="Stat source and date" value={pageContent.statSource || ''} onChange={editPage('statSource')} maxLength={500} />
                 <Field label="Case study title" value={pageContent.caseTitle || ''} onChange={editPage('caseTitle')} {...editable} />
@@ -485,7 +627,14 @@ export default function WebsiteBuilder() {
         {files['sitemap.xml'] && <details><summary>View sitemap</summary><pre>{files['sitemap.xml']}</pre></details>}
       </Modal>
       <Modal open={draftList !== null} onClose={() => setDraftList(null)} title="Saved drafts">
-        {draftList?.length ? <div className="form">{draftList.map((item) => <button key={item.id} className="btn ghost" onClick={() => openDraft(item)}>{item.name} · {item.city}, {item.state}</button>)}</div> : <p className="muted">No drafts saved in this browser.</p>}
+        {savedDrafts.length ? <div className="form">{savedDrafts.map((item) => <div className="builder-draft-row" key={item.id}>
+          <button className="btn ghost" onClick={() => openSaved(item)}>{item.name} · {item.place}</button>
+          <Badge tone={item.status === 'Live' ? 'green' : 'gold'}>{item.status}</Badge>
+          {item.status !== 'Live' && item.id !== draft?.id && (doomedDraft === item.id
+            ? <span><button className="builder-jump" onClick={() => removeDraft(item)}>Delete for good</button> <button className="builder-jump" onClick={() => setDoomedDraft('')}>Keep</button></span>
+            : <button className="builder-jump" onClick={() => setDoomedDraft(item.id)}>Delete</button>)}
+        </div>)}</div> : <p className="muted">No drafts yet.</p>}
+        {draftError && <p className="err" role="alert">{draftError}</p>}
       </Modal>
       <Modal open={!!cloneBrief} onClose={() => { if (!savingClone) setCloneBrief(null) }} title="Clone website draft">
         {cloneBrief && <form className="form" onSubmit={saveClone}>

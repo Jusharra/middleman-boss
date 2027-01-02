@@ -109,7 +109,7 @@ function setTowns(source, areas, city) {
 }
 
 // Points links and files at the right place from inside the city's folder.
-function moveLinks(source, file, slug, copied, swap) {
+function moveLinks(source, file, slug, copied, swap, place) {
   const edits = []
   const cityPath = (path) => {
     const plain = path.replace(/^\//, '')
@@ -137,6 +137,9 @@ function moveLinks(source, file, slug, copied, swap) {
     const own = (value) => { const url = new URL(value, 'https://site.invalid'); return `${url.origin === 'https://site.invalid' ? '' : url.origin}/${slug}/${file.replace(/index\.html$/, '')}` }
     if (node.tagName === 'link' && attribute(node, 'rel') === 'canonical') set('href', own(attribute(node, 'href')))
     if (node.tagName === 'meta' && attribute(node, 'property') === 'og:url') set('content', own(attribute(node, 'content')))
+    // A quote form says which page and city it was sent from.
+    if (node.tagName === 'input' && attribute(node, 'type') === 'hidden' && attribute(node, 'name') === 'page') set('value', own('/'))
+    if (node.tagName === 'input' && attribute(node, 'type') === 'hidden' && attribute(node, 'name') === 'city') set('value', place)
     // These mark text that a script on the page replaces with the main number and area.
     for (const name of ['data-phone-link', 'data-phone-display', 'data-service-area']) if (places[name]) edits.push([places[name].startOffset, places[name].endOffset, ''])
   })
@@ -176,7 +179,7 @@ export function addCityPages(files, city, home = files['index.html']) {
     page = setTowns(page, found.areas, city)
     page = page.replace(/(<script\b[^>]*ld\+json[^>]*>)([\s\S]*?)(<\/script>)/gi, (all, open, body, close) => open + swapArea(body, found.areas, { name, state }).replace(/("addressRegion"\s*:\s*")[^"]*/g, `$1${state}`) + close)
     if (old) page = swapNumber(page, old, digits)
-    page = moveLinks(page, file, slug, found.pages, (text) => swapArea(text, found.areas, { name, state })).replace(/<head\b[^>]*>/i, (head) => `${head}\n  <meta name="${MARK}" content="${name}, ${state}">`)
+    page = moveLinks(page, file, slug, found.pages, (text) => swapArea(text, found.areas, { name, state }), `${name}, ${state}`).replace(/<head\b[^>]*>/i, (head) => `${head}\n  <meta name="${MARK}" content="${name}, ${state}">`)
     made[`${slug}/${file}`] = page
   }
   const link = `<a href="/${slug}/" style="color:inherit">${name}, ${state}</a>`

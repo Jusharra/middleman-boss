@@ -10,10 +10,10 @@ const draft = newDraft({
 test('the template generates homepage, city, service and contact routes and a matching sitemap', () => {
   const files = generatedSiteFiles(draft)
   assert.deepEqual(Object.keys(files), [
-    'index.html', 'columbia-sc/index.html', 'columbia-sc/water-heater-repair/index.html',
-    'columbia-sc/water-heater-replacement/index.html', 'contact/index.html', 'sitemap.xml', 'robots.txt',
+    'index.html', 'columbia-sc/index.html', 'services/water-heater-repair/index.html',
+    'services/water-heater-replacement/index.html', 'contact/index.html', 'sitemap.xml', 'robots.txt',
   ])
-  assert.match(files['sitemap.xml'], /<loc>https:\/\/columbia-water-heater\.example\/columbia-sc\/water-heater-repair\/<\/loc>/)
+  assert.match(files['sitemap.xml'], /<loc>https:\/\/columbia-water-heater\.example\/services\/water-heater-repair\/<\/loc>/)
   assert.match(files['index.html'], /href="tel:\+18035550142"/)
   assert.doesNotMatch(files['index.html'], /data-call|postMessage/)
 })
@@ -111,7 +111,7 @@ test('a water-heater design can start a cabinet draft without unrelated niche te
   const site = generatedSiteFiles(cabinets)
   assert.match(site['index.html'], /<h1>Kitchen cabinets in Dayton, OH<\/h1>/)
   assert.doesNotMatch(site['index.html'], /water heater/i)
-  assert.ok(site['dayton-oh/kitchen-cabinets/index.html'])
+  assert.ok(site['services/kitchen-cabinets/index.html'])
 })
 
 test('a draft without a domain does not generate canonical URLs or indexable output', () => {

@@ -79,13 +79,23 @@ export const slugify = (value) => String(value ?? '').normalize('NFKD').replace(
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
 ))
+const sentence = (value) => { const text = String(value ?? '').trim(); return text && text[0].toUpperCase() + text.slice(1) }
 const digits = (value) => String(value ?? '').replace(/\D/g, '')
 
-export function newDraft(brief, templateId, id) {
+// The home page heading names the service, the place and the brand, unless the brand already says the service.
+function homeHeading({ name, keyword }, place) {
+  const heading = `${sentence(keyword)} in ${place}`
+  return !name || slugify(name).includes(slugify(keyword)) ? heading : `${heading} by ${name}`
+}
+
+export const homeIntro = ({ city, state }) => `Tell us what you need and where you are in ${city}, ${state}.`
+
+// `planned` is the list of service pages for the niche. Without it, the site starts with the template's own few.
+export function newDraft(brief, templateId, id, planned) {
   const template = resolveTemplate(templateId, brief.keyword)
   const place = `${brief.city}, ${brief.state}`
   const niche = template.matches?.test(brief.keyword) ? template : null
-  const services = niche?.services || [{ title: brief.keyword, text: '' }]
+  const services = planned?.length ? planned : niche?.services || [{ title: sentence(brief.keyword), text: '' }]
   return {
     id,
     templateId: template.id,
@@ -97,8 +107,8 @@ export function newDraft(brief, templateId, id) {
     domain: brief.domain,
     phone: brief.phone,
     territoryId: `${id}:${slugify(place)}`,
-    headline: niche ? niche.headline(place, brief.keyword) : `${brief.keyword} in ${place}`,
-    intro: niche?.intro || `Tell us what you need and where you are in ${place}.`,
+    headline: niche ? niche.headline(place, sentence(brief.keyword)) : homeHeading(brief, place),
+    intro: niche?.intro || homeIntro(brief),
     coverage: '',
     callText: 'Call for help',
     quoteText: 'Request a quote',
@@ -114,6 +124,8 @@ export function newDraft(brief, templateId, id) {
     testimonial: { quote: '', credit: '', source: '' },
     project: { title: '', caption: '', before: '', after: '' },
     photo: '',
+    brand: {},
+    launch: { areas: '', notes: '', facts: [] },
   }
 }
 
@@ -124,7 +136,7 @@ export function cloneDraft(source, brief, id) {
     clonedFrom: source.id,
     palette: source.palette,
     headline: draft.templateId === 'cabinet' ? `Cabinet design and installation in ${brief.city}` : draft.headline,
-    services: source.services.map(({ title }, index) => ({ id: `service-${index + 1}`, title, text: '' })),
+    services: source.services.map(({ title, group }, index) => ({ id: `service-${index + 1}`, title, text: '', ...(group && { group }) })),
     faq: { question: '', answer: '' },
   }
 }
@@ -148,17 +160,44 @@ export function generatedPages(draft) {
     used.add(slug)
     return { service, slug }
   })
-  return [
+  return named(draft, [
     { id: 'home', label: 'Homepage', path: '/', ...mainLocation },
     ...locations.map((location) => ({ ...location, label: `${location.city}, ${location.state}`, group: 'location' })),
-    ...services.map(({ service, slug }) => ({ id: service.id, label: service.title, path: `/${city}/${slug}/`, service, group: 'service', ...mainLocation })),
+    ...services.map(({ service, slug }) => ({ id: service.id, label: service.title, path: `/services/${slug}/`, service, group: 'service', ...mainLocation })),
     ...locations.filter((location) => location.servicePages).flatMap((location) => services.map(({ service, slug }) => ({
       id: `${location.id}:${service.id}`, locationId: location.id, label: `${service.title} in ${location.city}`,
       path: `${location.path}${slug}/`, service, group: 'city-service',
       city: location.city, state: location.state, territoryId: location.territoryId,
     }))),
     { id: 'contact', label: 'Contact', path: '/contact/', ...mainLocation },
-  ]
+  ])
+}
+
+// Gives every page its own heading and browser title, so no two pages compete for the same search.
+function named(draft, pages) {
+  const used = new Set()
+  const pick = (options) => {
+    const choices = options.filter(Boolean)
+    const heading = choices.find((text) => !used.has(slugify(text))) || choices.at(-1)
+    used.add(slugify(heading))
+    return heading
+  }
+  return pages.map((page) => {
+    const place = `${page.city}, ${page.state}`
+    const own = page.group && draft.pageContent?.[page.id]?.headline?.trim()
+    if (own) used.add(slugify(own))
+    const heading = own || (page.id === 'home' ? pick([draft.headline])
+      : page.id === 'contact' ? pick([`Contact ${draft.name}`])
+      : page.id === 'city' ? pick([`Where we work in and around ${place}`])
+      : page.group === 'location' ? pick([`${sentence(draft.keyword)} in ${place}`, `Local service in ${place}`])
+      : pick([`${sentence(page.service.title)} in ${place}`, `What to expect from ${page.service.title.toLowerCase()} in ${place}`, `${sentence(page.service.title)} in ${place}: ${page.path.split('/').at(-2).replace(/-/g, ' ')}`]))
+    if (page.id === 'home') used.add(slugify(`${draft.keyword} in ${place}`))
+    const brand = ` by ${draft.name}`
+    const base = heading.endsWith(brand) ? heading.slice(0, -brand.length) : heading
+    const title = resolveTemplate(draft.templateId, draft.keyword).id === 'cabinet' && page.id === 'home' && !base.toLowerCase().includes(page.city.toLowerCase())
+      ? `${base} in ${place}` : base
+    return { ...page, heading, title }
+  })
 }
 
 export function pagePhone(draft, pageId) {
@@ -190,6 +229,7 @@ header .wrap{min-height:76px;display:flex;justify-content:space-between;align-it
 form{padding:17px;background:#fff;border-radius:12px;color:var(--ink);display:grid;gap:9px}form h2{font-size:25px}form label{display:grid;gap:3px;font-size:12px;font-weight:650}input,textarea{font:inherit;min-width:0;border:1px solid #c8d6d1;border-radius:6px;padding:7px 9px;background:#fff}textarea{resize:vertical}form small{color:#516661}form [role=status]:empty{display:none}
 .section{padding:35px 0}.section h2{font-size:31px;margin-bottom:16px}.section p{max-width:65ch}.links,.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.service,details,.evidence{display:block;padding:15px;border:1px solid #d9e3db;border-radius:9px;background:#fff}.service{text-decoration:none}.service h3{font-size:15px}.service p{font-size:13px;margin-top:6px;color:#4f635f}.service:hover{border-color:#34816d}summary{cursor:pointer}details p{margin-top:7px}.projects figure{margin:0}.projects img{width:100%;height:150px;object-fit:cover;border-radius:5px}blockquote{margin:0 0 8px}
 .areas{display:flex;flex-wrap:wrap;gap:8px}.areas a{padding:7px 11px;border:1px solid #d9e3db;border-radius:7px;background:#fff}
+.trap{position:absolute;left:-9999px;height:1px;overflow:hidden}.facts{padding-left:18px;max-width:65ch;display:grid;gap:6px;margin:0}details+details{margin-top:8px}
 footer{padding:23px 0;font-size:13px}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer nav{display:flex;flex-wrap:wrap;gap:16px}
 address{font-style:normal;white-space:pre-line;margin:6px 0}
 .edit{background:#fff5d8;border:0;border-radius:5px;padding:4px 8px;color:#342302;cursor:pointer;font:600 11px system-ui;margin:0 0 7px}
@@ -225,7 +265,35 @@ document.querySelector('form').addEventListener('submit', event => {
 </script>`
 }
 
-export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft) } = {}) {
+// Only what the owner typed in Brand facts is ever shown as a fact about the business.
+export const brandFields = [
+  ['years', 'In business', 'Since 2014, or 12 years'],
+  ['jobs', 'Jobs done', 'About 400 jobs'],
+  ['license', 'License and insurance', 'License number, or insured up to an amount'],
+  ['guarantee', 'Our promise', 'What happens if the work is not right'],
+  ['hours', 'Hours', 'Monday to Saturday, 7 AM to 6 PM'],
+  ['different', 'What makes us different', 'What you do that others skip'],
+  ['opinion', 'How we see it', 'Your honest opinion about this kind of work'],
+]
+export const brandFacts = (brand) => brandFields.map(([key, label]) => [label, String(brand?.[key] || '').trim()]).filter(([, text]) => text)
+
+// Tells search engines who the business is, which service a page covers and where it sits on the site.
+function structuredData(draft, page, pages, { base, phone, description }) {
+  const business = {
+    '@type': 'LocalBusiness', '@id': `${base}/#business`, name: draft.name, url: `${base}/`,
+    ...(phone.length >= 10 && { telephone: `+${phone.length === 10 ? '1' : ''}${phone}` }),
+    ...(draft.showAddress && draft.businessAddress?.trim() && { address: draft.businessAddress.trim() }),
+    areaServed: pages.filter((item) => item.group === 'location').map((item) => `${item.city}, ${item.state}`),
+  }
+  const hub = pages.find((item) => item.id === page.locationId)
+  const trail = [pages[0], ...(hub ? [hub] : []), ...(page.id === 'home' ? [] : [page])]
+  const graph = [business,
+    ...(page.service ? [{ '@type': 'Service', name: page.service.title, description, areaServed: `${page.city}, ${page.state}`, provider: { '@id': business['@id'] }, url: base + page.path }] : []),
+    ...(trail.length > 1 ? [{ '@type': 'BreadcrumbList', itemListElement: trail.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.id === 'home' ? 'Home' : item.label, item: base + item.path })) }] : [])]
+  return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`
+}
+
+export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft), quoteUrl = '' } = {}) {
   const template = resolveTemplate(draft.templateId, draft.keyword)
   const palette = Object.hasOwn(palettes, draft.palette) ? draft.palette : template.palette
   const colors = palettes[palette]
@@ -233,12 +301,9 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const contact = pages.find((item) => item.id === 'contact')
   const place = `${page.city}, ${page.state}`
   const localContent = draft.pageContent?.[page.id] || {}
-  const pageHeading = page.service?.title || draft.keyword
-  const title = page.id === 'contact' ? `Contact ${draft.name}`
-    : page.group ? localContent.headline || `${pageHeading} in ${place}` : draft.headline
-  const localizedTitle = template.id === 'cabinet' && page.id === 'home' && !title.toLowerCase().includes(page.city.toLowerCase())
-    ? `${title} in ${place}` : title
-  const description = page.id === 'contact' ? `Call or ask for a quote for service in ${place}.`
+  const title = page.heading
+  const description = page.id === 'thanks' ? 'Your request is in. We will use the details you sent to get back to you.'
+    : page.id === 'contact' ? `Call or ask for a quote for service in ${place}.`
     : page.group ? localContent.intro || page.service?.text || (page.id === 'city' ? draft.intro : '') : draft.intro
   const coverage = page.group ? localContent.coverage || (page.id === 'city' ? draft.coverage : '') : draft.coverage
   const project = page.group ? localContent.project || {} : draft.project
@@ -251,12 +316,15 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const link = (target, text, extra = '') => `<a href="${target.path}" ${preview ? `data-page="${escape(target.id)}"` : ''} ${extra}>${text}</a>`
   const callLink = (text, style = '') => callable ? `<a ${style} href="tel:+${phone.length === 10 ? '1' : ''}${phone}" ${preview ? 'data-call' : ''}>${escape(text)}</a>` : ''
   const call = callLink(draft.callText || 'Call for help', 'class="call"')
-  const quote = `<form id="quote"><h2>${escape(draft.quoteText || 'Request a quote')}</h2>
-    <label>Name<input name="name" required autocomplete="name"></label>
-    <label>Phone<input name="phone" type="tel" required autocomplete="tel"></label>
-    <label>What do you need?<textarea name="request" rows="2" required></textarea></label>
-    <button class="primary" ${preview ? '' : 'disabled'}>${preview ? 'Send test quote' : 'Request a quote'}</button>
-    <small>${preview ? 'Use sample details. This stays in your local preview.' : 'Quote intake will be connected before launch.'}</small>
+  const live = quoteUrl && !preview
+  const hidden = { site: draft.id, page: page.path, city: place, service: page.service?.title || draft.keyword }
+  const quote = page.id === 'thanks' ? '' : `<form id="quote"${live ? ` method="post" action="${escape(quoteUrl)}"` : ''}><h2>${escape(draft.quoteText || 'Request a quote')}</h2>
+    ${live ? `${Object.entries(hidden).map(([name, value]) => `<input type="hidden" name="${name}" value="${escape(value)}">`).join('')}<label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>` : ''}
+    <label>Name<input name="name" required maxlength="100" autocomplete="name"></label>
+    <label>Phone<input name="phone" type="tel" required maxlength="40" autocomplete="tel"></label>
+    <label>What do you need?<textarea name="request" rows="2" required maxlength="1500"></textarea></label>
+    <button class="primary" ${preview || live ? '' : 'disabled'}>${preview ? 'Send test quote' : 'Request a quote'}</button>
+    <small>${preview ? 'Use sample details. This stays in your local preview.' : live ? 'We use these details to contact you about your request.' : 'The form starts working when this site is published.'}</small>
     <small id="quote-status" role="status"></small></form>`
   const logo = image(draft.logo, '') || `<span class="monogram" aria-hidden="true">${escape(draft.name.slice(0, 1))}</span>`
   const projects = [image(project.before, 'Before the project'), image(project.after, 'After the project')]
@@ -265,12 +333,13 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const hub = pages.find((item) => item.id === (page.locationId || page.id) && item.servicePages)
   const cityServices = hub ? pages.filter((item) => item.locationId === hub.id) : []
   const faq = localContent.faq?.question && localContent.faq?.answer ? localContent.faq : draft.faq
+  const questions = page.id === 'thanks' ? [] : [faq, ...(localContent.faqs || [])].filter((item) => item?.question && item.answer)
   const locations = pages.filter((item) => item.group === 'location')
   const menuLink = (item, label = item.label) => link(item, escape(label), item.id === page.id ? 'aria-current="page"' : '')
   const menuGroup = (label, group) => group.length ? `<details><summary>${label}</summary><div class="menu-links">${group.map((item) => menuLink(item)).join('')}</div></details>` : ''
   const menu = `<nav class="site-menu" aria-label="Main menu">${menuLink(pages[0], 'Home')}${menuGroup('Services', cityServices.length ? cityServices : services)}${menuGroup('Locations', locations)}${menuLink(contact)}</nav>`
-  const quoteLink = `<a href="#quote" class="primary quote-link" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
-  const photo = page.id === 'contact' ? '' : (page.group ? localContent.photo : draft.photo) || templatePhoto(template, draft.keyword)
+  const quoteLink = page.id === 'thanks' ? link(pages[0], 'Back to the home page') : `<a href="#quote" class="primary quote-link" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a>`
+  const photo = page.id === 'contact' || page.id === 'thanks' ? '' : (page.group ? localContent.photo : draft.photo) || templatePhoto(template, draft.keyword)
   const usePhotoBackground = template.layout === 'split' || template.layout === 'project'
   const backdrop = usePhotoBackground ? image(photo, '', 'hero-background') : ''
   const media = usePhotoBackground ? '' : image(photo, `${draft.name} service photo`, 'hero-media')
@@ -288,48 +357,71 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const reviewLink = reviewUrl ? `<a href="${escape(reviewUrl)}" rel="noopener noreferrer">Read reviews on Google</a>` : ''
   const reviewQuote = review.quote && review.credit ? `<figure class="review-quote"><blockquote>${escape(review.quote)}</blockquote><figcaption>${escape(review.credit)}</figcaption></figure>` : ''
   const reviews = reviewQuote || reviewLink ? `<section class="section reviews" aria-labelledby="reviews-title">${edit('proof', 'reviews')}<h2 id="reviews-title">Customer reviews</h2>${reviewQuote}${reviewLink}</section>` : ''
-  const serviceLinks = services.map((item) => {
+  const serviceCard = (item) => {
     const picture = template.layout === 'project' ? image(draft.pageContent?.[item.id]?.photo, '') : ''
     return link(item, `${picture}<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')
+  }
+  const groups = [...new Set(services.map((item) => item.service.group || ''))]
+  const serviceSections = groups.map((group) => {
+    const items = services.filter((item) => (item.service.group || '') === group)
+    return `<section class="section">${group === groups[0] ? edit('services', 'services') : ''}<h2>${escape(group || (groups.length > 1 ? 'More services' : 'Services'))}</h2><div class="links">${items.map(serviceCard).join('')}</div></section>`
   }).join('')
+  // Each service page points to its neighbors in the same group first, so related pages support each other.
+  const at = services.findIndex((item) => item.id === page.id)
+  const related = at < 0 ? [] : [...services.slice(at + 1), ...services.slice(0, at)]
+    .sort((a, b) => Number((b.service.group || '') === (page.service.group || '')) - Number((a.service.group || '') === (page.service.group || ''))).slice(0, 4)
+  const relatedSection = related.length ? `<section class="section"><h2>Related services</h2><div class="links">${related.map((item) => link(item, `<h3>${escape(item.label)}</h3>`, 'class="service"')).join('')}</div></section>` : ''
+  const hereSection = page.group === 'location' && !cityServices.length && services.length ? `<section class="section"><h2>What we do in ${escape(page.city)}</h2><div class="areas">${services.map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''
+  const written = (localContent.sections || []).filter((item) => item.heading && item.text)
+    .map((item) => `<section class="section"><h2>${escape(item.heading)}</h2><p>${escape(item.text)}</p></section>`).join('')
+  const brandLines = page.id === 'contact' || page.id === 'thanks' ? [] : brandFacts(draft.brand)
+  const brandSection = brandLines.length && !page.locationId ? `<section class="section">${edit('brand', 'brand facts')}<h2>About ${escape(draft.name)}</h2><ul class="facts">${brandLines.map(([label, text]) => `<li><strong>${label}</strong> ${escape(text)}</li>`).join('')}</ul></section>` : ''
   const cityServiceLinks = cityServices.filter((item) => item.id !== page.id)
     .map((item) => link(item, `<h3>${escape(item.label)}</h3>`, 'class="service"')).join('')
   const cityLinks = cityServiceLinks || page.locationId ? `<section class="section"><h2>${page.locationId ? 'More' : 'Services'} in ${escape(place)}</h2><div class="links">${cityServiceLinks}${page.locationId && hub ? link(hub, `<h3>All services in ${escape(hub.city)}</h3>`, 'class="service"') : ''}</div></section>` : ''
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(localizedTitle)} | ${escape(draft.name)}</title><meta name="description" content="${escape(description)}">
+<title>${escape(page.id === 'contact' || slugify(page.title) === slugify(draft.name) ? page.title : `${page.title} | ${draft.name}`)}</title><meta name="description" content="${escape(description)}">
 ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:; form-action \'none\'">' : ''}
-${preview || !base ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
+${page.group === 'location' ? `<meta name="hq-city" content="${escape(place)}">` : ''}
+${preview || !base || page.id === 'thanks' ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
+${base && !preview && page.id !== 'thanks' ? structuredData(draft, page, pages, { base, phone, description }) : ''}
 <style>${theme}${styles}${generatedSiteDesigns}</style></head><body class="${template.layout}">
 <header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call || quoteLink}</div></header>
 <main>
 <section class="hero${backdrop ? ' has-photo' : ''}${quoteBelow && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${quoteBelow ? media : quote}</div></section>
-${quoteBelow ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` : ''}
-${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${menuLink(pages[1], 'Service area')}</div></div>` : ''}
+${quoteBelow && quote ? `<div class="quote-band"><div class="wrap">${quote}</div></div>` : ''}
+${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${locations[0] ? menuLink(locations[0], 'Service area') : ''}</div></div>` : ''}
 <div class="wrap">
 ${template.layout === 'project' ? projectSection : ''}
-${page.id === 'home' && serviceLinks ? `<section class="section">${edit('services', 'services')}<h2>Services</h2><div class="links">${serviceLinks}</div></section>` : ''}
+${page.id === 'home' ? serviceSections : ''}
 ${page.locationId ? '' : cityLinks}
 ${coverage ? `<section class="section"><h2>Local service coverage</h2><p>${escape(coverage)}</p></section>` : ''}
+${written}
 ${localContent.stat && localContent.statSource ? `<section class="section"><h2>Local information</h2><div class="evidence"><p>${escape(localContent.stat)}</p><small>Source: ${escape(localContent.statSource)}</small></div></section>` : ''}
 ${localContent.caseTitle && localContent.caseText ? `<section class="section"><h2>${escape(localContent.caseTitle)}</h2><p>${escape(localContent.caseText)}</p></section>` : ''}
-${faq.question && faq.answer ? `<section class="section">${faq === draft.faq ? edit('faq', 'FAQs') : edit('pageContent', 'this page')}<h2>Frequently asked questions</h2><details><summary>${escape(faq.question)}</summary><p>${escape(faq.answer)}</p></details></section>` : ''}
+${questions.length ? `<section class="section">${faq === draft.faq ? edit('faq', 'FAQs') : edit('pageContent', 'this page')}<h2>Frequently asked questions</h2>${questions.map((item) => `<details><summary>${escape(item.question)}</summary><p>${escape(item.answer)}</p></details>`).join('')}</section>` : ''}
+${brandSection}
 ${page.id === 'home' ? reviews : ''}
 ${template.layout === 'project' ? '' : projectSection}
 ${page.locationId ? cityLinks : ''}
+${relatedSection}${hereSection}
 ${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
 </div></main>
 <footer><div class="wrap"><div class="footer-brand"><strong>${escape(draft.name)}</strong>${publicAddress}</div>
-<nav aria-label="Footer">${link(pages[1], escape(place))}${link(contact, 'Contact')}${callLink(displayPhone)}<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a></nav></div></footer>
+<nav aria-label="Footer">${locations[0] ? link(locations[0], escape(locations[0].label)) : ''}${link(contact, 'Contact')}${callLink(displayPhone)}${quote ? `<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a>` : ''}</nav></div></footer>
 ${preview ? previewScript(draft.id) : ''}
 </body></html>`
 }
 
 // Cities still waiting for approval are left out unless the caller is building a private preview.
-export function generatedSiteFiles(draft, { includeHeld = false } = {}) {
-  const pages = includeHeld ? generatedPages(draft) : publishablePages(draft)
+export function generatedSiteFiles(draft, { includeHeld = false, pages = includeHeld ? generatedPages(draft) : publishablePages(draft), quoteUrl = '' } = {}) {
   const base = webAddress(draft.domain)
-  const files = Object.fromEntries(pages.map((page) => [`${page.path.slice(1)}index.html`, renderGeneratedPage(draft, page, { pages })]))
+  const files = Object.fromEntries(pages.map((page) => [`${page.path.slice(1)}index.html`, renderGeneratedPage(draft, page, { pages, quoteUrl })]))
+  if (quoteUrl) {
+    const thanks = { id: 'thanks', path: '/thank-you/', label: 'Thank you', heading: 'Thank you, we got your request', title: 'Thank you', city: draft.city, state: draft.state }
+    files['thank-you/index.html'] = renderGeneratedPage(draft, thanks, { pages })
+  }
   if (base) {
     files['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((page) => `  <url><loc>${escape(base + page.path)}</loc></url>`).join('\n')}\n</urlset>\n`
   }

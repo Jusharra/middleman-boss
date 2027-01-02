@@ -35,3 +35,9 @@ export const writeBuilderDraft = (draft) => draftTransaction('readwrite', (draft
   drafts.put(draft, `draft:${draft.id}`)
   return drafts.put(draft, 'current')
 })
+
+export const deleteBuilderDraft = (id) => draftTransaction('readwrite', (drafts) => {
+  const current = drafts.get('current')
+  current.onsuccess = () => { if (current.result?.id === id) drafts.delete('current') }
+  return drafts.delete(`draft:${id}`)
+})

@@ -8,13 +8,13 @@ test('cabinet drafts and their clones use the approved studio design in packaged
   const original = newDraft(brief, 'cabinet', 'cabinet-original')
   const draft = { ...original, businessAddress: 'Source address', phone: '(937) 555-0142' }
   const copy = cloneDraft(draft, { name: 'Troy Cabinet Studio', city: 'Troy', state: 'OH' }, 'cabinet-copy')
-  for (const [site, city] of [[draft, 'dayton'], [copy, 'troy']]) {
+  for (const site of [draft, copy]) {
     const files = previewFiles(site)
     const homepage = files['index.html']
     assert.match(homepage, /<body class="project">/)
     const photo = homepage.match(/src="\/(assets\/[a-f0-9]+\.webp)" alt="" class="hero-background"/)?.[1]
     assert.ok(photo && Buffer.isBuffer(files[photo]))
-    assert.ok(files[`${city}-oh/cabinet-installation/index.html`])
+    assert.ok(files['services/cabinet-installation/index.html'])
     assert.match(homepage, /<summary>Locations<\/summary>/)
   }
   assert.equal(copy.phone, '')
@@ -30,7 +30,7 @@ test('water heaters and tree removal each have their own design and service star
   ]) {
     assert.equal(suggestedTemplate(keyword).id, design)
     const files = previewFiles(newDraft({ ...common, keyword }, design, 'template-draft'))
-    assert.ok(files[`columbus-oh/${page}/index.html`])
+    assert.ok(files[`services/${page}/index.html`])
     assert.match(files['index.html'], new RegExp(`<body class="${layout}">`))
     assert.match(files['index.html'], /<form id="quote">/)
     assert.ok(Object.keys(files).some((path) => /^assets\/.*\.webp$/.test(path)))
@@ -50,7 +50,7 @@ function draft() {
 
 test('preview packages the existing routes, deduplicates media, and excludes indexable controls', () => {
   const files = previewFiles(draft())
-  assert.deepEqual(Object.keys(files).filter((path) => path.endsWith('.html')), ['index.html', 'dayton-oh/index.html', 'dayton-oh/concrete-repair/index.html', 'contact/index.html'])
+  assert.deepEqual(Object.keys(files).filter((path) => path.endsWith('.html')), ['index.html', 'dayton-oh/index.html', 'services/concrete-repair/index.html', 'contact/index.html'])
   assert.equal(Object.keys(files).filter((path) => path.startsWith('assets/')).length, 1)
   assert.match(files['index.html'], /rel="canonical"/)
   assert.match(files['index.html'], /src="\/assets\/[a-f0-9]{24}\.png"/)
@@ -80,7 +80,7 @@ test('deploys static files directly as a Netlify draft and checks the resulting 
   const client = netlifyPreviewClient({ siteId, token: 'example', request })
   assert.deepEqual(await client.create(draft()), { id: deployId, state: 'building' })
   assert.match(calls[1].url, new RegExp(`/deploys/${deployId}/files/index.html$`))
-  assert.match(calls[1].body.toString(), /<h1>concrete repair in Dayton, OH<\/h1>/)
+  assert.match(calls[1].body.toString(), /<h1>Concrete repair in Dayton, OH by Dayton Concrete<\/h1>/)
   assert.equal((await client.status(deployId)).previewUrl, ready.deploy_ssl_url)
 })
 
@@ -99,7 +99,7 @@ test('cloning starts independent local routes and leaves source details behind',
   assert.equal(copy.territoryId, 'clone-id:troy-oh')
   assert.deepEqual(copy.services.map(({ title }) => title), source.services.map(({ title }) => title))
   const files = generatedSiteFiles(copy)
-  assert.ok(files['troy-oh/concrete-repair/index.html'])
+  assert.ok(files['services/concrete-repair/index.html'])
   assert.doesNotMatch(files['index.html'], /Dayton|Original review|Private address|9375550142/)
   assert.ok(generatedSiteFiles(source)['kettering-oh/index.html'])
 })
@@ -109,6 +109,6 @@ test('homepage reviews link to the review source and do not repeat across servic
   const files = generatedSiteFiles(source)
   assert.match(files['index.html'], /<h2 id="reviews-title">Customer reviews<\/h2>/)
   assert.match(files['index.html'], /https:\/\/g\.page\/r\/example\/review/)
-  assert.doesNotMatch(files['dayton-oh/concrete-repair/index.html'], /Approved review text|<h2>Services<\/h2>/)
-  assert.match(files['dayton-oh/concrete-repair/index.html'], /<summary>Services<\/summary>/)
+  assert.doesNotMatch(files['services/concrete-repair/index.html'], /Approved review text|<h2>Services<\/h2>/)
+  assert.match(files['services/concrete-repair/index.html'], /<summary>Services<\/summary>/)
 })

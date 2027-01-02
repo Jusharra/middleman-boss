@@ -54,7 +54,7 @@ function Editor({ siteId }) {
   const [confirm, setConfirm] = useState('')
   const navigate = useNavigate()
   // Without an address and a repo there is no page to open, so start with the details.
-  const [details, setDetails] = useState(() => !!website && !(website.url && website.repo))
+  const [details, setDetails] = useState(() => !!website && !(website.url && (website.repo || website.hosted)))
   const [busy, setBusy] = useState(false)
   const frame = useRef(null)
   const [frameReady, setFrameReady] = useState(0)
