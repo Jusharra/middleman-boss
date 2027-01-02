@@ -50,13 +50,14 @@ function SiteRow({ site, disabled, busy, save }) {
 }
 
 // The same setting inside Quick Edit, for the one website that is open.
-export function SiteRequest({ siteId }) {
+export function SiteRequest({ siteId, onSite }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const load = () => hqRequest('/api/site-forms').then(setData)
   useEffect(() => { load().catch((failure) => setNote(failure.message)) }, [siteId])
   const site = data?.sites.find((item) => item.id === siteId)
+  useEffect(() => { if (site) onSite?.(site) }, [site])
   async function save(target, email) {
     setBusy(true)
     setNote('')
@@ -68,7 +69,7 @@ export function SiteRequest({ siteId }) {
   }
   return <section className="builder-service"><h4>Where its form requests go</h4>
     {!data && !note && <p className="muted">Checking…</p>}
-    {data && !data.connected && <p className="muted">Connect Netlify once on the Launch section of the Website Builder to set this.</p>}
+    {data && !data.connected && <p className="muted">Connect Netlify once under Go live at the top of the Website Builder to set this.</p>}
     {site && <SiteRow key={`${site.id}:${site.email}`} site={site} disabled={busy} busy={busy} save={save} />}
     {note && <p className="muted" role="status">{note}</p>}
     <p className="muted">This saves right away. It is private and separate from the email customers see.</p>
@@ -102,7 +103,7 @@ export default function WebsiteRequests({ live }) {
     <p>Every website has its own email. HQ picks the inbox from Outreach that matches the site's service. Each request also becomes a new lead in Clients, and your websites never show these emails.</p>
     {note && <p role="status">{note}</p>}
     {error && <p className="err" role="alert">{error}</p>}
-    {data && !data.connected && <p className="muted">Connect Netlify once on the Launch section of the Website Builder. Then your websites show here.</p>}
+    {data && !data.connected && <p className="muted">Connect Netlify once under Go live at the top of the Website Builder. Then your websites show here.</p>}
     {data?.sites.map((site) => <SiteRow key={`${site.id}:${site.email}`} site={site} disabled={!real || !!busy} busy={busy === site.id} save={save} />)}
   </div>
 }

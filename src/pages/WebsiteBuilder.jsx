@@ -21,7 +21,7 @@ import { webAddress } from '../lib/url'
 import './websiteBuilder.css'
 
 const storageKey = 'hq-website-builder-v1'
-const sections = [['launch', 'Launch'], ['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['articles', 'Guides'], ['extra', 'Other pages'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['seo', 'SEO check'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
+const sections = [['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['articles', 'Guides'], ['extra', 'Other pages'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['seo', 'SEO check'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
 const templateCategories = ['All', 'Business', 'Layouts', 'Landing', 'Custom']
 const MAX_EXTRA = 30
 const blankCity = { city: '', state: '', areas: '', notes: '', servicePages: false }
@@ -117,7 +117,7 @@ export default function WebsiteBuilder() {
   const [step, setStep] = useState(1)
   const [category, setCategory] = useState('All')
   const [templatePreview, setTemplatePreview] = useState(null)
-  const [section, setSection] = useState('launch')
+  const [section, setSection] = useState('write')
   const [pageId, setPageId] = useState('home')
   const [phonePageId, setPhonePageId] = useState('home')
   const [device, setDevice] = useState('desktop')
@@ -338,7 +338,7 @@ export default function WebsiteBuilder() {
     setEvents([])
     setPageId('home')
     setPhonePageId('home')
-    setSection('launch')
+    setSection('write')
     setSetup(false)
     setTemplatePreview(null)
   }
@@ -350,7 +350,7 @@ export default function WebsiteBuilder() {
     setEvents([])
     setPageId('home')
     setPhonePageId('home')
-    setSection('launch')
+    setSection('write')
     setSetup(false)
     setDraftList(null)
   }
@@ -482,6 +482,7 @@ export default function WebsiteBuilder() {
         {hqState === 'failed' && <div className="card builder-notice" role="alert"><p>{hqError} This browser still has your work.</p><button className="btn ghost" onClick={() => saveHq().catch(() => {})}>Save again</button></div>}
         {storageError && <p className="err" role="status">{storageError}</p>}
         {draftError && !cloneBrief && <p className="err" role="alert">{draftError}</p>}
+        <WebsiteLaunchPanel key={draft.id} draft={draft} setDraft={setDraft} niche={niche} go={go} saveNow={saveHq} conflict={hqState === 'conflict'} />
         <div className="builder-toolbar card">
           <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location {locations.length === 1 ? 'page' : 'pages'} · {pages.length} pages in all</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Preview page" value={page.id} onChange={(event) => setPageId(event.target.value)}><PageOptions pages={pages} /></select></label>
@@ -497,7 +498,6 @@ export default function WebsiteBuilder() {
           <aside className="card builder-fields"><nav aria-label="Edit site sections">
             {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{label}</button>)}
           </nav><div className="form builder-form">
-            {section === 'launch' && <WebsiteLaunchPanel key={draft.id} draft={draft} setDraft={setDraft} niche={niche} go={go} saveNow={saveHq} conflict={hqState === 'conflict'} />}
             {section === 'write' && <WriteEverything key={draft.id} draft={draft} setDraft={setDraft} onOpenCity={(id) => go('locations', id)} />}
             {section === 'write' && <WebsiteCityPanel key={`${draft.id}:launch`} draft={draft} setDraft={setDraft} location={launchCity(draft)} onOpenPage={(id, next) => go(next, id)} />}
             {section === 'brand' && <>

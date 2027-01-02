@@ -98,14 +98,6 @@
 .builder-change del { color: var(--mut) }
 .builder-change .btn, .builder-change .link { justify-self: start }
 .builder-change .link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--gold2); text-decoration: underline }
-.builder-launch-steps { list-style: none; display: grid; gap: 14px; padding: 0; margin: 0 }
-.builder-launch-steps > li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px }
-.builder-launch-steps > li > span { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border: 1px solid var(--line); border-radius: 50% }
-.builder-launch-steps > .done > span { border-color: var(--green); color: var(--green) }
-.builder-launch-steps > li > div { display: grid; gap: 6px; justify-items: start; min-width: 0 }
-.builder-launch-steps p { margin: 0; font-size: 13px }
-.builder-launch-steps ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
-.builder-launch-steps .btn { white-space: normal }
 .builder-jump { border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit; font-size: 13px; color: var(--gold2); text-align: left; text-decoration: underline }
 .builder-block { display: grid; gap: 6px; justify-items: start; border-bottom: 1px solid var(--line); padding-bottom: 8px }
 .builder-block label { width: 100% }
@@ -138,3 +130,32 @@
 .request-site { display: grid; gap: 8px; padding: 6px 0 12px; border-bottom: 1px solid var(--line) }
 .builder-guides li, .builder-guides { min-width: 0; grid-template-columns: minmax(0,1fr) }
 .builder-guides :is(button, label, select) { max-width: 100%; min-width: 0 }
+
+.launch-tracker { padding: 14px; margin-bottom: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
+.launch-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between }
+.launch-head > div:first-child { flex: 1 1 260px; min-width: 0 }
+.launch-head h3, .launch-head p { margin: 0 }
+.launch-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.launch-bar { height: 6px; border-radius: 6px; background: var(--panel2); overflow: hidden }
+.launch-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg,var(--gold),var(--green)); transition: width .4s }
+.launch-phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px }
+.launch-phases button { width: 100%; height: 100%; display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 0 9px; align-items: center; text-align: left; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer }
+.launch-phases button > span { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; font-size: 12px; font-weight: 700; color: var(--mut) }
+.launch-phases b { font-size: 13px; line-height: 1.25 }
+.launch-phases small { color: var(--mut); font-size: 11.5px }
+.launch-phases .now > span { background: var(--gold); border-color: var(--gold); color: #17120a; box-shadow: 0 0 0 4px #d6b36a24 }
+.launch-phases .done > span { border-color: var(--green); color: var(--green) }
+.launch-phases .open { border-color: #d6b36a80; background: #d6b36a12 }
+.launch-detail { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
+.launch-detail > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)) }
+.launch-detail > ul > li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px }
+.launch-detail > ul > li > span { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border: 1px solid var(--mut); border-radius: 5px }
+.launch-detail > ul > .done > span { border-color: var(--green); color: var(--green) }
+.launch-detail > ul > li > div, .launch-publish { display: grid; gap: 6px; justify-items: start; align-content: start; min-width: 0 }
+.launch-detail p { margin: 0; font-size: 13px; overflow-wrap: anywhere }
+.launch-detail small { color: var(--mut) }
+.launch-detail .launch-must { color: var(--gold2) }
+.launch-publish ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
+@media(max-width:800px){.launch-phases{grid-template-columns:minmax(0,1fr);gap:6px}.launch-phases button{grid-template-columns:26px minmax(0,1fr) auto}.launch-phases button>span{grid-row:auto}}
+.launch-tracker .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.builder-workspace { scroll-margin-top: 12px }

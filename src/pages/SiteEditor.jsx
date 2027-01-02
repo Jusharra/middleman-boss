@@ -6,10 +6,12 @@ import WebsiteForm from '../components/WebsiteForm'
 import SiteCityPanel from '../components/SiteCityPanel'
 import { SiteRequest } from '../components/WebsiteRequests'
 import SiteDetailsPanel, { SiteNap, SitePhones } from '../components/SiteDetailsPanel'
+import LaunchTracker, { showSection } from '../components/LaunchTracker'
 import { SiteColors, SitePhotos } from '../components/SiteLookPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
+import { sitePhases } from '../lib/launchTracker'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
 
@@ -71,6 +73,10 @@ function Editor({ siteId }) {
   const [shots, setShots] = useState({})
   const [pickedPhoto, setPickedPhoto] = useState('')
 
+  // What the launch tracker needs besides the open page: the home page, and where form requests go.
+  const [home, setHome] = useState(null)
+  const [forms, setForms] = useState(null)
+
   useEffect(() => { local.set(storageKey, JSON.stringify(work)) }, [storageKey, work])
   useEffect(() => { if (params.get('github')) setParams({}, { replace: true }) }, [params, setParams])
 
@@ -84,11 +90,20 @@ function Editor({ siteId }) {
     setLoading(true)
     setError('')
     ask(`/api/site-editor?${new URLSearchParams({ site: siteId, path })}`)
-      .then((data) => { if (current) { setPage(data); setPicked('') } })
+      .then((data) => { if (current) { setPage(data); setPicked(''); if (path === '/') setHome(data) } })
       .catch((failure) => { if (current) setError(failure.message) })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [siteId, path, turn, demoMode, !website])
+
+  const opened = !!page
+  useEffect(() => {
+    if (!opened || demoMode) return
+    let current = true
+    if (!home) ask(`/api/site-editor?${new URLSearchParams({ site: siteId, path: '/' })}`).then((data) => { if (current) setHome((old) => old || data) }, () => {})
+    ask('/api/site-forms').then(({ sites }) => { if (current) setForms((old) => old || sites?.find((item) => item.id === siteId && (item.on || item.forms > 0)) || null) }, () => {})
+    return () => { current = false }
+  }, [siteId, demoMode, opened])
 
   const html = useMemo(() => page ? framePage(page.html) : '', [page])
   const byPages = page?.cities?.mode === 'pages'
@@ -174,6 +189,8 @@ function Editor({ siteId }) {
   })
   // Each section opens where its words are: Homepage on the home page, the rest on the page you have open.
   const openSection = (id) => { setPicked(''); setPickedPhoto(''); setSection(id); if (id === 'homepage') { setAsCity(false); setPath('/') } }
+  const openStep = ({ section: next, path: at }) => { openSection(next); if (at) { setAsCity(false); setPath(at) } showSection() }
+  const { phases } = page ? sitePhases(page, { business, home, forms, hosted: website.hosted, changes: total, city }) : {}
   const setSwaps = (list) => setWork((old) => ({ ...old, words: list }))
   const setCity = (update) => setWork((old) => ({ ...old, city: typeof update === 'function' ? update(old.city) : update }))
   const edit = (field, value) => setWork((old) => {
@@ -222,6 +239,7 @@ function Editor({ siteId }) {
       {demoMode && <p className="card">Sign in to HQ to open your live website here.</p>}
       {!page && loading && <p className="muted">Opening {website.name}…</p>}
       {page && <>
+        <LaunchTracker phases={phases} go={openStep} status={total ? `This website is live. ${total} ${total === 1 ? 'change is' : 'changes are'} waiting to be published.` : 'This website is live. Keep adding what is missing, one step at a time.'} />
         <div className="builder-toolbar card">
           <div><h3>{pageName(page.path)}</h3><p className="muted">{loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => { const next = event.target.value; setPath(next); if (section === 'homepage' && next !== '/') setSection('content') }}>
@@ -269,7 +287,7 @@ function Editor({ siteId }) {
               })}
             </>}
             {section === 'details' && <SiteNap website={website} page={page} value={business} problem={napWrong} setNap={setNap} phones={phones} setPhone={setPhone} words={swaps} setWords={setSwaps} />}
-            {section === 'details' && <SiteRequest siteId={siteId} />}
+            {section === 'details' && <SiteRequest siteId={siteId} onSite={(site) => setForms(site.on || site.forms > 0 ? site : null)} />}
             {section === 'details' && <SiteDetailsPanel page={page} words={swaps} setWords={setSwaps} picked={words}
               check={(from, to) => ask('/api/site-editor', { action: 'count', site: siteId, from, to })} />}
             {section === 'details' && <section className="builder-service"><h4>Logo and menu pictures</h4>
