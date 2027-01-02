@@ -292,3 +292,10 @@ test('a site with only a template city offers it as the starting point', () => {
   const [, city] = JSON.parse(addCity(source, file, { name: 'Boise', state: 'ID', phone: '', values: { intro: 'Boise words.' } })).cities
   assert.deepEqual([city.slug, city.template, city.intro], ['boise-id', false, 'Boise words.'])
 })
+
+test('an edit on a hand-written page leaves the same words of other cities alone', () => {
+  const same = { 'index.html': '<body><p>Call our team today.</p></body>', 'js/fill.js': "fill('Call our team today.')", 'cities.json': JSON.stringify([{ slug: 'waco-tx', name: 'Waco', note: 'Call our team today.' }]) }
+  const places = (path) => readPage(readSources(same), same['index.html'], path, { base: 'https://a.example', file: 'index.html' }).fields[0].places.map((place) => place.file)
+  assert.deepEqual(places('/'), ['index.html', 'js/fill.js'])
+  assert.ok(places('/waco-tx/').includes('cities.json'))
+})

@@ -204,7 +204,7 @@ export function findSource(index, text, path, { file = '', nth = 0, kind = 'text
   const exact = (index.plain.get(shown) || []).filter(allowed)
   const here = exact.filter((item) => file && item.file === file && item.wrap.startsWith('attr') === (kind === 'description'))
   // Some pages repeat their words in a script that fills them in again, so that copy changes too.
-  const scripts = exact.filter((item) => !isHtml(item.file) && shown.includes(' '))
+  const scripts = exact.filter((item) => !isHtml(item.file) && shown.includes(' ') && (!item.scope || path.split('/').includes(item.scope)))
   if (here.length) return here[nth] ? { items: [here[nth], ...scripts.slice(0, 5)], fills: [] } : null
   const items = onThisPage(exact, path)
   if (items.length) return together(items, shown) ? { items, fills: [] } : null

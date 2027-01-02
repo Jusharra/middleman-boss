@@ -38,7 +38,8 @@ export default function WebsiteForm({ initial, onSaved, onDeleted }) {
     setBusy(true)
     setErr('')
     try {
-      await change((d) => ({ websites: d.websites.filter((w) => w.id !== form.id) }), { action: 'deleteSite', id: form.id })
+      // The live list drops it once Airtable has, so this form is still here to say if that failed.
+      await change((d) => live ? {} : ({ websites: d.websites.filter((w) => w.id !== form.id) }), { action: 'deleteSite', id: form.id })
       onDeleted()
     } catch (e) {
       setErr(`Not deleted. ${e.message}.`)
