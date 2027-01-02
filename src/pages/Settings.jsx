@@ -2,6 +2,7 @@ import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { lastCheck } from '../lib/inbox'
 import { Badge, PageHead } from '../components/ui'
+import WebsiteRequests from '../components/WebsiteRequests'
 import { GoogleDriveConnectionRow } from '../components/GoogleDriveConnection'
 
 export default function Settings() {
@@ -26,6 +27,7 @@ export default function Settings() {
           ))}
           <GoogleDriveConnectionRow />
         </div>
+        <WebsiteRequests live={live} />
       </div>
     </>
   )

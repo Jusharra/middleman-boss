@@ -164,7 +164,7 @@ export default function Layout() {
         </header>
         {error && <div className="err stale">{error}. You may be looking at older data. <button className="link" onClick={data.load}>Try again</button></div>}
         <main ref={main} onPointerMove={tilt} onPointerOut={untilt}>
-            <Outlet key={loc.pathname === '/websites' ? loc.pathname : loc.pathname + loc.search} />
+            <Outlet key={loc.pathname === '/websites' || loc.pathname === '/websites/new' ? loc.pathname : loc.pathname + loc.search} />
         </main>
       </div>
       <Tour steps={tourSteps} open={tour} onClose={closeTour} />

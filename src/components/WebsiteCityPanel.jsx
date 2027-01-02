@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
-import { applyCopy, cityIssues, cityPages, copyRequest, isHeldBack, sampleCopy, unwrittenPages, updateCity, WRITE_BATCH } from '../lib/cityPages'
+import { applyCopy, cityIssues, cityPages, copyRequest, isHeldBack, LAUNCH, sampleCopy, unwrittenPages, updateCity, WRITE_BATCH } from '../lib/cityPages'
 
 const demo = import.meta.env.MODE === 'preview'
 
@@ -15,7 +15,7 @@ async function requestCopy(request) {
 }
 
 export function CityStatus({ draft, location }) {
-  if (!location.servicePages) return null
+  if (!location.servicePages && !location.review) return null
   return isHeldBack(draft, location)
     ? <span className="muted">Not in the site yet</span>
     : <span className="builder-success"><Check size={13} />Approved</span>
@@ -28,7 +28,8 @@ export default function WebsiteCityPanel({ draft, setDraft, location, onOpenPage
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const change = (update) => setDraft((old) => old.id === draft.id ? update(old) : old)
 
-  if (!location.servicePages) return <div className="builder-service">
+  const launch = location.id === LAUNCH
+  if (!launch && !location.servicePages && !location.review) return <div className="builder-service">
     <p className="muted">{location.city} has one page. Give it a page for each service too.</p>
     <button type="button" className="btn ghost" onClick={() => change((old) => updateCity(old, location.id, { servicePages: true, approved: false, facts: [] }))}>Add service pages for {location.city}</button>
   </div>
@@ -44,12 +45,21 @@ export default function WebsiteCityPanel({ draft, setDraft, location, onOpenPage
     // Follows the copy written so far, so each batch knows which openings are taken.
     let working = draft
     const total = unwritten.length
+    const batches = Array.from({ length: Math.ceil(total / WRITE_BATCH) }, (_, index) => unwritten.slice(index * WRITE_BATCH, (index + 1) * WRITE_BATCH))
+    let done = 0
     try {
-      for (let done = 0; done < total && alive.current; done += WRITE_BATCH) {
-        setProgress(`Writing page ${done + 1} of ${total}…`)
-        const copy = await requestCopy(copyRequest(working, location, unwritten.slice(done, done + WRITE_BATCH)))
-        working = applyCopy(working, location.id, copy)
-        change((old) => applyCopy(old, location.id, copy))
+      // The first batch sets the tone. After that, three at a time.
+      for (let at = 0; at < batches.length && alive.current; at += at ? 3 : 1) {
+        setProgress(`Written ${done} of ${total}. Keep this page open…`)
+        const start = working
+        const results = await Promise.allSettled(batches.slice(at, at + (at ? 3 : 1)).map(async (pages) => {
+          const copy = await requestCopy(copyRequest(start, location, pages))
+          working = applyCopy(working, location.id, copy)
+          done += pages.length
+          change((old) => applyCopy(old, location.id, copy))
+        }))
+        const failed = results.find((result) => result.status === 'rejected')
+        if (failed) throw failed.reason
       }
     } catch (failure) {
       if (alive.current) setError(failure.message)
@@ -58,14 +68,14 @@ export default function WebsiteCityPanel({ draft, setDraft, location, onOpenPage
     }
   }
 
-  return <section className="builder-service builder-city" aria-label={`${location.city} pages`}>
-    <h4>{location.city}, {location.state}</h4>
+  return <section className="builder-service builder-city" aria-label={launch ? 'Write your pages' : `${location.city} pages`}>
+    <h4>{launch ? `Write the pages for ${location.city}` : `${location.city}, ${location.state}`}</h4>
     <label>Areas you serve there<input value={location.areas || ''} onChange={field('areas')} maxLength={600} placeholder="Neighborhoods and nearby towns" /></label>
     <label>What you know about this city<textarea rows={3} value={location.notes || ''} onChange={field('notes')} maxLength={2000} placeholder="Older homes, hard water, which highways you cover" /></label>
     {unwritten.length > 0 && <button type="button" className="btn" disabled={!!progress} onClick={write}>{progress || `Write ${unwritten.length} ${unwritten.length === 1 ? 'page' : 'pages'} for ${location.city}`}</button>}
     {error && <p className="err" role="alert">{error}</p>}
     <ul className="builder-city-pages">{pages.map((page) => <li key={page.id}>
-      <button type="button" onClick={() => onOpenPage(page.id)}>{page.id === location.id ? `${location.city} main page` : page.service.title}</button>
+      <button type="button" onClick={() => onOpenPage(page.id, page.id === 'home' ? 'homepage' : 'pageContent')}>{page.id === 'home' ? 'Homepage' : page.group === 'location' ? `${location.city} page` : page.service.title}</button>
       <span className="muted">{unwritten.some((item) => item.id === page.id) ? 'Empty' : 'Written'}</span>
     </li>)}</ul>
     <p className="muted">To have a page written again, clear its introduction, coverage and FAQ first.</p>
@@ -76,7 +86,8 @@ export default function WebsiteCityPanel({ draft, setDraft, location, onOpenPage
         change((old) => updateCity(old, location.id, { facts: location.facts.map((item, at) => at === index ? { ...item, ok } : item) }))
       }} /> {fact.text}</label>)}
     </fieldset>}
-    {held
+    {!launch && !location.servicePages && <button type="button" className="btn ghost" onClick={() => change((old) => updateCity(old, location.id, { servicePages: true, approved: false }))}>Add a page for each service in {location.city}</button>}
+    {launch ? null : held
       ? <>
         {issues.length > 0 && <p className="muted">Before you can approve: {issues.join('. ')}.</p>}
         <button type="button" className="btn" disabled={issues.length > 0 || !!progress} onClick={() => change((old) => updateCity(old, location.id, { approved: true }))}>Approve {location.city}</button>

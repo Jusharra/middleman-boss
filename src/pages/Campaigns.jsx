@@ -142,6 +142,7 @@ export default function Campaigns() {
                 {risky(n) && <p><Badge tone="red">Check the rules first</Badge></p>}
                 {n.note && <p className="muted">{n.note}</p>}
                 {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
+                <div className="after">{siteOf(n) ? <Link className="btn ghost" to={`/websites/${n.siteId}/edit`}>Edit its website</Link> : <Link className="btn" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</div>
                 <div className="row after"><Move n={n} /><Buttons n={n} /></div>
               </div>
             )
@@ -159,7 +160,7 @@ export default function Campaigns() {
                   {CRITERIA.map(([k]) => <td key={k}>{n.scores[k] || '—'}</td>)}
                   <td>{n.ticket ? money(n.ticket) : '—'}</td>
                   <td>{URGENCIES[n.urgency] || n.urgency || '—'}</td>
-                  <td>{siteOf(n)?.name || '—'}</td>
+                  <td>{siteOf(n)?.name || <Link className="textlink" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</td>
                   <td><Move n={n} /></td>
                   <td><div className="row"><Buttons n={n} /></div></td>
                 </tr>

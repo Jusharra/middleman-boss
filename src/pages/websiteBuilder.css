@@ -98,3 +98,15 @@
 .builder-change del { color: var(--mut) }
 .builder-change .btn, .builder-change .link { justify-self: start }
 .builder-change .link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--gold2); text-decoration: underline }
+.builder-launch-steps { list-style: none; display: grid; gap: 14px; padding: 0; margin: 0 }
+.builder-launch-steps > li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px }
+.builder-launch-steps > li > span { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border: 1px solid var(--line); border-radius: 50% }
+.builder-launch-steps > .done > span { border-color: var(--green); color: var(--green) }
+.builder-launch-steps > li > div { display: grid; gap: 6px; justify-items: start; min-width: 0 }
+.builder-launch-steps p { margin: 0; font-size: 13px }
+.builder-launch-steps ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.builder-launch-steps .btn { white-space: normal }
+.builder-jump { border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit; font-size: 13px; color: var(--gold2); text-align: left; text-decoration: underline }
+.builder-block { display: grid; gap: 6px; justify-items: start; border-bottom: 1px solid var(--line); padding-bottom: 8px }
+.builder-block label { width: 100% }
+.builder-draft-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between }
