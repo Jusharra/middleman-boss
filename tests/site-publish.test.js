@@ -191,6 +191,41 @@ test('a published website opens in Quick Edit, can be changed and undone, and th
   assert.equal((await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })).status, 200)
 })
 
+test('a website that goes back to its Netlify address publishes with that address', async () => {
+  const { siteId, version } = await live()
+  const site = air.tables.Sites.find((row) => row.id === siteId)
+  const again = async () => (await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })).data.url
+  site.fields['Custom Domain'] = 'https://coastalblast.example'
+  assert.equal(await again(), 'https://coastalblast.example')
+  delete site.fields['Custom Domain']
+  assert.equal(await again(), 'https://coastal-blast.netlify.app')
+  assert.match(netlify.online['/index.html'], /canonical" href="https:\/\/coastal-blast\.netlify\.app\/"/)
+})
+
+test('two tabs with the same draft cannot overwrite each other, and a photo that fails to load is not lost', async () => {
+  const server = globalThis.fetch
+  let photosDown = false
+  globalThis.fetch = (to, options) => {
+    if (!String(to).startsWith('/api/')) return server(to, options)
+    if (photosDown && to.includes('photo=')) return Response.json({ error: 'Busy' }, { status: 502 })
+    return drafts(new Request(hq + to, { ...options, headers: { cookie: cookie(), origin: hq } }))
+  }
+  const [a, b] = await Promise.all(['a', 'b'].map((tab) => import(`../src/lib/draftSync.js?tab=${tab}`)))
+  const draft = { ...written(), heroPhoto: photo }
+  await a.saveToHq(draft)
+  const opened = await b.openFromHq(draft.id)
+  b.remember(draft.id, { version: opened.version })
+  assert.equal(opened.draft.heroPhoto, photo)
+  await a.saveToHq({ ...draft, name: 'From tab A' })
+  await assert.rejects(b.saveToHq({ ...opened.draft, name: 'From tab B' }), { conflict: true })
+  // The copy kept in the browser remembers which version it came from.
+  const kept = b.pack({ ...opened.draft, name: 'From tab B' })
+  const c = await import('../src/lib/draftSync.js?tab=c')
+  await assert.rejects(c.saveToHq(c.unpack(kept)), { conflict: true })
+  photosDown = true
+  await assert.rejects(c.openFromHq(draft.id), /Busy/)
+})
+
 test('quote requests from a live website become new clients', async () => {
   const fields = { site: 'draft-1', page: '/', city: 'Corpus Christi, TX', service: 'Rust removal', name: 'Ann', phone: '(361) 555-1234', request: 'A gate' }
   assert.equal((await send(fields)).status, 404)

@@ -77,7 +77,7 @@ export async function publishDraft(draft, { origin, replace = false }) {
   }
   const sites = await list('Sites')
   const site = sites.find((item) => item.id === row.fields.Site?.[0] || item.fields['Netlify Site ID'] === netlifyId)
-  const base = webAddress(site?.fields['Custom Domain']) || url
+  const base = webAddress(site?.fields['Custom Domain']) || webAddress(site?.fields['Netlify URL']) || url
   const files = packImages(generatedSiteFiles({ ...draft, domain: base }, { pages, quoteUrl: `${origin}/api/quote` }))
   const deploy = await goLive(netlify, netlifyId, packed(files), 'builder', `HQ: ${draft.name.trim().slice(0, 100)}`)
 

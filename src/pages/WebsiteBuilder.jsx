@@ -9,7 +9,7 @@ import WebsiteLaunchPanel, { PlanPages } from '../components/WebsiteLaunchPanel'
 import { useData } from '../lib/data'
 import { deleteBuilderDraft, readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
 import { isHeldBack, launchCity, newCity, removeCity } from '../lib/cityPages'
-import { hqRequest, known, openFromHq, remember, saveToHq } from '../lib/draftSync'
+import { hqRequest, known, openFromHq, remember, saveToHq, unpack } from '../lib/draftSync'
 import { planFor, withIds } from '../lib/nichePlans'
 import { local } from '../lib/store'
 import { brandFields, cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
@@ -144,7 +144,7 @@ export default function WebsiteBuilder() {
     let cancelled = false
     readBuilderDraft().then((saved) => {
       if (!cancelled && saved?.id && Array.isArray(saved.services)) {
-        setDraft(saved)
+        setDraft(unpack(saved))
         if (!picked) setSetup(false)
       }
     }).catch(() => {}).finally(() => { if (!cancelled) setRestoring(false) })
@@ -160,6 +160,7 @@ export default function WebsiteBuilder() {
         const version = await saveToHq(copy)
         const same = latest.current === copy
         remember(copy.id, { dirty: !same })
+        if (latest.current.id === copy.id) writeBuilderDraft(latest.current).catch(() => {})
         setHqState(same ? 'saved' : 'waiting')
         setHqError('')
         return version
@@ -242,7 +243,10 @@ export default function WebsiteBuilder() {
 
   async function resolveConflict(keep) {
     try {
-      const { draft: newest, version } = await openFromHq(draft.id)
+      const { draft: newest, version } = await openFromHq(draft.id).catch((failure) => {
+        if (keep && failure.status === 404) return { version: '' }
+        throw failure
+      })
       remember(draft.id, { version, dirty: keep })
       setHqState('waiting')
       if (keep) await saveHq()
@@ -327,10 +331,9 @@ export default function WebsiteBuilder() {
 
   async function openSaved(item) {
     setDraftError('')
-    if (!item.inHq) return openDraft(item.draft)
-    const mine = item.draft && known(item.id)
+    if (!item.inHq) return openDraft(unpack(item.draft))
     // Unsaved work in this browser wins; the check after opening warns if HQ has something newer.
-    if (mine?.dirty) return openDraft(item.draft)
+    if (item.draft?.hq?.dirty) { checked.current = ''; return openDraft(unpack(item.draft)) }
     try {
       const { draft: saved, version } = await openFromHq(item.id)
       remember(item.id, { version, dirty: false })
