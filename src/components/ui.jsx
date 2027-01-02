@@ -32,7 +32,7 @@ export function parseCsv(text) {
   return lines.slice(1).filter(Boolean).map((l) => Object.fromEntries(split(l).map((v, i) => [head[i], v])))
 }
 
-export function Count({ value, prefix = '', suffix = '' }) {
+export function Count({ value, prefix = '', suffix = '', decimals = 0 }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const o = { n: 0 }
@@ -41,11 +41,11 @@ export function Count({ value, prefix = '', suffix = '' }) {
       duration: 1.2,
       ease: 'power2.out',
       onUpdate: () => {
-        if (ref.current) ref.current.textContent = prefix + Math.round(o.n).toLocaleString() + suffix
+        if (ref.current) ref.current.textContent = prefix + o.n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + suffix
       },
     })
     return () => t.kill()
-  }, [value, prefix, suffix])
+  }, [value, prefix, suffix, decimals])
   return <span ref={ref}>{prefix}0{suffix}</span>
 }
 

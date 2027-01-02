@@ -157,10 +157,10 @@ export const revenueSeries = [
 ]
 
 export const clients = [
-  { id: 'k5', name: 'Demo Customer G', service: 'Water heater replacement', city: 'Columbia SC', partner: '', stage: 'New Lead', spent: 0, last: '2026-12-24', follow: '', discount: false },
-  { id: 'k6', name: 'Demo Customer C', service: 'Roof leak', city: 'Fresno CA', partner: 'Demo Roofing Co', stage: 'Booked', spent: 0, last: '2026-12-22', follow: '', discount: false },
+  { id: 'k5', name: 'Demo Customer G', phone: '(803) 555-0171', form: 'Appliance Heros', service: 'Water heater replacement', city: 'Columbia SC', partner: '', stage: 'New Lead', spent: 0, last: '2026-12-24', follow: '', discount: false },
+  { id: 'k6', name: 'Demo Customer C', phone: '(559) 555-0172', form: 'Curbside Auto', service: 'Roof leak', city: 'Fresno CA', partner: 'Demo Roofing Co', stage: 'Booked', spent: 0, last: '2026-12-22', follow: '', discount: false },
   { id: 'k1', name: 'Demo Customer E', service: 'Chimney sweep', city: 'Peoria IL', partner: 'Demo Heating & Air', spent: 380, last: '2026-12-18', follow: 'Followed up', discount: true },
-  { id: 'k2', name: 'Demo Customer F', service: 'Sewer camera inspection', city: 'Beaumont TX', partner: 'Demo Drain Masters', spent: 500, last: '2026-12-15', follow: 'Followed up', discount: true },
+  { id: 'k2', name: 'Demo Customer F', phone: '(661) 555-0104', service: 'Sewer camera inspection', city: 'Beaumont TX', partner: 'Demo Drain Masters', spent: 500, last: '2026-12-15', follow: 'Followed up', discount: true },
   { id: 'k3', name: 'Demo Customer J', service: 'Storm damage patch', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 3100, last: '2026-12-22', follow: 'Follow up', discount: true },
   { id: 'k4', name: 'Demo Customer K', service: 'Roof leak repair', city: 'Fresno CA', partner: 'Demo Roofing Co', spent: 2400, last: '2026-12-02', follow: 'Repeat customer', discount: true },
-].map((c) => ({ phone: '', email: '', stage: 'Paid', jobs: [{ id: `${c.id}j`, service: c.service, stage: c.stage || 'Paid', value: c.spent, date: c.last }], ...c }))
+].map(({ form = '', ...c }) => ({ phone: '', email: '', stage: 'Paid', jobs: [{ id: `${c.id}j`, service: c.service, stage: c.stage || 'Paid', value: c.spent, date: c.last, form, at: `${c.last}T18:00:00.000Z` }], ...c }))

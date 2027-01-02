@@ -125,6 +125,8 @@ export function shape(all, now = new Date()) {
   }).sort((a, b) => b.date.localeCompare(a.date))
 
   const place = (f) => terr[f['Source (Territory)']?.[0]]?.place || f.Notes?.match(/^City: (.+)$/m)?.[1] || ''
+  // The website whose form this came from. addLead in siteForms.js writes that line.
+  const formSite = (f) => f.Notes?.match(/^Request from (.+?)(?:, page .*)?$/m)?.[1] || ''
   const partnerName = (f) => first(f.Partner)?.Company || ''
   const service = (f) => f.Service || f.Opportunity || ''
 
@@ -232,7 +234,7 @@ export function shape(all, now = new Date()) {
       last: when(last),
       follow: !finished.length ? '' : finished.length > 1 ? 'Repeat customer' : doneFor.has(finished[0].id) ? 'Followed up' : 'Follow up',
       discount: Boolean(f['Repeat Discount Eligible']),
-      jobs: rows.map((r) => ({ id: r.id, service: service(r.fields), stage: r.fields.Stage || 'New Lead', value: r.fields['Final Job Value'] || r.fields.Value || 0, date: when(r) })),
+      jobs: rows.map((r) => ({ id: r.id, service: service(r.fields), stage: r.fields.Stage || 'New Lead', value: r.fields['Final Job Value'] || r.fields.Value || 0, date: when(r), form: formSite(r.fields), at: r.createdTime })),
     }
   }).sort((a, b) => b.last.localeCompare(a.last))
 
