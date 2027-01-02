@@ -65,6 +65,9 @@ test('the page about the service and city is found, and the plan says what is mi
   assert.deepEqual(plan.lists, ['Yelp'])
   assert.equal(plan.posts[0].place, 'Reddit')
   assert.match(plan.checks.find((item) => item.label.startsWith('It says enough')).fix, /800 useful words/)
+  // A saved post stays on the list, however many other places Google shows.
+  const busy = { ...k, features: ['Videos', 'Forums'], seen: { ...seen, posts: ['Instagram', 'TikTok'] } }
+  assert.deepEqual(planFor(busy, site, { posts: { Medium: { url: 'https://medium.com/x', date: '2026-12-20' } } }).posts.map((item) => item.place), ['Instagram', 'TikTok', 'YouTube', 'Reddit', 'Medium'])
   const none = { ...k, keyword: 'sewer repair Fargo ND' }
   assert.match(movesFor({ ...none, plan: planFor(none, site) })[0], /^Make a page/)
   assert.deepEqual(movesFor({ ...k, plan: planFor(k, null) }), [])

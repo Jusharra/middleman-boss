@@ -95,7 +95,8 @@ export const PLACES = Object.keys(HOW)
 function postsFor(k, done = {}) {
   const now = k.seen?.posts || []
   const extra = [...(k.features.includes('Videos') ? ['YouTube'] : []), ...(k.features.includes('Forums') ? ['Reddit', 'Quora'] : [])]
-  const places = [...new Set([...now, ...extra, ...Object.keys(done), 'YouTube', 'Medium', 'LinkedIn'])].filter((name) => HOW[name]).slice(0, Math.max(4, now.length, Object.keys(done).length))
+  const places = [...new Set([...now, ...extra, ...Object.keys(done), 'YouTube', 'Medium', 'LinkedIn'])].filter((name) => HOW[name])
+    .filter((name, index) => done[name] || index < Math.max(4, now.length))
   const { city, state } = placeOf(k)
   const service = first(serviceText(k.keyword, city, state))
   const questions = k.seen?.questions || []
