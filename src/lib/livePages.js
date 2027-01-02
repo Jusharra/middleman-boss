@@ -40,7 +40,8 @@ export function planState(view, pages) {
 export function pageData(view, page, goingLive = []) {
   const own = view.pageContent?.[page.id] || {}
   const about = page.extra?.serviceId && view.services.find((item) => item.id === page.extra.serviceId)
-  const target = about && (about.live || newPages(view).find((item) => item.id === about.id)?.path)
+  // Only a page that is live, or goes live in the same publish, can be linked.
+  const target = about && (about.live || goingLive.find((item) => item.id === about.id)?.path)
   return {
     path: page.path, kind: page.group, label: clean(page.label, 120), heading: clean(page.heading, 240), title: clean(pageTitle(view, page), 160), description: clean(own.description || own.intro, 300),
     place: page.group === 'extra' || page.group === 'article' ? '' : `${page.city}, ${page.state}`, city: clean(page.city, 80),

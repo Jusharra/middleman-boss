@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addPages, madePages, readShell } from '../netlify/lib/sitePages.js'
-import { buildChanges } from '../netlify/lib/siteRepo.js'
+import { gzipSync } from 'node:zlib'
+import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
 import { findProof } from '../netlify/lib/siteProof.js'
 import { addTowns } from '../src/lib/cityPages.js'
 import { blankPlan, newPages, pageData, planState, planView, readPages, withoutLive } from '../src/lib/livePages.js'
@@ -28,6 +29,21 @@ test('new pages skip what is live, never reuse an address, and wait for facts', 
   const open = { ...view, locations: view.locations.map((item) => ({ ...item, facts: [{ text: 'x', ok: false }] })) }
   assert.deepEqual(planState(open, pages).waiting.map((page) => page.id), ['town'])
   assert.equal(pageData(view, pages.find((page) => page.id === 'page-g')).about.path, '/services/oven.html')
+})
+
+test('a guide links to a new service only at the address it goes live at', () => {
+  const view = { ...plan(), extraPages: [{ id: 'page-g', kind: 'article', title: 'How long?', text: '', serviceId: 'service-a' }] }
+  const pages = newPages(view, ['/', '/services/oven.html'])
+  const guide = pages.find((page) => page.id === 'page-g')
+  assert.equal(pageData(view, guide, pages).about.path, '/services/oven-2/')
+  assert.equal(pageData(view, guide, pages.filter((page) => page.id !== 'service-a')).about, null)
+})
+
+test('a large page HQ added is still read from the repo', () => {
+  const entry = (name, text) => { const head = Buffer.alloc(512); head.write(`o-r/${name}`); head.write(Buffer.byteLength(text).toString(8).padStart(11, '0'), 124); head.write('0', 156); return Buffer.concat([head, Buffer.from(text), Buffer.alloc((512 - Buffer.byteLength(text) % 512) % 512)]) }
+  const big = 'x'.repeat(450_000)
+  const { files } = unpack(gzipSync(Buffer.concat([entry('public/a/index.html', `<meta name="hq-page" content="service">${big}`), entry('b/index.html', big), Buffer.alloc(1024)])))
+  assert.deepEqual(Object.keys(files), ['public/a/index.html'])
 })
 
 test('a new page has the website’s own header and footer, and is listed on the home page and for Google', async () => {

@@ -45,7 +45,8 @@ export function unpack(archive) {
     if (type !== '5' && size <= 400_000 && /\.(?:css|scss)$/i.test(name) && !/(?:^|\/)(?:node_modules|dist|build|\.[^/]+)\//.test(name)) styles[name] = body.toString('utf8')
     // The list of pages for Google is text that new pages are added to.
     if (type !== '5' && size <= 400_000 && /^(?:public\/)?sitemap\.xml$/.test(name)) styles[name] = body.toString('utf8')
-    if (type !== '5' && isSource(name, size)) files[name] = body.toString('utf8')
+    // A page HQ added carries its styles, so it can be larger than other source files.
+    if (type !== '5' && (isSource(name, size) || (size <= 2_000_000 && /index\.html$/.test(name) && isSource(name, 0) && body.includes('<meta name="hq-page"')))) files[name] = body.toString('utf8')
   }
   // These sites rewrite data/ from Airtable on every build, so an edit there would be lost.
   if (generated) for (const name of Object.keys(files)) if (name.startsWith('data/')) delete files[name]

@@ -52,9 +52,8 @@ function rooted(markup, base) {
 }
 
 // Style files of a built site get a new name on every build, so their rules are copied into the page, small fonts included.
-async function inlined(href, get) {
+async function inlined(href, get, budget) {
   const css = await get(href, 'text')
-  let room = 350_000
   let out = ''
   let last = 0
   for (const match of css.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) {
@@ -63,8 +62,8 @@ async function inlined(href, get) {
     last = match.index + all.length
     if (/^(?:data:|#)/.test(value)) { out += all; continue }
     const url = new URL(value, href)
-    const font = url.origin === new URL(href).origin && /\.woff2$/i.test(url.pathname) && room > 0 && await get(url.href, 'bytes').catch(() => null)
-    if (font && font.length <= room) { room -= font.length; out += `url(data:font/woff2;base64,${font.toString('base64')})` } else out += `url("${url.origin === new URL(href).origin ? url.pathname + url.search : url.href}")`
+    const font = url.origin === new URL(href).origin && /\.woff2$/i.test(url.pathname) && budget.room > 0 && await get(url.href, 'bytes').catch(() => null)
+    if (font && font.length <= budget.room) { budget.room -= font.length; out += `url(data:font/woff2;base64,${font.toString('base64')})` } else out += `url("${url.origin === new URL(href).origin ? url.pathname + url.search : url.href}")`
   }
   return (out + css.slice(last)).replace(/<\/style/gi, '<\\/style')
 }
@@ -92,11 +91,13 @@ export async function readShell(html, base, files, get) {
   if (!header && !footer) throw new Error('HQ could not find the header or footer of this website, so it can’t make a page that matches.')
   const outer = (node) => node ? text.slice(node.sourceCodeLocation.startOffset, node.sourceCodeLocation.endOffset) : ''
   const head = []
+  // All style files together. What does not fit is loaded by address.
+  const budget = { room: 200_000 }
   for (const node of found.head) {
     if (node.tagName === 'style') { if (!/data-hq-proof/.test(outer(node))) head.push(rootedCss(outer(node), base)); continue }
     const href = attribute(node, 'href')
     const url = href && new URL(href, `${base}/`)
-    if (node.tagName === 'link' && /stylesheet/i.test(attribute(node, 'rel')) && !plain && url.origin === new URL(base).origin) head.push(`<style>${await inlined(url.href, get)}</style>`)
+    if (node.tagName === 'link' && /stylesheet/i.test(attribute(node, 'rel')) && !plain && url.origin === new URL(base).origin) head.push(`<style>${await inlined(url.href, get, budget)}</style>`)
     else if (url) head.push(`<link rel="${quote(attribute(node, 'rel'))}" href="${quote(url.origin === new URL(base).origin ? url.pathname + url.search : url.href)}"${attribute(node, 'media') ? ` media="${quote(attribute(node, 'media'))}"` : ''}>`)
     else head.push(outer(node))
   }
