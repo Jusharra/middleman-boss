@@ -73,7 +73,7 @@ function checksFor(k, page, site, rivals) {
     ...(questions.length ? [['depth', `It answers what people ask (${questions.length - open.length} of ${questions.length})`, open.length <= questions.length / 2, `Add an answer to “${open[0]}”`, 2]] : []),
     ...(terms.length >= 5 ? [['depth', `It uses the words page one uses (${used} of ${terms.length})`, used >= terms.length / 2, 'Cover the subjects listed below, where they are true for your service.', 2]] : []),
     ['links', `Your other pages link to it (${links})`, links >= Math.min(3, site.pages.length - 1), 'Link to it from your home page and from related service and city pages.', 2],
-    ['links', 'It tells Google what kind of business this is', page.schema.length > 0, 'Add business details in the page code (schema)..', 1],
+    ['links', 'It tells Google what kind of business this is', page.schema.length > 0, 'Add business details in the page code (schema).', 1],
     ['human', 'It shows photos, and says what they show', page.images > 0 && page.bare <= page.images / 2, page.images ? 'Describe your photos in words, like “flat tire change in Fresno”.' : 'Add real photos of your jobs, with a few words on each.', 1],
     ['human', 'Customers can tap to call', page.tel, 'Add a phone number people can tap.', 2],
   ].map(([group, label, ok, fix, weight]) => ({ group, label, ok: Boolean(ok), fix, weight }))
