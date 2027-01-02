@@ -7,6 +7,7 @@ import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCop
 import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
 import { publishHosted, readHosted, undoHosted } from '../lib/siteLive.js'
 import { findPhoto, mimeOf } from '../lib/siteImages.js'
+import { findNap, readNap } from '../lib/siteNap.js'
 import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
 import { findColors, isColor } from '../lib/siteStyle.js'
@@ -68,13 +69,13 @@ async function open(req, url) {
   const own = cities?.mode === 'pages' ? Object.keys(files).filter((name) => /\.html$/.test(name)).map((name) => ({ path: `/${name}` })) : []
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
+    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [] }) {
+function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
@@ -89,8 +90,10 @@ function readChanges({ edits = [], city = null, phones = [], words = [], colors 
   const paints = pairs(colors, 14).map(({ from, to }) => isColor(from) && isColor(to) ? { from, to } : bad())
   if (!Array.isArray(photos) || photos.length > 20) bad()
   const pictures = photos.map(({ file = '', link = '', ref } = {}) => isText(file, 400) && isText(link, 2000) && Boolean(file) !== Boolean(link) && isText(ref, 100) ? { file, link, ref } : bad())
-  if (!clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures }
+  let business = null
+  if (nap) try { business = readNap(nap) } catch (error) { throw new SiteError(error.message) }
+  if (!business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business }
 }
 
 const withPhotos = async (changes) => ({ ...changes, photos: await Promise.all(changes.photos.map(async ({ ref, ...place }) => ({ ...place, data: await readPhoto(ref) }))) })

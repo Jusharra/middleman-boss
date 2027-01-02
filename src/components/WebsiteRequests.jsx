@@ -49,6 +49,32 @@ function SiteRow({ site, disabled, busy, save }) {
   </div>
 }
 
+// The same setting inside Quick Edit, for the one website that is open.
+export function SiteRequest({ siteId }) {
+  const [data, setData] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const load = () => hqRequest('/api/site-forms').then(setData)
+  useEffect(() => { load().catch((failure) => setNote(failure.message)) }, [siteId])
+  const site = data?.sites.find((item) => item.id === siteId)
+  async function save(target, email) {
+    setBusy(true)
+    setNote('')
+    try {
+      const { warning } = await hqRequest('/api/site-forms', { action: 'set', site: target.id, email })
+      setNote(warning || (email ? `Requests now go to ${email} and to Clients.` : 'Requests now go to Clients.'))
+      await load()
+    } catch (failure) { setNote(failure.message) } finally { setBusy(false) }
+  }
+  return <section className="builder-service"><h4>Where its form requests go</h4>
+    {!data && !note && <p className="muted">Checking…</p>}
+    {data && !data.connected && <p className="muted">Connect Netlify once on the Launch section of the Website Builder to set this.</p>}
+    {site && <SiteRow key={`${site.id}:${site.email}`} site={site} disabled={busy} busy={busy} save={save} />}
+    {note && <p className="muted" role="status">{note}</p>}
+    <p className="muted">This saves right away. It is private and separate from the email customers see.</p>
+  </section>
+}
+
 // Each website's forms go to the inbox of its own service.
 export default function WebsiteRequests({ live }) {
   const [data, setData] = useState(demo ? sample : null)

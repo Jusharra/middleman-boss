@@ -4,11 +4,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import WebsiteForm from '../components/WebsiteForm'
 import SiteCityPanel from '../components/SiteCityPanel'
-import SiteDetailsPanel, { SitePhones } from '../components/SiteDetailsPanel'
+import { SiteRequest } from '../components/WebsiteRequests'
+import SiteDetailsPanel, { SiteNap, SitePhones } from '../components/SiteDetailsPanel'
 import { SiteColors, SitePhotos } from '../components/SiteLookPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
-import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
+import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
 
@@ -17,7 +18,7 @@ const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details',
 const withText = ['homepage', 'content', 'faq', 'proof', 'calls', 'search']
 const hints = { search: 'The title and description Google can show for this page.', faq: 'Questions and answers on this page.', proof: 'Reviews and projects on this page.', calls: 'Buttons and form words on this page.' }
 const none = { search: 'This page’s title and description are made by the site’s code, so they can’t be changed here.', faq: 'HQ found no questions on this page. Pick another page above.', proof: 'HQ found no reviews or projects on this page.', calls: 'HQ found no button or form words on this page that can be changed.' }
-const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {} }
+const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -65,7 +66,7 @@ function Editor({ siteId }) {
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
   const [words, setWords] = useState('')
-  const { edits, city, phones, words: swaps, colors, photos } = work
+  const { edits, city, phones, words: swaps, colors, photos, nap } = work
   // The new photos themselves are kept by HQ. This tab only holds copies to show.
   const [shots, setShots] = useState({})
   const [pickedPhoto, setPickedPhoto] = useState('')
@@ -129,10 +130,11 @@ function Editor({ siteId }) {
       if (fromCity && city.values[fromCity.id]) texts[field.id] = city.values[fromCity.id]
       else if (edits[editKey(field)]) texts[field.id] = shown(edits[editKey(field)].value, field)
     }
-    const all = [...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots }, '*')
+    const now = napOf(page, { nap, phones, words: swaps }, '')
+    const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap])
 
   useEffect(() => {
     if (!picked || !page) return
@@ -148,10 +150,12 @@ function Editor({ siteId }) {
   const fields = page?.fields.filter((field) => inSection(field, section)) || []
   const changed = Object.entries(edits)
   const numbers = Object.entries(phones)
-  const problems = [...changed.map(([, edit]) => editProblem(edit)).filter(Boolean), ...numbers.filter(([, item]) => !goodPhone(item.to))]
+  const business = page && napOf(page, work, website.name)
+  const napWrong = nap && business ? napProblem(business, page) : ''
+  const problems = [napWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
   const paints = Object.entries(colors)
   const pictures = Object.entries(photos)
-  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length
+  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0)
   const total = count + (city?.approved ? 1 : 0)
   const setPhone = (phone, to) => setWork((old) => {
     const { [phone.key]: gone, ...rest } = old.phones
@@ -162,6 +166,12 @@ function Editor({ siteId }) {
     setWork((old) => { const { [id]: gone, ...rest } = old.photos; return { ...old, photos: next ? { ...rest, [id]: { file, link, ...next } } : rest } })
     setShots((old) => { const { [id]: gone, ...rest } = old; return data ? { ...rest, [id]: data } : rest })
   }
+  // Typing the old words back is no change at all.
+  const setNap = (part) => setWork((old) => {
+    const next = { ...old.nap, ...part }
+    for (const key of Object.keys(next)) if (next[key] === (key === 'name' ? website.name : page.nap[key])) delete next[key]
+    return { ...old, nap: Object.keys(next).length ? next : null }
+  })
   // Each section opens where its words are: Homepage on the home page, the rest on the page you have open.
   const openSection = (id) => { setPicked(''); setPickedPhoto(''); setSection(id); if (id === 'homepage') { setAsCity(false); setPath('/') } }
   const setSwaps = (list) => setWork((old) => ({ ...old, words: list }))
@@ -181,7 +191,7 @@ function Editor({ siteId }) {
       await ask('/api/site-editor', action === 'undo' ? { action, site: siteId } : {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
         phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
-        colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })),
+        colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })), nap: nap ? business : null,
         city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, areas: city.areas, values: city.values, confirmed: city.confirmed } : null,
       })
       if (action === 'publish') {
@@ -258,6 +268,8 @@ function Editor({ siteId }) {
                 </div>
               })}
             </>}
+            {section === 'details' && <SiteNap website={website} page={page} value={business} problem={napWrong} setNap={setNap} phones={phones} setPhone={setPhone} words={swaps} setWords={setSwaps} />}
+            {section === 'details' && <SiteRequest siteId={siteId} />}
             {section === 'details' && <SiteDetailsPanel page={page} words={swaps} setWords={setSwaps} picked={words}
               check={(from, to) => ask('/api/site-editor', { action: 'count', site: siteId, from, to })} />}
             {section === 'details' && <section className="builder-service"><h4>Logo and menu pictures</h4>
@@ -289,6 +301,11 @@ function Editor({ siteId }) {
                 <strong>Everywhere, {item.count} {item.count === 1 ? 'place' : 'places'}</strong><p><del>{item.from}</del></p><p>{item.to}</p>
                 <button className="btn ghost" onClick={() => setSwaps(swaps.filter((other) => other !== item))}>Discard</button>
               </div>)}
+              {nap && <div className="builder-change">
+                <strong>Name, address, phone and email</strong><p>{[business.name, business.address, business.phone, business.email].filter(Boolean).join(', ')}</p>
+                {napWrong && <small className="err">{napWrong}</small>}
+                <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, nap: null }))}>Discard</button>
+              </div>}
               {paints.map(([from, to]) => <div className="builder-change" key={from}>
                 <strong>Color</strong><p><span className="builder-swatch" style={{ background: from }} /> {from} to <span className="builder-swatch" style={{ background: to }} /> {to}</p>
                 <button className="btn ghost" onClick={() => setColor(from, from)}>Discard</button>

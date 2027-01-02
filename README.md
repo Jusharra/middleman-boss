@@ -44,6 +44,7 @@ Campaigns has a "Build this site" button on each niche without a website. It ope
 - **Proof:** every service and city page has Stats, Case study and Project sections to fill with real content. The preview marks the empty ones, visitors never see them, and two pages with the same one stop a publish.
 - **Forms:** quote and contact forms use Netlify Forms. Netlify emails each request to the website's own address and calls `/api/form-lead`, which adds a new lead to Clients. The address never shows on a website. There is no shared address: HQ suggests the Outreach inbox named after the website or its niche, and you can set another under Calls & quotes or Settings > Website requests.
 - **Brand and search:** the setup step suggests names that match the search and can check which .com looks free (`/api/domain-check`, Verisign). Guides are longer articles that link to the service pages. SEO check lists what each page is missing. Thirteen looks (`src/lib/tradeLooks.js`) fit different kinds of niches; the rest use the three general templates.
+- **NAP:** the business name, address, phone and email sit together in every footer and under Get in touch on Contact. Business details has the fields, in the builder and in Quick Edit. On a site that was not made here, Quick Edit adds the address at the end of its footer and Contact page (`netlify/lib/siteNap.js`).
 - **Later changes:** Quick Edit opens these websites from the copy HQ keeps of their files, and can undo the last publish. The builder asks before it replaces Quick Edit changes.
 
 ## Quick Edit

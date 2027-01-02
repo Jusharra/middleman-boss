@@ -525,11 +525,16 @@ export default function WebsiteBuilder() {
             {section === 'details' && <>
               <Field label="Brand name" value={draft.name} onChange={set('name')} maxLength={90} />
               <PhotoField label="Brand logo" assetKey="logo" value={draft.logo || ''} onChange={set('logo')} />
-              <Field label="Business address" value={draft.businessAddress || ''} onChange={set('businessAddress')} multiline rows={3} maxLength={240} placeholder="Street, suite, city, state and ZIP" />
+              <h4>NAP: name, address, phone</h4>
+              <p className="muted">Your brand name above, this address, phone and email show together in the footer of every page and on Contact. Write them the same way as on your Google listing.</p>
+              <Field label="Business address" value={draft.businessAddress || ''} onChange={(text) => setDraft((old) => ({ ...old, businessAddress: text, showAddress: old.businessAddress?.trim() ? old.showAddress : Boolean(text.trim()) }))} multiline rows={3} maxLength={240} placeholder="Street, suite, city, state and ZIP" />
               <label className="check"><input type="checkbox" checked={!!draft.showAddress} onChange={(event) => set('showAddress')(event.target.checked)} /> Show address on Contact and in the footer</label>
-              <p className="muted">The address is saved in this draft. Turn on public display only for an address you want customers to see.</p>
+              {draft.businessAddress?.trim() && !draft.showAddress && <p className="muted">Hidden now. Customers can't see this address.</p>}
               <Field label="Email customers can see (optional)" type="email" value={draft.publicEmail || ''} onChange={set('publicEmail')} maxLength={200} placeholder="Leave empty to show no email" />
+              {ownInbox && !draft.publicEmail?.trim() && <button type="button" className="btn ghost" onClick={() => set('publicEmail')(ownInbox)}>Show {ownInbox}</button>}
               <Field label="Default tracking number" value={draft.phone} onChange={set('phone')} maxLength={24} placeholder={sampleNumber} />
+              <RequestEmail key={draft.id} label="Where this site sends its requests" value={draft.requestEmail === ownInbox ? '' : draft.requestEmail || ''} match={ownInbox} onChange={(email) => set('requestEmail')(email || ownInbox)} />
+              <p className="muted">This is where quote requests land. It stays private. The email customers can see is the one above.</p>
               <button className="btn ghost" onClick={() => setPageId('contact')}>Preview Contact page</button>
             </>}
             {section === 'services' && <>

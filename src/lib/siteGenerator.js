@@ -279,7 +279,7 @@ form{padding:17px;background:#fff;border-radius:12px;color:var(--ink);display:gr
 footer{padding:23px 0;font-size:13px}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}footer nav{display:flex;flex-wrap:wrap;gap:16px}
 .crumbs{padding-top:16px;font-size:12px;opacity:.8}.icon{display:block;color:var(--ink);margin-bottom:9px}.group-name{font-weight:700;margin:20px 0 10px}.section h2+.group-name{margin-top:0}summary h3{display:inline;font:inherit;font-weight:650}.section p+p{margin-top:10px}.gallery{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.quick-bar{display:none}
 .spot{margin:12px 0;padding:18px;border:2px dashed #c9a24d;border-radius:10px;opacity:.85}
-address{font-style:normal;white-space:pre-line;margin:6px 0}
+address{font-style:normal;line-height:1.7}footer address a{color:inherit}.touch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px 30px}.touch dl{margin:0}.touch dt{font-weight:700}.touch dd{margin:0 0 10px}
 .edit{background:#fff5d8;border:0;border-radius:5px;padding:4px 8px;color:#342302;cursor:pointer;font:600 11px system-ui;margin:0 0 7px}
 .project .monogram{border-radius:0}
 .response h1,.response h2,.response .monogram{font-family:system-ui,sans-serif;font-weight:850;letter-spacing:-.035em}.response header{position:sticky;top:0;z-index:2}
@@ -368,14 +368,16 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const phone = digits(typedPhone)
   const displayPhone = /^\d{10}$/.test(typedPhone) ? typedPhone.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3') : typedPhone
   const callable = /^1?\d{10}$/.test(phone)
-  const publicAddress = draft.showAddress && draft.businessAddress?.trim() ? `<address>${escape(draft.businessAddress)}</address>` : ''
+  const publicAddress = draft.showAddress && draft.businessAddress?.trim() ? `<span data-nap="address">${draft.businessAddress.trim().split(/\s*\n\s*/).map(escape).join('<br />')}</span>` : ''
   // Shown only when the owner typed it in for customers. The address that gets the requests is never in the page.
-  const publicEmail = draft.publicEmail?.trim() ? `<a href="mailto:${escape(draft.publicEmail.trim())}">${escape(draft.publicEmail.trim())}</a>` : ''
+  const publicEmail = draft.publicEmail?.trim() ? `<a data-nap="email" href="mailto:${escape(draft.publicEmail.trim())}">${escape(draft.publicEmail.trim())}</a>` : ''
   const base = webAddress(draft.domain)
   const edit = (key, label) => preview ? `<button type="button" class="edit" data-edit="${key}">Edit ${label}</button>` : ''
   const link = (target, text, extra = '') => `<a href="${target.path}" ${preview ? `data-page="${escape(target.id)}"` : ''} ${extra}>${text}</a>`
   const callLink = (text, style = '') => callable ? `<a ${style} href="tel:+${phone.length === 10 ? '1' : ''}${phone}" ${preview ? 'data-call' : ''}>${escape(text)}</a>` : ''
   const call = callLink(draft.callText || 'Call for help', 'class="call"')
+  // NAP: the same name, address, phone and email in every footer and on Contact. Quick Edit finds them by these labels.
+  const nap = (spot) => `<address data-hq-nap="${spot}">${[`<strong data-nap="name">${escape(draft.name)}</strong>`, publicAddress, callLink(displayPhone, 'data-nap="phone"'), publicEmail].filter(Boolean).join('<br />')}</address>`
   const live = forms && !preview
   const services = pages.filter((item) => item.group === 'service')
   const articles = pages.filter((item) => item.group === 'article')
@@ -412,7 +414,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const quoteBelow = callFirst || template.layout === 'canopy'
   const heroCopy = `<div class="hero-copy">${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
     <span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
-    ${page.id === 'contact' ? callLink(displayPhone) + publicAddress + publicEmail : ''}
+    ${page.id === 'contact' ? callLink(displayPhone) : ''}
     <div class="hero-actions">${callFirst && page.id !== 'contact' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
     <p id="call-feedback" role="status"></p></div>`
   const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
@@ -462,6 +464,9 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const gallerySection = gallery ? `<section class="section">${edit('proof', 'company photos')}<h2>${escape(draft.name)} at work</h2><div class="projects gallery">${gallery}</div></section>` : ''
   const trail = trailOf(page, pages)
   const crumbs = trail.length > 1 && page.id !== 'thanks' ? `<nav class="crumbs" aria-label="Breadcrumb">${trail.map((item) => item.id === page.id ? `<span aria-current="page">${escape(item.label)}</span>` : link(item, escape(item.id === 'home' ? 'Home' : item.label))).join(' / ')}</nav>` : ''
+  const areas = [...new Set([place, ...pages.filter((item) => item.group === 'location').map((item) => `${item.city}, ${item.state}`)])]
+  const row = (label, text) => text ? `<dt>${label}</dt><dd>${text}</dd>` : ''
+  const touch = `<section class="section">${edit('details', 'business details')}<h2>Get in touch</h2><div class="touch">${nap('contact')}<dl>${row('Hours', escape(draft.brand?.hours?.trim() || ''))}${row('Service area', `${escape(areas.slice(0, 12).join('; '))}${areas.length > 12 ? ' and nearby' : ''}`)}</dl></div></section>`
   const quickBar = page.id === 'thanks' ? '' : `<div class="quick-bar">${callLink(`Call ${displayPhone}`)}<a href="#quote" ${preview ? 'data-quote-link' : ''}>${escape(draft.quoteText || 'Request a quote')}</a></div>`
   const subject = sentence(page.service?.title || draft.keyword)
   const parts = {
@@ -490,6 +495,7 @@ ${quoteBelow && quote ? `<div class="quote-band"><div class="wrap">${quote}</div
 ${template.layout === 'project' && page.id === 'home' ? `<div class="project-trust"><div class="wrap"><strong>${escape(draft.keyword)} · ${escape(place)}</strong>${locations[0] ? menuLink(locations[0], 'Service area') : ''}</div></div>` : ''}
 <div class="wrap">
 ${crumbs}
+${page.id === 'contact' ? touch : ''}
 ${body}
 ${aboutSection}${readingSection}
 ${brandSection}${gallerySection}
@@ -498,8 +504,8 @@ ${page.locationId ? cityLinks : ''}
 ${relatedSection}${hereSection}
 ${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Nearby cities we serve</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
 </div></main>
-<footer><div class="wrap"><div class="footer-brand"><strong>${escape(draft.name)}</strong>${publicAddress}${publicEmail}</div>
-<nav aria-label="Footer">${locations[0] ? link(locations[0], escape(locations[0].label)) : ''}${link(contact, 'Contact')}${callLink(displayPhone)}${quote ? `<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a>` : ''}</nav></div></footer>
+<footer><div class="wrap"><div class="footer-brand">${nap('footer')}</div>
+<nav aria-label="Footer">${locations[0] ? link(locations[0], escape(locations[0].label)) : ''}${link(contact, 'Contact')}${quote ? `<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a>` : ''}</nav></div></footer>
 ${quickBar}${preview ? previewScript(draft.id) : ''}
 </body></html>`
 }

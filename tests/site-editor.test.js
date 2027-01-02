@@ -12,6 +12,8 @@ import { findPhoto } from '../netlify/lib/siteImages.js'
 import { useStore } from '../netlify/lib/siteStore.js'
 import { findColors, replaceColors } from '../netlify/lib/siteStyle.js'
 import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
+import { findNap } from '../netlify/lib/siteNap.js'
+import { generatedSiteFiles, newDraft } from '../src/lib/siteGenerator.js'
 import { applyEdits, readPage, readSources } from '../netlify/lib/siteSource.js'
 import { cityProblems, citySwaps, editProblem, framePage, inSection, servicePages, shown, unwritten } from '../src/lib/siteEditor.js'
 
@@ -367,4 +369,49 @@ test('a new color leaves parts of the page that are named like a color alone', (
   const css = '#abcdef, a:hover #fff { color: #abcdef; background: #fff }\n@media (max-width:9px){#abcdef{color:#abcdef}}'
   const { 'a.css': next } = replaceColors({ 'a.css': css }, [{ from: '#abcdef', to: '#112233' }, { from: '#ffffff', to: '#445566' }])
   assert.equal(next, '#abcdef, a:hover #fff { color: #112233; background: #445566 }\n@media (max-width:9px){#abcdef{color:#112233}}')
+})
+
+test('the business address goes in every kind of footer and on the Contact page, and can be changed later', () => {
+  const nap = { name: 'Bob\'s "A" Team', address: '12 Main St, Suite 4\nDayton, OH 45402', phone: '(937) 555-0142', email: 'team@bob.example' }
+  const pages = {
+    'index.html': '<!doctype html><html><body><main><blockquote><footer>Ann</footer></blockquote></main><footer><p>Bob</p></footer><script>let a</script></body></html>',
+    'contact.html': '<!doctype html><html><body><main><h1>Contact</h1><a href="tel:+19375550142">Call</a></main><footer><p>Bob</p></footer></body></html>',
+    'src/Footer.jsx': 'export const Footer = () => <footer className="a"><a href={`tel:${x}`}>Call</a></footer>',
+    'src/layout.js': "export const foot = '<footer><p>Bob</p></footer>'\nexport const other = `<footer>${year}</footer>`",
+  }
+  const next = buildChanges(pages, { nap })
+  assert.match(next['index.html'], /<footer>Ann<\/footer>.*<p>Bob<\/p><address data-hq-nap="footer"[^>]*>.*12 Main St, Suite 4<br \/>Dayton, OH 45402.*tel:\+19375550142.*mailto:team@bob\.example.*<\/address><\/footer>/)
+  const contact = next['contact.html'].match(/<main>.*<\/main>/)[0]
+  assert.match(contact, /data-hq-nap="contact".*12 Main St/)
+  assert.equal(contact.match(/tel:/g).length, 1)
+  assert.match(next['src/Footer.jsx'], /style=\{\{ fontStyle.*12 Main St.*mailto:/)
+  assert.ok(!next['src/Footer.jsx'].includes('data-nap="phone"'))
+  assert.match(next['src/layout.js'], /12 Main St/)
+  assert.ok(!/Bob's|"A"/.test(Object.values(next).join('')))
+  const live = { ...pages, ...next }
+  assert.deepEqual(findNap(live, ''), { address: nap.address, email: nap.email, phone: nap.phone, contact: true })
+  const moved = buildChanges(live, { nap: { ...nap, address: '9 Oak Ave', email: 'new@bob.example' } })
+  const text = Object.values({ ...live, ...moved }).join('')
+  assert.equal(text.match(/9 Oak Ave/g).length, 5)
+  assert.ok(!/12 Main|team@bob/.test(text))
+  assert.ok(!Object.values({ ...live, ...buildChanges(live, { nap: { ...nap, address: '' } }) }).join('').includes('12 Main'))
+  assert.throws(() => buildChanges(pages, { nap: { ...nap, email: 'nope' } }), /full email/)
+})
+
+test('the contact page of a React site gets the address, and a contact form does not', () => {
+  const site = { 'src/ContactForm.jsx': 'export default () => <form><input /></form>', 'src/pages/Contact.jsx': 'const A = () => <b>x</b>\nexport default () => <section><h1>Get in touch</h1><p>Phone</p></section>', 'src/Footer.jsx': 'export default () => <footer>x</footer>' }
+  const next = buildChanges(site, { nap: { name: 'Bob', address: '9 Oak Ave' } })
+  assert.match(next['src/pages/Contact.jsx'], /<p>Phone<\/p><address[^]*9 Oak Ave[^]*<\/address><\/section>$/)
+  assert.ok(!next['src/ContactForm.jsx'])
+  assert.match(Object.values(buildChanges({ 'a.html': '<html><body><p>x</p></body></html>' }, { nap: { name: 'Bob', address: '9 Oak' } }))[0], /9 Oak.*<\/body>/)
+})
+
+test('a site made by HQ changes its own address in place', () => {
+  const made = Object.fromEntries(Object.entries(generatedSiteFiles({ ...newDraft({ name: 'Dayton Movers', city: 'Dayton', state: 'OH', keyword: 'Moving', phone: '(937) 555-0142', domain: 'https://movers.example' }, 'haul', 'd'), businessAddress: '1 Elm St\nDayton, OH', showAddress: true, publicEmail: 'a@movers.example' })).filter(([, text]) => typeof text === 'string'))
+  const next = { ...made, ...buildChanges(made, { nap: { name: 'Dayton Movers', address: '2 Fir St', phone: '(937) 555-0142', email: 'a@movers.example' } }) }
+  assert.equal(next['contact/index.html'].match(/2 Fir St/g).length, 3)
+  assert.ok(!Object.values(next).some((text) => text.includes('1 Elm')))
+  const told = JSON.parse(next['index.html'].match(/ld\+json">([^]*?)<\/script>/)[1])['@graph'][0]
+  assert.equal(told.address, '2 Fir St')
+  assert.equal(next['index.html'].match(/data-hq-nap/g).length, 1)
 })

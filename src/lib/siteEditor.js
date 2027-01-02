@@ -100,6 +100,15 @@ export function citySwaps(cities, city) {
   return [...short, [model.name, city.name], [model.state && `, ${model.state}`, `, ${city.state}`], [model.name.toUpperCase(), city.name.toUpperCase()], phone].filter(([from]) => from)
 }
 
+// The business details as they will be once published, and what is still wrong with them.
+export function napOf(page, { nap, phones, words }, siteName) {
+  const main = page.phones.find((phone) => !phone.city)
+  const brand = page.names[0]?.name
+  return { name: (words.find((item) => item.from === brand)?.to ?? brand ?? nap?.name ?? siteName).trim(), phone: main ? phones[main.key]?.to ?? main.shown : nap?.phone ?? page.nap.phone, address: nap?.address ?? page.nap.address, email: nap?.email ?? page.nap.email }
+}
+export const napProblem = (nap, page) => !nap.name ? 'Add the business name.' : nap.phone && !goodPhone(nap.phone) ? 'Enter a 10-digit phone number.'
+  : page.nap.email && !nap.email.trim() ? 'The email can be changed but not removed here.' : nap.email.trim() && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(nap.email.trim()) ? 'Enter a full email address.' : ''
+
 // For showing changed numbers and words on the page being edited.
 export const detailSwaps = (page, details) => {
   const here = page.path.split('/')[1]
@@ -145,11 +154,44 @@ function frameScript() {
       else node.style.removeProperty(part)
     }
   }
+  // Shows the address and email where publishing puts them: the last footer, and the end of the Contact page.
+  const naps = new Map([...document.querySelectorAll('[data-hq-nap]')].map((node) => [node, node.cloneNode(true)]))
+  let added = []
+  const showNap = (nap) => {
+    added.forEach((node) => node.remove())
+    added = []
+    const make = (key, value, tag = 'span') => { const node = document.createElement(tag); node.dataset.nap = key; node.style.whiteSpace = 'pre-line'; node.textContent = value; return node }
+    for (const [node, was] of naps) {
+      for (const key of ['address', 'email']) {
+        const old = node.querySelector(`[data-nap=${key}]`)
+        const first = was.querySelector(`[data-nap=${key}]`)
+        const value = nap ? nap[key] : first ? null : ''
+        if (value === null) { if (old && old.dataset.changed) old.replaceWith(first.cloneNode(true)); continue }
+        if (!value) { if (old) { old.textContent = ''; old.dataset.changed = '1' } continue }
+        const next = make(key, value)
+        next.dataset.changed = '1'
+        if (old) old.replaceWith(next)
+        else if (key === 'address' || nap.newEmail) { const name = node.querySelector('[data-nap=name]'); next.style.display = 'block'; if (key === 'address' && name) name.after(next); else node.append(next) }
+      }
+    }
+    if (!nap || naps.size || (!nap.address && !nap.newEmail && !nap.newPhone)) return
+    const foot = [...document.querySelectorAll('footer')].filter((node) => !node.closest('article, blockquote, figure')).at(-1) || document.body
+    const main = nap.contact && /contact/i.test(nap.path) && (document.querySelector('main') || (foot !== document.body && foot.previousElementSibling))
+    for (const spot of [foot, main].filter(Boolean)) {
+      const box = document.createElement('address')
+      box.style.cssText = 'font-style:normal;line-height:1.6;padding:16px;text-align:center;flex-basis:100%;grid-column:1/-1;outline:2px solid #3fae74'
+      const parts = [make('name', nap.name, 'strong'), nap.address && make('address', nap.address), nap.phone && !spot.querySelector('a[href^="tel:"]') && make('phone', nap.phone), nap.email && !spot.querySelector('a[href^="mailto:"]') && make('email', nap.email)].filter(Boolean)
+      parts.forEach((node, index) => box.append(...(index ? [document.createElement('br')] : []), node))
+      spot.append(box)
+      added.push(box)
+    }
+  }
   const tell = (data) => parent.postMessage({ siteEditor: true, ...data }, '*')
   document.querySelectorAll('hq-text').forEach((node) => first.set(node, node.textContent))
   addEventListener('message', (event) => {
     if (event.source !== parent || !event.data || !event.data.texts) return
-    const { texts, swaps, selected, jump, colors, photos } = event.data
+    const { texts, swaps, selected, jump, colors, photos, nap } = event.data
+    showNap(nap)
     const swap = (text) => swaps.reduce((out, [from, to]) => out.split(from).join(to), text)
     for (const [node, text] of words) if (!node.parentElement?.closest('hq-text')) node.data = swap(text)
     for (const [node, text] of first) {

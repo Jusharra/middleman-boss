@@ -23,9 +23,9 @@ test('business address is private by default and optional on the public site', (
   const privateFiles = generatedSiteFiles(withAddress)
   assert(Object.values(privateFiles).every((file) => !file.includes('42 Sample Avenue')))
   const publicFiles = generatedSiteFiles({ ...withAddress, showAddress: true })
-  assert.match(publicFiles['contact/index.html'], /<address>42 Sample Avenue/)
+  assert.match(publicFiles['contact/index.html'], /data-hq-nap="contact"><strong[^>]*>[^<]+<\/strong><br \/><span data-nap="address">42 Sample Avenue<br \/>Columbia, SC<\/span><br \/><a data-nap="phone"/)
   assert.match(publicFiles['contact/index.html'], /<form id="quote">/)
-  assert.match(publicFiles['index.html'], /<footer>[\s\S]*<address>42 Sample Avenue/)
+  assert.match(publicFiles['index.html'], /<footer>[\s\S]*data-hq-nap="footer">[\s\S]*42 Sample Avenue/)
 })
 
 test('page tracking overrides render and attribute independently of the default phone', () => {

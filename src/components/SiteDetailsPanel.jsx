@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
+import { useData } from '../lib/data'
+import { inboxFor } from '../lib/inbox'
 import { goodPhone } from '../lib/siteEditor'
 
 // Phone numbers, and names or any other words that a website repeats in many places.
@@ -16,6 +18,30 @@ export function SitePhones({ page, phones, setPhone }) {
       </div>
     })}
     <p className="muted">Every call button and link with that number changes too.</p>
+  </section>
+}
+
+// NAP: the name, address, phone and email that belong in the footer of every page and on Contact.
+export function SiteNap({ website, page, value, problem, setNap, phones, setPhone, words, setWords }) {
+  const { inboxes, niches } = useData()
+  const [brand] = page.names
+  const named = words.find((item) => item.from === brand?.name)
+  const main = page.phones.find((phone) => !phone.city)
+  const inbox = inboxFor({ name: website.name, niches: niches.filter((niche) => niche.siteId === website.id) }, inboxes)?.mailbox
+  const rename = (to) => setWords([...words.filter((item) => item !== named), ...(to === brand.name ? [] : [{ from: brand.name, to, count: brand.count }])])
+  return <section className="builder-service">
+    <h4>NAP: name, address, phone</h4>
+    <p className="muted">Shown together in the footer of every page{page.nap.contact ? ' and on Contact' : ''}. Write them the same way as on your Google listing.</p>
+    {brand ? <label>Business name<input value={named?.to ?? brand.name} maxLength={90} onChange={(event) => rename(event.target.value)} /></label>
+      : <label>Business name<input value={value.name} maxLength={90} onChange={(event) => setNap({ name: event.target.value })} /></label>}
+    <label>Business address<textarea rows={3} maxLength={240} value={value.address} placeholder="Street, suite, city, state and ZIP" onChange={(event) => setNap({ address: event.target.value })} /></label>
+    {main ? <label>Main phone<input type="tel" maxLength={24} value={phones[main.key]?.to ?? main.shown} onChange={(event) => setPhone(main, event.target.value)} /></label>
+      : <label>Main phone<input type="tel" maxLength={24} value={value.phone} onChange={(event) => setNap({ phone: event.target.value })} /></label>}
+    <label>Email customers see<input type="email" maxLength={200} value={value.email} onChange={(event) => setNap({ email: event.target.value })} /></label>
+    {inbox && inbox !== value.email && <button type="button" className="btn ghost" onClick={() => setNap({ email: inbox })}>Use {inbox}</button>}
+    {problem && <small className="err">{problem}</small>}
+    {!page.nap.address && <p className="muted">If this site already shows an address, click it on the page to change it instead.</p>}
+    {!page.nap.contact && <p className="muted">HQ found no separate Contact page on this site, so the address goes in the footer.</p>}
   </section>
 }
 

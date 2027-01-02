@@ -235,6 +235,8 @@ export function launchCheck(draft) {
   }
   stops.push(...proofTwins(draft, pages))
   if (!phones.length) notes.push({ text: 'No phone number yet, so the site only has the quote form', section: 'tracking' })
+  if (!(draft.showAddress && draft.businessAddress?.trim())) notes.push({ text: 'No business address in the footer and on Contact yet', section: 'details' })
+  if (!draft.publicEmail?.trim()) notes.push({ text: 'No email on the site yet. Customers can still call or use the form', section: 'details' })
   if (!brandFacts(draft.brand).length) notes.push({ text: 'Brand facts are empty. They are what makes this site different from others', section: 'brand' })
   const thin = pages.filter((page) => page.id === 'home' || page.group).filter((page) => words(renderGeneratedPage(draft, page, { pages })) < THIN)
   if (thin.length) notes.push({ text: `${thin.length} ${thin.length === 1 ? 'page is' : 'pages are'} under ${THIN} words, starting with ${thin[0].label}`, section: 'pageContent', pageId: thin[0].id })
