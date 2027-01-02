@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { CRITERIA, NICHE_STATUSES, SORTS, URGENCIES, lineup, risky, scoreOf, scored, sortNiches, statusOf } from '../lib/niches'
+import { hqRequest } from '../lib/draftSync'
+import { roomLabel } from '../lib/research'
 import { industriesOf } from '../lib/services'
 import { SITE_GOAL } from '../lib/stages'
 import { NewService } from '../components/Services'
@@ -37,6 +39,8 @@ export default function Campaigns() {
   const [doomed, setDoomed] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [best, setBest] = useState({})
+  useEffect(() => { if (live) hqRequest('/api/campaign-research').then((data) => setBest(data.best), () => {}) }, [live])
 
   const plan = lineup(niches, websites, SITE_GOAL)
   const inIndustry = niches.filter((n) => !industry || n.industry === industry)
@@ -142,6 +146,8 @@ export default function Campaigns() {
                 {risky(n) && <p><Badge tone="red">Check the rules first</Badge></p>}
                 {n.note && <p className="muted">{n.note}</p>}
                 {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
+                {best[n.id]?.map((item) => <div className="rowline" key={item.city}><span>{item.city}, {item.state}<small>{item.keyword}</small></span><Badge tone={roomLabel(item.room)[1]}>{roomLabel(item.room)[0]} · {item.room}</Badge></div>)}
+                <div className="after"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities and keywords</Link></div>
                 <div className="after">{siteOf(n) ? <Link className="btn ghost" to={`/websites/${n.siteId}/edit`}>Edit its website</Link> : <Link className="btn" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</div>
                 <div className="row after"><Move n={n} /><Buttons n={n} /></div>
               </div>
@@ -162,7 +168,7 @@ export default function Campaigns() {
                   <td>{URGENCIES[n.urgency] || n.urgency || '—'}</td>
                   <td>{siteOf(n)?.name || <Link className="textlink" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</td>
                   <td><Move n={n} /></td>
-                  <td><div className="row"><Buttons n={n} /></div></td>
+                  <td><div className="row"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities</Link><Buttons n={n} /></div></td>
                 </tr>
               ))}
             </tbody>

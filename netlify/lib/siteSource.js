@@ -283,21 +283,59 @@ export function pageFile(files, path) {
   return [clean, `${clean}index.html`, `${clean.replace(/\/$/, '')}.html`, `${clean}/index.html`].find((file) => /\.html?$/i.test(file) && files[file] !== undefined) || ''
 }
 
+const textOf = (node) => node.nodeName === '#text' ? node.value : (node.childNodes || []).map(textOf).join('')
+const firstHeading = (node) => {
+  for (const child of node.childNodes || []) {
+    if (/^h[1-3]$/.test(child.tagName)) return squash(textOf(child))
+    const found = firstHeading(child)
+    if (found) return found
+  }
+  return ''
+}
+const has = (names) => new RegExp(`(?:^|[\\s_-])(?:${names})(?=$|[\\s_-])`, 'i')
+const FAQ = has('faqs?|accordion|questions?')
+const PROOF = has('testimonials?|reviews?|gallery|portfolio|case-stud(?:y|ies)|before-after|projects')
+const BUTTON = has('btn|button|cta|call')
+
+// Which part of the editor a text belongs to: questions, proof, or calls and quotes. Goes from the text outward.
+function zoneOf(parent, text) {
+  const asks = /\?$/.test(squash(text))
+  let menu = false
+  for (let node = parent; node?.tagName; node = node.parentNode) menu ||= /^(?:nav|header|footer)$/.test(node.tagName)
+  for (let node = parent; node?.tagName; node = node.parentNode) {
+    const names = `${attribute(node, 'class') || ''} ${attribute(node, 'id') || ''}`
+    if (node.tagName === 'button' || node.tagName === 'summary') { if (asks && !menu) return 'faq'; if (node.tagName === 'button') return 'calls' }
+    if (node.tagName === 'a' && (/^(?:tel|sms|mailto):|#(?:quote|contact|call)/i.test(attribute(node, 'href') || '') || BUTTON.test(names))) return 'calls'
+    if (/^(?:form|label)$/.test(node.tagName)) return 'calls'
+    if (menu) continue
+    if (node.tagName === 'details' || FAQ.test(names)) return 'faq'
+    if (node.tagName === 'blockquote' || PROOF.test(names)) return 'proof'
+    if (node.tagName === 'section') {
+      const heading = firstHeading(node)
+      if (/\bfaqs?\b|questions/i.test(heading)) return 'faq'
+      if (/\breviews?\b|customers say|testimonial|before (?:and|&) after|(?:our|recent) (?:work|projects|jobs)/i.test(heading)) return 'proof'
+    }
+  }
+  return ''
+}
+const inTop = (node) => { for (let at = node.parentNode; at?.tagName; at = at.parentNode) if (/^(?:header|nav)$/.test(at.tagName)) return true; return false }
+
 // Picks out the editable text on a live page and marks it, so the preview can show edits in place.
-export function readPage(index, html, path, { base, file = '' }) {
+export function readPage(index, html, path, { base, file = '', photo = () => null }) {
   const clean = html.replace(/<!--(?: |\/?\$[?!]?|)-->/g, '')
   const fields = new Map()
   const marks = []
   let total = 0
   const seen = new Map()
-  const add = (text, kind) => {
+  const images = new Map()
+  const add = (text, kind, zone = '') => {
     const key = `${kind === 'description'}:${squash(text)}`
     const nth = seen.get(key) || 0
     seen.set(key, nth + 1)
     const source = findSource(index, text, path, { file, nth, kind })
     if (!source) return null
     const { items: [item], items, fills } = source
-    if (!fields.has(item.id)) fields.set(item.id, { id: item.id, places: items.map(({ file: name, start }) => ({ file: name, start })), text: item.text, kind, fills })
+    if (!fields.has(item.id)) fields.set(item.id, { id: item.id, places: items.map(({ file: name, start }) => ({ file: name, start })), text: item.text, kind, zone, fills })
     return { id: item.id, fills }
   }
   walkHtml(clean, (node, parent) => {
@@ -305,13 +343,21 @@ export function readPage(index, html, path, { base, file = '' }) {
     if (!place || !words(node.value)) return
     const title = parent?.tagName === 'title'
     if (!title && !PHONE.test(node.value)) total++
-    const source = add(node.value, title ? 'title' : /^h[1-6]$/.test(parent?.tagName) ? 'heading' : 'text')
+    const source = add(node.value, title ? 'title' : /^h[1-6]$/.test(parent?.tagName) ? 'heading' : 'text', title ? '' : zoneOf(parent, node.value))
     if (source && !title) marks.push({ ...source, start: place.startOffset, end: place.endOffset })
   }, (node) => {
     if (node.tagName === 'meta' && attribute(node, 'name') === 'description') add(attribute(node, 'content') || '', 'description')
+    const tag = node.tagName === 'img' && node.sourceCodeLocation?.startTag || node.tagName === 'img' && node.sourceCodeLocation
+    const src = tag && (attribute(node, 'src') || '')
+    const found = src && photo(src)
+    if (!found) return
+    const id = hash(found.file || found.link)
+    if (!images.has(id)) images.set(id, { id, ...found, src: new URL(src, base).href, alt: attribute(node, 'alt') || '', top: inTop(node) })
+    marks.push({ image: id, start: tag.startOffset + 4, end: tag.startOffset + 4 })
   })
   let marked = clean
-  for (const { id, fills, start, end } of marks.reverse()) {
+  for (const { id, fills, image, start, end } of marks.sort((a, b) => b.start - a.start)) {
+    if (image) { marked = `${marked.slice(0, start)} data-hq-photo="${image}"${marked.slice(start)}`; continue }
     const inner = marked.slice(start, end)
     const lead = inner.match(/^\s*/)[0]
     const tail = inner.trim() ? inner.match(/\s*$/)[0] : ''
@@ -324,5 +370,5 @@ export function readPage(index, html, path, { base, file = '' }) {
   // The preview frame has no address of its own, so a style sheet marked crossorigin would be refused.
   marked = marked.replace(/(<link\b[^>]*?)\s+crossorigin(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '$1')
   marked = marked.replace(/<head\b[^>]*>/i, (head) => `${head}<base href="${base}">`)
-  return { html: marked, fields: [...fields.values()], editable: marks.length, total }
+  return { html: marked, fields: [...fields.values()], images: [...images.values()], editable: marks.filter((mark) => mark.id).length, total }
 }

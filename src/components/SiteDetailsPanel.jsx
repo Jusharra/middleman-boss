@@ -2,8 +2,24 @@ import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { goodPhone } from '../lib/siteEditor'
 
-// Phone numbers, names and any other words that a website repeats in many places.
-export default function SiteDetailsPanel({ page, phones, setPhone, words, setWords, picked, check }) {
+// Phone numbers, and names or any other words that a website repeats in many places.
+export function SitePhones({ page, phones, setPhone }) {
+  if (!page.phones.length) return <p className="muted">HQ found no phone number on this site.</p>
+  return <section className="builder-service">
+    <h4>Phone numbers</h4>
+    {page.phones.map((phone) => {
+      const change = phones[phone.key]
+      return <div className="builder-text" key={phone.key}>
+        <label htmlFor={`phone-${phone.key}`}>{phone.label}{change && <span className="builder-success"><Check size={12} /> Changed</span>}</label>
+        <input id={`phone-${phone.key}`} type="tel" maxLength={24} value={change?.to ?? phone.shown} onChange={(event) => setPhone(phone, event.target.value)} />
+        {change && !goodPhone(change.to) && <small className="err">Enter a 10-digit phone number.</small>}
+      </div>
+    })}
+    <p className="muted">Every call button and link with that number changes too.</p>
+  </section>
+}
+
+export default function SiteDetailsPanel({ page, words, setWords, picked, check }) {
   const [form, setForm] = useState({ from: '', to: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,19 +45,7 @@ export default function SiteDetailsPanel({ page, phones, setPhone, words, setWor
     finally { setBusy(false) }
   }
 
-  return <>
-    {page.phones.length > 0 && <section className="builder-service">
-      <h4>Phone numbers</h4>
-      {page.phones.map((phone) => {
-        const change = phones[phone.key]
-        return <div className="builder-text" key={phone.key}>
-          <label htmlFor={`phone-${phone.key}`}>{phone.label}{change && <span className="builder-success"><Check size={12} /> Changed</span>}</label>
-          <input id={`phone-${phone.key}`} type="tel" maxLength={24} value={change?.to ?? phone.shown} onChange={(event) => setPhone(phone, event.target.value)} />
-          {change && !goodPhone(change.to) && <small className="err">Enter a 10-digit phone number.</small>}
-        </div>
-      })}
-      <p className="muted">Every call button and link with that number changes too.</p>
-    </section>}
+  return (
     <form className="builder-service" onSubmit={add}>
       <h4>Business name, city or other words</h4>
       <p className="muted">Changes the words everywhere on this site. If the preview still shows an old one, click it to change it too.</p>
@@ -52,5 +56,5 @@ export default function SiteDetailsPanel({ page, phones, setPhone, words, setWor
       <button className="btn" disabled={busy}>{busy ? 'Checking…' : 'Change everywhere'}</button>
       {words.map((item) => <p className="builder-success" key={item.from}><Check size={13} />{item.from} is now {item.to} ({item.count} {item.count === 1 ? 'place' : 'places'})</p>)}
     </form>
-  </>
+  )
 }

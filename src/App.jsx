@@ -25,6 +25,7 @@ import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
 const WebsiteBuilder = lazy(() => import('./pages/WebsiteBuilder'))
+const CampaignResearch = lazy(() => import('./pages/CampaignResearch'))
 const SiteEditor = lazy(() => import('./pages/SiteEditor'))
 
 function Gate() {
@@ -50,6 +51,7 @@ function Gate() {
           <Route path="buy" element={<BuyNumber />} />
           <Route path="calculator" element={<Calculator />} />
           <Route path="campaigns" element={<Campaigns />} />
+          <Route path="campaigns/:nicheId" element={<Suspense fallback={<p className="muted">Opening research…</p>}><CampaignResearch /></Suspense>} />
           <Route path="clients" element={<Clients />} />
           <Route path="outreach" element={<Outreach />} />
           <Route path="partners" element={<Partners />} />

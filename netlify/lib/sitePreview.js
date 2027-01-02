@@ -26,7 +26,7 @@ export function packImages(pages) {
 export function previewFiles(draft) {
   if (!draft || typeof draft.name !== 'string' || !draft.name.trim() || !slugify(draft.city)
     || !/^[A-Z]{2}$/.test(draft.state) || !slugify(draft.keyword) || !Array.isArray(draft.services)
-    || draft.services.length > 40 || (draft.locations?.length ?? 0) > 40) {
+    || draft.services.length > 40 || (draft.locations?.length ?? 0) > 60) {
     throw new Error('This draft needs a site name, city, state, and primary service.')
   }
   const files = packImages(generatedSiteFiles(draft, { includeHeld: true }))

@@ -2,7 +2,7 @@
 const weeksAgo = (n) => new Date(Date.now() - n * 7 * 86_400_000).toISOString().slice(0, 10)
 const kw = (id, siteId, site, keyword, city, places, features, map = null) => {
   const history = places.map((position, i) => ({ date: weeksAgo(places.length - 1 - i), position, map }))
-  return { id, siteId, site, keyword, city, position: places.at(-1) ?? null, map, features, page: '', checked: history.at(-1)?.date || '', problem: '', history }
+  return { id, siteId, site, keyword, city, position: places.at(-1) ?? null, map, features, page: '', checked: history.at(-1)?.date || '', problem: '', history, seen: null }
 }
 export const demoRankings = {
   connected: true, left: 163, perMonth: 250,

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generatedPages, generatedSiteFiles, newDraft, renderGeneratedPage, testAttribution } from '../src/lib/siteGenerator.js'
-import { applyCopy, cityIssues, cityPages, copyRequest, isHeldBack, newCity, removeCity, unwrittenPages, updateCity } from '../src/lib/cityPages.js'
+import { addTowns, applyCopy, approveReady, cityIssues, cityPages, cityWork, copyRequest, isHeldBack, LAUNCH, launchCheck, launchCity, newCity, proofGaps, removeCity, removePage, sampleCopy, unwrittenPages, updateCity } from '../src/lib/cityPages.js'
+import { planFor, withIds } from '../src/lib/nichePlans.js'
 import { previewFiles } from '../netlify/lib/sitePreview.js'
 import { readCopyRequest, writeCityCopy } from '../netlify/lib/cityCopy.js'
 import cityCopy from '../netlify/functions/city-copy.js'
@@ -121,4 +122,38 @@ test('a copy is held back without taking down the approved city it repeats', () 
   const both = updateCity(draft, 'cam', { approved: true })
   both.pageContent = { ...both.pageContent, 'cam:service-1': { intro: 'Own words' }, 'cam:service-2': { intro: 'More own words' } }
   assert.equal(live(both), 3, 'only the later copy is held back')
+})
+
+test('a new site has 15 service and 15 city pages, and more of any kind can be added', () => {
+  let draft = newDraft({ name: 'Drain Co', city: 'Columbia', state: 'SC', keyword: 'sewer line repair', nicheId: '', domain: '', phone: '' }, 'blank', 'd1', withIds(planFor('Sewer Line')))
+  let n = 0
+  draft = addTowns(draft, [{ city: 'Columbia', state: 'SC' }, ...Array.from({ length: 14 }, (_, i) => ({ city: `Town ${i}`, state: 'SC' }))], () => `t${n++}`)
+  const count = (group) => generatedPages(draft).filter((page) => page.group === group).length
+  assert.deepEqual([count('service'), count('location'), generatedPages(draft).length], [15, 15, 32])
+  draft = { ...draft, extraPages: [{ id: 'x1', title: 'Contact', text: 'How to pay over time' }, { id: 'x2', title: 'Financing', text: '' }], searches: ['who pays?'] }
+  const pages = generatedPages(draft)
+  assert.equal(new Set(pages.map((page) => page.path)).size, 34)
+  assert.equal(new Set(pages.map((page) => page.heading.toLowerCase())).size, 34)
+  assert.ok(unwrittenPages(draft, LAUNCH).some((page) => page.id === 'x1'))
+  const request = copyRequest(draft, launchCity(draft), [pages.find((page) => page.id === 'x1')])
+  assert.deepEqual([request.pages[0].role, request.searches], ['topic', ['who pays?']])
+  assert.equal(readCopyRequest(request).pages[0].role, 'topic')
+  assert.equal(generatedPages(removePage(draft, 'x1')).length, 33)
+})
+
+test('finished cities are approved together, and shared proof stops a publish', () => {
+  let draft = addTowns(newDraft({ name: 'Drain Co', city: 'Columbia', state: 'SC', keyword: 'sewer', phone: '' }, 'blank', 'd1'), [{ city: 'Irmo', state: 'SC' }, { city: 'Cayce', state: 'SC' }])
+  for (const { location, unwritten } of cityWork(draft)) draft = applyCopy(draft, location.id, sampleCopy(copyRequest(draft, location, unwritten)))
+  assert.equal(cityWork(draft).filter((item) => item.ready).length, 0)
+  const [irmo, cayce] = draft.locations
+  draft = updateCity({ ...draft, pageContent: { ...draft.pageContent, [irmo.id]: { ...draft.pageContent[irmo.id], intro: 'Irmo has older clay pipes.' } } }, irmo.id, { facts: [] })
+  draft = approveReady(draft)
+  assert.deepEqual(draft.locations.map((item) => item.approved), [true, false])
+  const proof = { caseTitle: 'A job', caseText: 'We fixed a pipe under the driveway.' }
+  draft = approveReady(updateCity({ ...draft, pageContent: { ...draft.pageContent, [irmo.id]: { ...draft.pageContent[irmo.id], ...proof, intro: 'Irmo words.' }, [cayce.id]: { ...draft.pageContent[cayce.id], ...proof, intro: 'Other words.' } } }, cayce.id, { facts: [] }))
+  assert.ok(launchCheck(draft).stops.some((item) => /same case study/.test(item.text)))
+  assert.deepEqual(proofGaps(draft).find((item) => item.page.id === irmo.id).missing, ['stat', 'project'])
+  const page = generatedPages(draft).find((item) => item.id === irmo.id)
+  assert.match(renderGeneratedPage(draft, page, { preview: true }), /<h2>Stats<\/h2><p>Empty/)
+  assert.doesNotMatch(renderGeneratedPage(draft, page), /Empty\. Add/)
 })

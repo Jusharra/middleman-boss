@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Modal } from './ui'
-import { LAUNCH, launchCheck, unwrittenPages } from '../lib/cityPages'
+import { loadCities, nearby } from '../lib/cities'
+import { addTowns, cityWork, launchCheck, LOCATION_TARGET } from '../lib/cityPages'
 import { hqRequest } from '../lib/draftSync'
 import { addPlan, planFor } from '../lib/nichePlans'
 import { brandFacts } from '../lib/siteGenerator'
@@ -16,7 +17,7 @@ export function PlanPages({ draft, setDraft, niche }) {
   const [error, setError] = useState('')
   const known = planFor(draft.keyword) || planFor(niche?.name)
   const missing = known ? addPlan(draft, known).services.length - draft.services.length : 0
-  if (known ? !missing : draft.services.length >= 10) return null
+  if (known ? !missing : draft.services.length >= 15) return null
 
   async function plan() {
     setBusy(true)
@@ -33,6 +34,23 @@ export function PlanPages({ draft, setDraft, niche }) {
     <button type="button" className="btn" disabled={busy || (demo && !known)} onClick={plan}>{busy ? 'Planning pages…' : known ? `Add ${missing} ${missing === 1 ? 'page' : 'pages'} for this niche` : 'Plan the service pages'}</button>
     {error && <p className="err" role="alert">{error}</p>}
   </>
+}
+
+// Towns around the launch city that do not have a page yet. Each one added gets its own page.
+export function PlanCities({ draft, setDraft }) {
+  const [all, setAll] = useState(null)
+  useEffect(() => { loadCities().then(setAll, () => {}) }, [])
+  if (!all) return null
+  const have = new Set([draft.city, ...(draft.locations || []).map((item) => item.city)].map((city) => city.toLowerCase()))
+  const towns = nearby(all, draft, have.size + 12).filter((town) => !have.has(town.city.toLowerCase()))
+  const short = Math.min(towns.length, LOCATION_TARGET - 1 - (draft.locations?.length || 0))
+  const add = (list) => setDraft((old) => old.id === draft.id ? addTowns(old, list) : old)
+  if (!towns.length) return null
+  return <div className="builder-towns">
+    {short > 0 && <button type="button" className="btn" onClick={() => add(towns.slice(0, short))}>Add {short} nearby {short === 1 ? 'city' : 'cities'}</button>}
+    <p className="muted">Near {draft.city}. Click one to add its page.</p>
+    <div className="chips">{towns.slice(0, 12).map((town) => <button type="button" className="chip" key={town.city} onClick={() => add([town])}>{town.city} · {town.people.toLocaleString()} · {town.miles} mi</button>)}</div>
+  </div>
 }
 
 function Step({ done, title, children }) {
@@ -53,8 +71,10 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
   useEffect(() => { if (!demo) hqRequest('/api/site-publish').then((data) => { if (alive.current) { setConnected(data.connected); setEmail(data.email) } }, () => {}) }, [])
 
   const { pages, stops, notes } = launchCheck(draft)
-  const empty = unwrittenPages(draft, LAUNCH).length
-  const facts = (draft.launch?.facts || []).filter((fact) => !fact.ok).length
+  const work = cityWork(draft)
+  const empty = work.reduce((sum, item) => sum + item.unwritten.length, 0)
+  const facts = work.reduce((sum, item) => sum + item.facts, 0)
+  const cities = 1 + (draft.locations?.length || 0)
 
   async function connect(event) {
     event.preventDefault()
@@ -93,9 +113,13 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
   const jump = (item) => <button type="button" className="builder-jump" onClick={() => go(item.section, item.pageId)}>{item.text}</button>
   return <section className="builder-launch" aria-label="Launch">
     <ol className="builder-launch-steps">
-      <Step done={draft.services.length >= 10} title={`Plan the pages (${draft.services.length} ${draft.services.length === 1 ? 'service' : 'services'})`}>
+      <Step done={draft.services.length >= 10} title={`Plan the service pages (${draft.services.length})`}>
         <PlanPages draft={draft} setDraft={setDraft} niche={niche} />
         <button type="button" className="builder-jump" onClick={() => go('services')}>See or change them</button>
+      </Step>
+      <Step done={cities >= LOCATION_TARGET} title={`Plan the location pages (${cities})`}>
+        <button type="button" className="builder-jump" onClick={() => go('locations')}>{cities < LOCATION_TARGET ? 'Add nearby cities' : 'See or change them'}</button>
+        <button type="button" className="builder-jump" onClick={() => go('extra')}>Add any other page</button>
       </Step>
       <Step done={brandFacts(draft.brand).length >= 3} title="Fill in the brand facts">
         <p className="muted">True details about the business, so this site does not read like any other.</p>

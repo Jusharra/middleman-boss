@@ -38,15 +38,24 @@ The `check-mail` function reads each inbox over IMAP every 15 minutes without ma
 
 Campaigns has a "Build this site" button on each niche without a website. It opens the builder with the niche filled in.
 
-- **Pages:** ten niches have a built-in list of about 15 service pages (`src/lib/nichePlans.js`). For any other niche, "Plan the service pages" asks the AI writer.
+- **Pages:** a new site starts with 15 service pages and 15 location pages, plus home and contact. The location pages are the launch city and the 14 biggest towns around it. Add more services, cities or any other page at any time. Eleven niches have a built-in list of 15 service pages (`src/lib/nichePlans.js`). For any other niche, "Plan the service pages" asks the AI writer.
 - **Drafts:** saved by themselves. The text and photos are in Netlify Blobs; the Airtable table `Website Drafts` holds one row per draft with its name, city and status. The browser keeps its own copy too.
 - **Publish:** makes a Netlify project and uploads plain HTML, without GitHub. Connect Netlify once on the Launch section with a personal access token. HQ keeps it encrypted in the `Connections` table. Publishing waits until the home page is written and every fact is checked. Pages that are not written stay out.
+- **Proof:** every service and city page has Stats, Case study and Project sections to fill with real content. The preview marks the empty ones, visitors never see them, and two pages with the same one stop a publish.
 - **Forms:** quote and contact forms use Netlify Forms. Netlify emails each request to the address in Settings (or the website's own one) and calls `/api/form-lead`, which adds a new lead to Clients. The address never shows on a website. Settings > Website requests can turn this on for any website that has a Netlify form.
 - **Later changes:** Quick Edit opens these websites from the copy HQ keeps of their files, and can undo the last publish. The builder asks before it replaces Quick Edit changes.
 
+## Quick Edit
+
+Quick Edit has the builder's sections for websites that are already live. It reads the live page, finds each text, color and photo in the site's own files, and changes only those. Site style replaces a color wherever the site uses it. Photos & proof swaps a photo in its own file, or by address when the site only links to one. New photos wait in Netlify Blobs until you publish. It can't add a new service page or swap the layout of a built site.
+
+## Campaign research
+
+"Cities and keywords" on a niche ranks US cities for it. City populations come from GeoNames (CC BY 4.0) in `src/lib/usCities.json`, made from the `all-the-cities` package. The rest comes from the SerpApi key on the Rankings page: interest by state (Google Trends) and keyword ideas use 2 searches, and each page one check uses 1. Results are saved per niche in Netlify Blobs, so opening them again is free. `src/lib/research.js` holds the score and the rules. It does not know monthly search counts or how strong a competing site is.
+
 ## Keyword rankings
 
-Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked.
+Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked. Each check also keeps what page one looked like, which gives the next steps, the questions to answer and the places to post.
 
 ## Leads and partners
 

@@ -8,9 +8,12 @@ import { publishCookie, publishToken, sessionCookie } from '../netlify/lib/sessi
 import { addCity, findCities } from '../netlify/lib/siteCities.js'
 import { addCityPages, findPageCities } from '../netlify/lib/siteCityPages.js'
 import { countWords, findPhones, replacePhone, replaceWords } from '../netlify/lib/siteDetails.js'
+import { findPhoto } from '../netlify/lib/siteImages.js'
+import { useStore } from '../netlify/lib/siteStore.js'
+import { findColors } from '../netlify/lib/siteStyle.js'
 import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
 import { applyEdits, readPage, readSources } from '../netlify/lib/siteSource.js'
-import { cityProblems, citySwaps, editProblem, framePage, shown, unwritten } from '../src/lib/siteEditor.js'
+import { cityProblems, citySwaps, editProblem, framePage, inSection, servicePages, shown, unwritten } from '../src/lib/siteEditor.js'
 
 const site = 'https://hq.example'
 const siteId = 'rec00000000000001'
@@ -298,4 +301,64 @@ test('an edit on a hand-written page leaves the same words of other cities alone
   const places = (path) => readPage(readSources(same), same['index.html'], path, { base: 'https://a.example', file: 'index.html' }).fields[0].places.map((place) => place.file)
   assert.deepEqual(places('/'), ['index.html', 'js/fill.js'])
   assert.ok(places('/waco-tx/').includes('cities.json'))
+})
+
+const look = {
+  'index.html': '<!doctype html><html><head><title>Acme Repair shop</title><style>:root{--accent:#AABBCC}p{color:#abc}</style></head><body><header><img src="/images/logo.png" alt="Acme"><a class="btn" href="tel:+15595550100">Call us today</a><details><summary>Our services</summary><a href="/drains/">Drain cleaning</a></details></header><main><h1>Repair done right</h1><img src="images/job.jpg" alt="Job"><img src="https://cdn.example/a.jpg?w=1&amp;h=2"><img src="https://else.example/x.jpg?gone"><section><h2>Common questions</h2><h3>How long is it?</h3><p>About one day of work.</p></section><blockquote>They did a great job.</blockquote><a href="#facade">Our facade work</a></main></body></html>',
+}
+const css = { 'css/site.css': ':root{--brand: 210 50% 40%;--ink:#123456}a{background:rgba(18, 52, 86, .5)}b{color:#123456}' }
+
+test('texts are sorted into the same sections as the builder', () => {
+  const page = readPage(readSources(look), look['index.html'], '/', { base: 'https://site.example/', file: 'index.html' })
+  const zone = (text) => page.fields.find((item) => item.text === text).zone
+  assert.deepEqual(['Call us today', 'How long is it?', 'About one day of work.', 'They did a great job.', 'Repair done right', 'Our services', 'Drain cleaning'].map(zone), ['calls', 'faq', 'faq', 'proof', '', '', ''])
+  const open = (section) => page.fields.filter((item) => inSection(item, section)).length
+  assert.deepEqual([open('faq'), open('proof'), open('calls'), open('search')], [3, 1, 1, 1])
+  assert.equal(open('homepage'), page.fields.length - 1)
+  assert.deepEqual(servicePages(['/', '/about/', '/drain-cleaning/', '/fresno-ca/', '/fresno-ca/drains/'], { cities: [{ slug: 'fresno-ca' }] }), ['/drain-cleaning/'])
+  assert.deepEqual(servicePages(['/', '/services/', '/services/drains/', '/blog/a/'], null), ['/services/drains/'])
+})
+
+test('a color changes in every form it is written in, and two can trade places', () => {
+  const found = findColors({ ...css, ...look })
+  assert.equal(found.find((item) => item.hex === '#123456').name, 'Ink')
+  assert.ok(found.some((item) => item.name === 'Brand'))
+  assert.ok(!found.some((item) => item.hex === '#facade'))
+  const brand = found.find((item) => item.name === 'Brand').hex
+  const next = buildChanges(look, { colors: [{ from: '#123456', to: brand }, { from: brand, to: '#123456' }, { from: '#aabbcc', to: '#000000' }] }, { styles: css })
+  assert.equal(next['css/site.css'], ':root{--brand: 210 65.4% 20.4%;--ink:#336699}a{background:rgba(51, 102, 153, .5)}b{color:#336699}')
+  assert.match(next['index.html'], /--accent:#000000\}p\{color:#000000/)
+  assert.throws(() => buildChanges(look, { colors: [{ from: '#fedcba', to: '#000000' }] }, { styles: css }), /could not find the color/)
+})
+
+test('a photo is replaced in its own file, or by address when the site only links to it', () => {
+  const images = ['images/logo.png', 'images/job.jpg', 'src/assets/hero.webp']
+  const where = (src) => findPhoto(src, 'https://site.example/', { files: look, images })
+  assert.deepEqual([where('images/job.jpg'), where('/assets/hero-B2x9Kq1z.webp'), where('/nothing.jpg'), where('data:image/png;base64,aa')], [{ file: 'images/job.jpg' }, { file: 'src/assets/hero.webp' }, null, null])
+  const cdn = where('https://cdn.example/a.jpg?w=1&h=2')
+  assert.ok(cdn.link)
+  const data = `data:image/jpeg;base64,${Buffer.from('new').toString('base64')}`
+  const next = buildChanges(look, { photos: [{ file: 'images/job.jpg', data }, { ...cdn, data }] }, { images })
+  assert.deepEqual(next['images/job.jpg'], { base64: Buffer.from('new').toString('base64') })
+  const added = Object.keys(next).find((file) => file.startsWith('images/hq-'))
+  assert.ok(next['index.html'].includes(`src="/${added}"`))
+  assert.throws(() => buildChanges(look, { photos: [{ file: 'images/logo.png', data }] }, { images }), /Choose the new photo again/)
+  assert.throws(() => buildChanges(look, { photos: [{ file: '../x.jpg', data }] }, { images }), /moved since/)
+})
+
+test('a new color and photo go live in the same commit', async () => {
+  const png = `data:image/png;base64,${Buffer.from('logo').toString('base64')}`
+  files['public/logo.png'] = 'old'
+  files['src/index.css'] = ':root{--brand:#112233}'
+  useStore(() => ({ async get(key) { return key === 'a'.repeat(64) ? png : null } }))
+  try {
+    const photos = [{ file: 'public/logo.png', ref: `hq-photo:${'a'.repeat(64)}` }]
+    assert.equal((await post({ action: 'publish', photos, colors: [{ from: '#112233', to: 'red' }] })).status, 422)
+    assert.equal((await post({ action: 'publish', photos: [{ ...photos[0], ref: 'hq-photo:x' }] })).status, 422)
+    assert.equal(github.writes.length, 0)
+    assert.equal((await post({ action: 'publish', photos, colors: [{ from: '#112233', to: '#445566' }] })).status, 200)
+    const [blob, tree] = github.writes
+    assert.deepEqual(blob[1], { content: png.split(',')[1], encoding: 'base64' })
+    assert.deepEqual(tree[1].tree.map((item) => [item.path, item.content || item.sha]), [['src/index.css', ':root{--brand:#445566}'], ['public/logo.png', 'new']])
+  } finally { delete files['public/logo.png']; delete files['src/index.css'] }
 })

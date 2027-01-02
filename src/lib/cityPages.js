@@ -5,10 +5,10 @@ export const WRITE_BATCH = 2
 
 const clean = (value) => String(value ?? '').trim()
 
-// The launch city's own pages: home, the area page and every service page. Everything else belongs to an added city.
+// The launch city's own pages: home, the area page, every service page and any other page. Everything else belongs to an added city.
 export const LAUNCH = 'launch'
 export const launchCity = (draft) => ({ facts: [], ...draft.launch, id: LAUNCH, city: draft.city, state: draft.state })
-const isLaunch = (page) => page.id === 'home' || page.id === 'city' || page.group === 'service'
+const isLaunch = (page) => page.id === 'home' || page.id === 'city' || page.group === 'service' || page.group === 'extra'
 
 export const cityPages = (draft, locationId) => generatedPages(draft)
   .filter((page) => locationId === LAUNCH ? isLaunch(page) : page.id === locationId || page.locationId === locationId)
@@ -37,7 +37,7 @@ export function cityIssues(draft, location) {
   const ignored = new Set(list.filter((item, index) => item.id === location.id
     || (needsReview(item) && !item.approved) || (location.approved && index > position)).map((item) => item.id))
   const others = new Set(generatedPages(draft).filter((page) => page.group && !ignored.has(page.locationId || page.id))
-    .map((page) => withoutPlace(draft.pageContent?.[page.id]?.intro || page.service?.text || (page.id === 'city' ? draft.intro : ''), page)).filter(Boolean))
+    .map((page) => withoutPlace(draft.pageContent?.[page.id]?.intro || page.service?.text || page.extra?.text || (page.id === 'city' ? draft.intro : ''), page)).filter(Boolean))
   const seen = new Set()
   const copies = pages.filter((page) => {
     const text = withoutPlace(draft.pageContent?.[page.id]?.intro, page)
@@ -66,6 +66,32 @@ export function newCity({ city, state, areas = '', notes = '', servicePages = tr
   return { id, city, state, areas: clean(areas), notes: clean(notes), review: true, servicePages, approved: false, facts: [] }
 }
 
+// Removes one service or other page, with everything written on it.
+export function removePage(draft, id) {
+  const gone = new Set(generatedPages(draft).filter((page) => page.id === id || page.service?.id === id).map((page) => page.id))
+  const keep = (group) => Object.fromEntries(Object.entries(group || {}).filter(([key]) => !gone.has(key)))
+  return {
+    ...draft, pageContent: keep(draft.pageContent), pagePhones: keep(draft.pagePhones),
+    services: draft.services.filter((item) => item.id !== id), extraPages: (draft.extraPages || []).filter((item) => item.id !== id),
+  }
+}
+
+// A new site starts with a page for the launch city and 14 more, so 15 location pages in all.
+export const LOCATION_TARGET = 15
+export const MAX_LOCATIONS = 60
+export function addTowns(draft, towns, newId = () => `location-${crypto.randomUUID()}`) {
+  const have = new Set([slugify(`${draft.city}-${draft.state}`), ...(draft.locations || []).map((item) => slugify(`${item.city}-${item.state}`))])
+  const fresh = towns.filter(({ city, state }) => { const key = slugify(`${city}-${state}`); return !have.has(key) && have.add(key) })
+  return { ...draft, locations: [...(draft.locations || []), ...fresh.map(({ city, state }) => newCity({ city, state, servicePages: false }, newId()))].slice(0, MAX_LOCATIONS - 1) }
+}
+
+// Every city of the site with what is left to do there, launch city first.
+export const cityWork = (draft) => allCities(draft).filter((location) => location.id === LAUNCH || needsReview(location)).map((location) => ({
+  location, unwritten: unwrittenPages(draft, location.id), facts: (location.facts || []).filter((fact) => !fact.ok).length,
+  ready: location.id !== LAUNCH && !location.approved && !cityIssues(draft, location).length,
+}))
+export const approveReady = (draft) => cityWork(draft).filter((item) => item.ready).reduce((next, { location }) => updateCity(next, location.id, { approved: true }), draft)
+
 export const updateCity = (draft, id, change) => id === LAUNCH ? { ...draft, launch: { ...draft.launch, ...change } } : ({
   ...draft, locations: (draft.locations || []).map((location) => location.id === id ? { ...location, ...change } : location),
 })
@@ -87,7 +113,8 @@ export function copyRequest(draft, location, pages) {
     site: clean(draft.name), keyword: clean(draft.keyword),
     brand: brandFacts(draft.brand).map(([label, text]) => `${label}: ${text}`).join('\n').slice(0, 3000),
     city: location.city, state: location.state, areas: location.areas || '', notes: location.notes || '',
-    pages: pages.map((page) => ({ id: page.id, role: page.id === 'home' ? 'home' : page.service ? 'service' : 'area', heading: page.heading.slice(0, 240), service: page.service?.title || '', about: page.service?.text || '' })),
+    pages: pages.map((page) => ({ id: page.id, role: page.id === 'home' ? 'home' : page.service ? 'service' : page.extra ? 'topic' : 'area', heading: page.heading.slice(0, 240), service: (page.service || page.extra)?.title || '', about: (page.service || page.extra)?.text || '' })),
+    searches: (draft.searches || []).slice(0, 30).map((text) => String(text).slice(0, 160)),
     // Openings already used, so the next pages start differently.
     avoid: generatedPages(draft).filter((page) => page.group && !wanted.has(page.id))
       .map((page) => clean(draft.pageContent?.[page.id]?.intro).slice(0, 200)).filter(Boolean).slice(-20),
@@ -154,6 +181,28 @@ export const sampleCopy = (request) => ({
 const words = (html) => html.replace(/<(script|style|form|nav|header|footer)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').split(/\s+/).filter((word) => /[a-z]/i.test(word)).length
 const THIN = 150
 
+// The things that make a page its own. They come from real jobs and named sources, so HQ never writes them.
+const proofOf = (content = {}) => ({
+  stat: clean(content.stat) && clean(content.statSource) ? clean(content.stat) : '',
+  'case study': clean(content.caseTitle) && clean(content.caseText) ? clean(content.caseText) : '',
+  project: clean(content.project?.title) && (content.project.before || content.project.after || clean(content.project.caption)) ? `${clean(content.project.title)} ${clean(content.project.caption)}` : '',
+})
+export const proofGaps = (draft) => generatedPages(draft).filter((page) => ['service', 'location', 'city-service'].includes(page.group))
+  .map((page) => ({ page, missing: Object.entries(proofOf(draft.pageContent?.[page.id])).filter(([, text]) => !text).map(([kind]) => kind) }))
+function proofTwins(draft, pages) {
+  const twins = []
+  for (const kind of ['stat', 'case study', 'project']) {
+    const seen = new Map()
+    for (const page of pages.filter((item) => item.group)) {
+      const text = withoutPlace(proofOf(draft.pageContent?.[page.id])[kind], page)
+      if (!text) continue
+      if (seen.has(text)) twins.push({ text: `${page.label} has the same ${kind} as ${seen.get(text).label}`, section: 'pageContent', pageId: page.id })
+      else seen.set(text, page)
+    }
+  }
+  return twins
+}
+
 // What goes live: the home page, plus every page that has its own writing. Empty pages wait.
 export const launchPages = (draft) => publishablePages(draft)
   .filter((page) => !page.group || clean(draft.pageContent?.[page.id]?.intro))
@@ -180,10 +229,13 @@ export function launchCheck(draft) {
     if (seen.has(text)) stops.push({ text: `${page.label} repeats the opening of ${seen.get(text).label}`, section: 'pageContent', pageId: page.id })
     else seen.set(text, page)
   }
+  stops.push(...proofTwins(draft, pages))
   if (!phones.length) notes.push({ text: 'No phone number yet, so the site only has the quote form', section: 'tracking' })
   if (!brandFacts(draft.brand).length) notes.push({ text: 'Brand facts are empty. They are what makes this site different from others', section: 'brand' })
   const thin = pages.filter((page) => page.id === 'home' || page.group).filter((page) => words(renderGeneratedPage(draft, page, { pages })) < THIN)
   if (thin.length) notes.push({ text: `${thin.length} ${thin.length === 1 ? 'page is' : 'pages are'} under ${THIN} words, starting with ${thin[0].label}`, section: 'pageContent', pageId: thin[0].id })
+  const gaps = proofGaps(draft).filter((item) => item.missing.length === 3 && pages.some((page) => page.id === item.page.id))
+  if (gaps.length) notes.push({ text: `${gaps.length} ${gaps.length === 1 ? 'page has' : 'pages have'} no stat, case study or project yet`, section: 'proof' })
   if (waiting.length) notes.push({ text: `${waiting.length} ${waiting.length === 1 ? 'page is' : 'pages are'} not written or approved yet and will stay out of the site`, section: 'write' })
   return { pages, waiting, stops, notes }
 }
