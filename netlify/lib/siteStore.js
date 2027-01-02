@@ -99,3 +99,10 @@ export const readResearch = (nicheId) => google().get(`niche/${nicheId}`, { type
 export const writeResearch = (nicheId, value) => google().setJSON(`niche/${nicheId}`, value)
 export const readSeen = async () => await google().get('keywords', { type: 'json' }) || {}
 export const writeSeen = (value) => google().setJSON('keywords', value)
+
+// What HQ read on each live website, and per keyword: what page one writes about and where the owner has posted.
+export const readSitePages = async (siteId) => google().get(`site/${siteId}`, { type: 'json' })
+export const writeSitePages = async (siteId, value) => google().setJSON(`site/${siteId}`, value)
+export const readNotes = async (keywordId) => google().get(`plan/${keywordId}`, { type: 'json' })
+export const writeNotes = async (keywordId, value) => google().setJSON(`plan/${keywordId}`, value)
+export const dropNotes = async (keywordId) => google().delete(`plan/${keywordId}`)

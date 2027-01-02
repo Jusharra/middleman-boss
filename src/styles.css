@@ -295,6 +295,9 @@ progress{width:100%;height:8px;appearance:none;border:0;border-radius:8px;overfl
 @media(max-width:900px){.mail{grid-template-columns:minmax(0,1fr)}.mailboxes{display:flex;overflow-x:auto;padding-bottom:4px}.mailbox{flex:0 0 200px}.email>.rowline{flex-direction:column;align-items:flex-start}.tags{justify-content:flex-start}}
 
 /* rankings */
+.seochecks,.seoposts{list-style:none;margin:10px 0 14px;padding:0;display:grid;gap:10px}.seochecks li{display:flex;gap:9px;align-items:flex-start}.seochecks svg{flex:none;margin-top:3px}.seochecks span{min-width:0;overflow-wrap:anywhere}.seochecks small,.block{display:block;color:var(--mut)}.seochecks .ok{color:#6fe0a6}.seochecks .bad{color:#ff8a9a}
+.seopost{border-top:1px solid var(--line);padding-top:6px}.seopost p{margin:0 0 6px}.seopost form input{flex:1;min-width:0}.seobrief{color:var(--txt,inherit);margin:10px 0}.seobrief p{margin:0 0 6px}.seobrief b{color:var(--gold);margin-right:6px}
+.btn.small{padding:6px 12px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}.gaptop{margin-top:18px}.inline{display:inline!important}
 .rankbtn{display:inline-flex;align-items:center;gap:7px}.rankkpis{margin-top:16px}.rankviews{margin-bottom:14px}
 .move{display:inline-flex;align-items:center;gap:4px;font-weight:600}.move.up{color:#6fe0a6}.move.down{color:#ff8a9a}
 .sitecard{display:flex;flex-direction:column;justify-content:flex-start}.sitecard p{margin:0 0 6px}.card.picked{border-color:var(--gold)}.serp{white-space:normal;min-width:180px}td .textlink{font:inherit;font-weight:600;text-align:left}

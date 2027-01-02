@@ -52,6 +52,8 @@ const STATES = Object.fromEntries('AL:Alabama,AK:Alaska,AZ:Arizona,AR:Arkansas,C
 
 export const stateCode = (name) => Object.keys(STATES).find((code) => STATES[code].toLowerCase() === String(name ?? '').trim().toLowerCase()) || ''
 
+export const stateName = (code) => STATES[String(code ?? '').toUpperCase()] || ''
+
 // "Fresno, CA" or "fresno california" -> { city: 'Fresno, CA', location: 'Fresno, California, United States' }, or null.
 export function cityOf(typed) {
   const words = String(typed ?? '').trim().replace(/\s+/g, ' ').slice(0, 100)
@@ -69,3 +71,7 @@ export const keywordLines = (typed) => {
   const seen = new Set()
   return String(typed ?? '').split(/[\n,]/).map((s) => s.trim().replace(/\s+/g, ' ').slice(0, 120)).filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()))
 }
+
+// How many more keywords a plan can check every week, with up to 5 weekly checks in a month.
+export const mostSearches = (count) => count * PER_KEYWORD * Math.ceil(30 / EVERY_DAYS)
+export const roomFor = (count, perMonth) => perMonth ? Math.max(0, Math.floor((perMonth - mostSearches(count)) / mostSearches(1))) : null

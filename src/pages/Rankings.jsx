@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, RefreshCw } from 'lucide-react'
 import { Badge, Drawer, Modal, PageHead } from '../components/ui'
 import RankChart from '../components/RankChart'
+import { Effects, KeywordPlan, SitePlan } from '../components/SeoPlan'
 import { demoRankings } from '../data/rankings'
 import { useData } from '../lib/data'
 import { nextSteps, opportunity, roomLabel } from '../lib/research'
-import { DEPTH, EVERY_DAYS, PER_KEYWORD, VIEWS, cityOf, isDue, keywordLines, moved, movedMonth, placeName, placeTone, siteHealth } from '../lib/rankings'
+import { movesFor } from '../lib/seoPlan'
+import { DEPTH, VIEWS, cityOf, isDue, keywordLines, mostSearches, moved, movedMonth, placeName, placeTone, roomFor, siteHealth } from '../lib/rankings'
 
 const SIGN_UP = 'https://serpapi.com/users/sign_up'
 const KEY_PAGE = 'https://serpapi.com/manage-api-key'
+const READ_AGAIN = 12 * 3_600_000
+// Steps from the website's own pages once HQ has read them, or from the ranking alone until then.
+const stepsOf = (k) => { const own = movesFor(k); return own.length ? own : nextSteps(k) }
 const today = () => new Intl.DateTimeFormat('en-CA').format(new Date())
 const nice = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
@@ -59,8 +64,8 @@ function Connect({ onDone }) {
   )
 }
 
-function AddKeywords({ websites, onClose, onAdd }) {
-  const [form, setForm] = useState({ siteId: websites[0]?.id || '', city: '', keywords: '' })
+function AddKeywords({ websites, siteId, onClose, onAdd }) {
+  const [form, setForm] = useState({ siteId: siteId || websites[0]?.id || '', city: '', keywords: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -89,7 +94,7 @@ function AddKeywords({ websites, onClose, onAdd }) {
   )
 }
 
-function Details({ k, busy, canCheck, err, onCheck, onRemove, onClose }) {
+function Details({ k, busy, reading, canCheck, err, onCheck, onRemove, onClose, onRead, onCompare, onPosted }) {
   const [sure, setSure] = useState(false)
   const best = Math.min(...k.history.map((h) => h.position || Infinity))
   return (
@@ -104,14 +109,14 @@ function Details({ k, busy, canCheck, err, onCheck, onRemove, onClose }) {
         {k.page && <><span>Page Google shows</span><b><a className="link" href={k.page} target="_blank" rel="noreferrer">{k.page.replace(/^https?:\/\//, '')}</a></b></>}
       </div>
       {k.problem && <div className="err">{k.problem}.</div>}
+      {!!stepsOf(k).length && <><h4 className="sect">Do this first</h4><ol className="steps">{stepsOf(k).slice(0, 4).map((text) => <li key={text}>{text}</li>)}</ol></>}
+      {k.siteId && <KeywordPlan k={k} reading={reading} onRead={onRead} onCompare={onCompare} onPosted={onPosted} />}
       {k.history.length > 1 && <><h4 className="sect">Position over time</h4><RankChart history={k.history} /></>}
-      {!!nextSteps(k).length && <><h4 className="sect">Do this next</h4><ul className="steps">{nextSteps(k).map((text) => <li key={text}>{text}</li>)}</ul></>}
+      <Effects k={k} />
       {k.seen && <>
         <h4 className="sect">Page one now</h4>
         <p className="muted">{k.seen.exact} of {k.seen.results.length} results aim at this exact search. <Badge tone={roomLabel(k.seen.room)[1]}>{roomLabel(k.seen.room)[0]}</Badge></p>
         <ol className="steps">{k.seen.results.map((item) => <li key={item.link}>{item.title || item.site}<small className="muted"> {item.site}</small></li>)}</ol>
-        {!!k.seen.questions.length && <><h4 className="sect">Questions to answer on the page</h4><ul className="steps">{k.seen.questions.map((text) => <li key={text}>{text}</li>)}</ul></>}
-        {!!k.seen.related.length && <><h4 className="sect">Related searches to cover</h4><div className="chips">{k.seen.related.map((text) => <Badge key={text}>{text}</Badge>)}</div></>}
       </>}
       {!!k.features.length && <><h4 className="sect">What else Google shows</h4><div className="chips">{k.features.map((f) => <Badge key={f}>{f}</Badge>)}</div></>}
       {!!k.history.length && (
@@ -142,6 +147,8 @@ export default function Rankings() {
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState('')
   const [run, setRun] = useState(null)
+  const [reading, setReading] = useState('')
+  const readOnce = useRef(new Set())
 
   const load = useCallback(async () => {
     if (!live) return
@@ -153,6 +160,22 @@ export default function Rankings() {
     }
   }, [live])
   useEffect(() => { load() }, [load])
+
+  const read = useCallback(async (siteId) => {
+    readOnce.current.add(siteId)
+    setReading(siteId)
+    try {
+      await ask({ action: 'readSite', siteId })
+      await load()
+    } catch (e) { setErr(`${e.message}.`) } finally { setReading('') }
+  }, [load])
+  // Reading your own websites is free, so HQ does it by itself when the last reading is old.
+  useEffect(() => {
+    if (!live || !data?.sites || reading) return
+    const next = Object.entries(data.sites).find(([id, item]) => !readOnce.current.has(id) && (!item.at || Date.now() - Date.parse(item.at) > READ_AGAIN))
+    if (next) read(next[0])
+  }, [live, data, reading, read])
+  const compare = useCallback(async (id) => { if (live) { await ask({ action: 'compare', id }); await load() } }, [live, load])
 
   if (!data) return <><PageHead title="Rankings" />{err ? <div className="card"><p>{err}</p><button className="btn" onClick={load}>Try again</button></div> : <p className="muted">Loading your keywords…</p>}</>
 
@@ -197,6 +220,11 @@ export default function Rankings() {
     setData((d) => ({ ...d, keywords: [...d.keywords, ...rows] }))
   }
 
+  const posted = async (id, place, url) => {
+    if (live) { await ask({ action: 'posted', id, place, url }); return load() }
+    setData((d) => ({ ...d, keywords: d.keywords.map((k) => k.id !== id ? k : { ...k, plan: { ...k.plan, posts: k.plan.posts.map((item) => item.place === place ? { ...item, done: url ? { url, date: today() } : null } : item) } }) }))
+  }
+
   const removeOne = async (k) => {
     setErr('')
     setRun({ at: 1, of: 1 })
@@ -211,9 +239,10 @@ export default function Rankings() {
   }
 
   const count = (v) => inSite.filter(VIEWS[v][1]).length
-  const wins = tracked.filter((k) => k.checked && !k.problem && nextSteps(k).length && (!site || k.siteId === site)).sort((a, b) => opportunity(b) - opportunity(a)).slice(0, 5)
+  const wins = tracked.filter((k) => k.checked && !k.problem && stepsOf(k).length && (!site || k.siteId === site)).sort((a, b) => opportunity(b) - opportunity(a)).slice(0, 5)
   const page1 = tracked.filter((k) => k.position && k.position <= 10).length
-  const most = tracked.length * PER_KEYWORD * Math.ceil(30 / EVERY_DAYS)
+  const most = mostSearches(tracked.length)
+  const spare = roomFor(tracked.length, data.perMonth)
 
   return (
     <>
@@ -249,9 +278,12 @@ export default function Rankings() {
         </>
       )}
 
+      {!!sites.length && !site && <p className="muted">Click a website to see its plan and the keywords to add next.</p>}
+      {site && data.sites?.[site] && <SitePlan key={site} site={websites.find((w) => w.id === site)} info={data.sites[site]} reading={reading === site} spare={spare} onRead={live ? () => read(site) : null} onTrack={(item) => add({ siteId: site, city: item.city, keywords: item.keyword })} />}
+
       {!!wins.length && <>
         <h2 className="gap">Best moves right now</h2>
-        <div className="card reveal">{wins.map((k) => <div className="rowline" key={k.id}><span><button className="textlink" onClick={() => { setErr(''); setOpenId(k.id) }}>{k.keyword}</button><small>{k.site}. {nextSteps(k)[0]}</small></span><Badge tone={placeTone(k)}>{placeName(k)}</Badge></div>)}</div>
+        <div className="card reveal">{wins.map((k) => <div className="rowline" key={k.id}><span><button className="textlink" onClick={() => { setErr(''); setOpenId(k.id) }}>{k.keyword}</button><small>{k.site}. {stepsOf(k)[0]}</small></span><Badge tone={placeTone(k)}>{placeName(k)}</Badge></div>)}</div>
       </>}
 
       <h2 className="gap">{site ? websites.find((w) => w.id === site)?.name : 'All keywords'}</h2>
@@ -261,12 +293,13 @@ export default function Rankings() {
       </div>
       <div className="card tablecard reveal">
         <table>
-          <thead><tr><th>Keyword</th><th>Position</th><th>Since last check</th><th>Map pack</th><th>Google also shows</th><th>Checked</th></tr></thead>
+          <thead><tr><th>Keyword</th><th>Position</th><th>Page strength</th><th>Since last check</th><th>Map pack</th><th>Google also shows</th><th>Checked</th></tr></thead>
           <tbody>
             {shown.map((k) => (
               <tr key={k.id} className="click" onClick={() => { setErr(''); setOpenId(k.id) }}>
                 <td><button className="textlink">{k.keyword}</button><small>{[k.site, k.city].filter(Boolean).join(', ')}</small></td>
                 <td><Badge tone={k.problem ? 'red' : placeTone(k)}>{k.problem ? 'Needs a fix' : placeName(k)}</Badge></td>
+                <td>{!k.plan?.read ? '' : k.plan.page ? <b>{k.plan.score}<small className="muted inline"> of 100</small></b> : <Badge tone="red">No page yet</Badge>}</td>
                 <td>{k.history.length > 1 ? <Move by={moved(k)} /> : ''}</td>
                 <td>{k.map ? `#${k.map}` : ''}</td>
                 <td className="serp">{k.features.join(', ')}</td>
@@ -281,8 +314,8 @@ export default function Rankings() {
       {(!live || data.connected) && <p className="muted">HQ checks each keyword once a week and looks through the first {DEPTH} results. {data.perMonth ? `${data.left} of ${data.perMonth} searches left this month.` : ''} {data.perMonth && most > data.perMonth ? 'You track more keywords than your plan covers every week, so some will wait longer.' : ''}</p>}
       {!!waiting.length && <details className="waiting"><summary>{waiting.length} saved keywords have no website yet, so HQ doesn't check them</summary><ul>{waiting.map((k) => <li key={k.id}>{k.keyword}</li>)}</ul></details>}
 
-      {adding && <AddKeywords websites={websites} onClose={() => setAdding(false)} onAdd={add} />}
-      {open && <Details key={open.id} k={open} busy={!!run} canCheck={canCheck} err={err} onCheck={() => check([open])} onRemove={() => removeOne(open)} onClose={() => { setErr(''); setOpenId('') }} />}
+      {adding && <AddKeywords websites={websites} siteId={site} onClose={() => setAdding(false)} onAdd={add} />}
+      {open && <Details key={open.id} k={open} busy={!!run} reading={reading === open.siteId} onRead={live ? () => read(open.siteId) : null} onCompare={compare} onPosted={posted} canCheck={canCheck} err={err} onCheck={() => check([open])} onRemove={() => removeOne(open)} onClose={() => { setErr(''); setOpenId('') }} />}
     </>
   )
 }

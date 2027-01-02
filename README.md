@@ -69,6 +69,8 @@ Niches that were on the list before research existed have a Research button, and
 
 Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked. Each check also keeps what page one looked like, which gives the next steps, the questions to answer and the places to post.
 
+Under each keyword is a plan made from real pages. `netlify/lib/siteRead.js` reads the website's own public pages (up to 60, free, when Rankings opens and the last reading is over 12 hours old, or with "Read it again") and, once a month per keyword, the businesses on page one. `src/lib/seoPlan.js` turns both into a page strength score, what page one covers and the page does not, places to post, whole-site checks, and keywords to add next from Campaigns research. HQ notes what changed between two readings and shows the position before and after. Readings are kept in Netlify Blobs (`google-research`), not in Airtable.
+
 ## Billing
 
 A partner's page has Deal and billing: pay per call, commission, flat fee, or a mix, with the day billing starts. `src/lib/billing.js` works out what is open from calls, finished jobs and months. Nothing before the start day is billed.
