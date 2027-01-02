@@ -101,8 +101,10 @@ async function turnOnForms(netlify, netlifyId) {
 export async function setRequests(netlify, siteId, email, origin) {
   const site = (await projects(netlify)).find((item) => item.id === siteId)
   if (!site?.netlifyId) throw new SiteError('HQ could not find this website in your Netlify account.')
+  // First, so a website counts as connected only once its forms are on.
+  const todo = await turnOnForms(netlify, site.netlifyId)
   const { email: used, warning } = await connectForms(netlify, site.netlifyId, { origin, email })
-  return { email: used, warning: [warning, await turnOnForms(netlify, site.netlifyId)].filter(Boolean).join(' ') }
+  return { email: used, warning: [warning, todo].filter(Boolean).join(' ') }
 }
 
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

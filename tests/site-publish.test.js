@@ -67,6 +67,7 @@ beforeEach(() => {
     if (path === '/sites') return Response.json([{ id: oldId, name: 'applianceheros', url: 'http://applianceheros.netlify.app' }])
     if (/^\/sites\/[\w-]+$/.test(path) && options.method === 'GET') return Response.json({ processing_settings: { skip: true, ignore_html_forms: !netlify.allowed }, build_settings: { repo_url: netlify.repo } })
     if (path.endsWith('/builds')) { netlify.builds.push(path); return Response.json({}) }
+    if (netlify.patchFails && options.method === 'PATCH') return new Response('', { status: 500 })
     if (options.method === 'PATCH') { netlify.settings = JSON.parse(options.body).processing_settings; netlify.allowed = netlify.settings.ignore_html_forms === false; return Response.json({}) }
     if (path === '/hooks' && options.method === 'POST') {
       const hook = { id: `hook${++netlify.made}`, ...JSON.parse(options.body) }
@@ -317,6 +318,10 @@ test('connecting an older website switches its forms on and rebuilds it once', a
   air.tables.Sites[0].fields['Netlify URL'] = 'https://applianceheros.netlify.app'
   const connect = async () => (await call(siteForms, '/api/site-forms', { action: 'set', site: ids.site, email: '' })).data
   netlify.allowed = false
+  netlify.patchFails = true
+  assert.ok((await connect()).error)
+  assert.equal((await call(siteForms, '/api/site-forms')).data.sites[0].on, false)
+  netlify.patchFails = false
   assert.equal((await connect()).warning, '')
   assert.deepEqual(netlify.settings, { skip: true, ignore_html_forms: false })
   assert.deepEqual(netlify.builds, [`/sites/${oldId}/builds`])

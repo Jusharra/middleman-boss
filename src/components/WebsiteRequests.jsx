@@ -76,8 +76,8 @@ export function SiteRequest({ siteId, onSite }) {
   </section>
 }
 
-// Websites with a form that HQ does not get requests from yet.
-const waiting = (sites = []) => sites.filter((site) => site.found && site.forms > 0 && !site.on)
+// Websites HQ does not get requests from yet. Netlify may not have seen their form, because connecting is what switches forms on.
+const waiting = (sites = []) => sites.filter((site) => site.found && !site.on)
 
 // Each website's forms go to the inbox of its own service.
 export default function WebsiteRequests({ live }) {
