@@ -107,7 +107,7 @@ test('cloning starts independent local routes and leaves source details behind',
 test('homepage reviews link to the review source and do not repeat across service pages', () => {
   const source = { ...draft(), testimonial: { quote: 'Approved review text', credit: 'Reviewer', source: 'https://g.page/r/example/review' } }
   const files = generatedSiteFiles(source)
-  assert.match(files['index.html'], /<h2 id="reviews-title">Customer reviews<\/h2>/)
+  assert.match(files['index.html'], /<h2>What customers say<\/h2>/)
   assert.match(files['index.html'], /https:\/\/g\.page\/r\/example\/review/)
   assert.doesNotMatch(files['services/concrete-repair/index.html'], /Approved review text|<h2>Services<\/h2>/)
   assert.match(files['services/concrete-repair/index.html'], /<summary>Services<\/summary>/)

@@ -1,6 +1,7 @@
 import { articlesOf } from './articles.js'
 import { cityWork, launchCheck, LOCATION_TARGET, proofGaps } from './cityPages.js'
 import { brandFacts } from './siteGenerator.js'
+import { draftProof, pageWork, realReviews, workOn } from './proof.js'
 import { servicePages } from './siteEditor.js'
 
 // The same five phases for every website: new ones in the Website Builder, live ones in Quick Edit.
@@ -51,7 +52,11 @@ export function draftPhases(draft, { requestEmail = '', live = false } = {}) {
       { id: 'write', text: empty ? `Write ${empty} more ${empty === 1 ? 'page' : 'pages'}` : 'Every page is written', done: !empty, section: 'write' },
       { id: 'facts', text: facts ? `Check ${facts} ${facts === 1 ? 'fact' : 'facts'}` : 'Facts are checked', done: !facts && !empty, section: 'write' },
     ],
-    proof: [count('proof', 'Pages with a real stat, case study or project', proof.filter((item) => item.missing.length < 3).length, proof.length, { section: 'proof' })],
+    proof: [
+      { id: 'jobs', text: 'Before and after job on the home page', done: pageWork(draft, { id: 'home' }).length > 0, section: 'proof' },
+      { id: 'reviews', text: 'Real reviews on the home page', done: realReviews(draftProof(draft).reviews).length > 0, section: 'proof' },
+      count('proof', 'Pages with a real stat, case study or project', proof.filter((item) => item.missing.length < 3).length, proof.length, { section: 'proof' }),
+    ],
     live: [{ id: 'publish', text: live ? 'The website is live' : 'Publish the website', done: live }],
   })
   return { phases, check }
@@ -81,7 +86,8 @@ export function sitePhases(page, { business, home, forms, hosted = false, change
     proof: [
       !home && { id: 'reading', text: 'Reading the home page', done: false },
       home && { id: 'photos', text: 'Photos on the home page', done: home.images.some((image) => !image.top), section: 'proof', path: '/' },
-      home && { id: 'proof', text: 'Reviews or projects on the home page', done: home.fields.some((field) => field.zone === 'proof'), section: 'proof', path: '/' },
+      home && { id: 'jobs', text: 'Before and after job on the home page', done: workOn(home.proof?.projects, '/').length > 0, section: 'proof', path: '/' },
+      home && { id: 'reviews', text: 'Real reviews on the home page', done: realReviews(home.proof?.reviews).length > 0 || home.fields.some((field) => field.zone === 'proof'), section: 'proof', path: '/' },
     ],
     live: [
       { id: 'online', text: 'The website is live', done: true },

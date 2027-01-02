@@ -37,14 +37,14 @@ function block(spot, nap, around, wrap) {
 const put = (source, at, text) => source.slice(0, at) + text + source.slice(at)
 
 // Where a tag closes in a plain page. The last one is the page's own; a review card can have a small footer too.
-function htmlEnd(source, tag) {
+export function htmlEnd(source, tag) {
   const ends = []
   walkHtml(source, null, (node) => { if (node.tagName === tag && node.sourceCodeLocation?.endTag) ends.push(node.sourceCodeLocation) })
   const last = ends.at(-1)
   return last && { at: last.endTag.startOffset, around: source.slice(last.startOffset, last.endOffset), wrap: 'html' }
 }
 
-function codeEnds(file, source, tag) {
+export function codeEnds(file, source, tag) {
   const found = []
   const { tree, shift } = parseSource(file, source)
   const visit = (node, inside) => {
@@ -69,7 +69,7 @@ function codeEnds(file, source, tag) {
 }
 
 // The largest piece of JSX in a file is the page itself.
-function pageEnd(file, source) {
+export function pageEnd(file, source) {
   const main = codeEnds(file, source, 'main').at(-1)
   if (main) return { ...main, around: source }
   const { tree, shift } = parseSource(file, source)

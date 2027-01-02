@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
-import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
+import { WebsiteDriveProvider } from '../components/WebsiteDrive'
+import PhotoField from '../components/PhotoField'
+import { LookSelect, ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
+import { draftProof } from '../lib/proof'
 import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import WebsiteCityPanel, { CityStatus, WriteEverything } from '../components/WebsiteCityPanel'
 import { ArticlesPanel, NameIdeas, SeoPanel } from '../components/WebsiteSeoPanel'
@@ -47,33 +50,6 @@ function restoreDraft(niches) {
 function Field({ label, value, onChange, multiline = false, ...props }) {
   const Control = multiline ? 'textarea' : 'input'
   return <label>{label}<Control value={value} onChange={(event) => onChange(event.target.value)} {...props} /></label>
-}
-
-function PhotoField({ label, value, onChange, assetKey }) {
-  const [error, setError] = useState('')
-  const drive = useWebsiteDrive()
-  const load = (event) => {
-    const file = event.target.files[0]
-    if (!file) return
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 400_000) {
-      setError('Choose a PNG, JPEG, or WebP image under 400 KB.')
-      return
-    }
-    setError('')
-    const reader = new FileReader()
-    reader.onload = () => { onChange(reader.result); drive?.unlink(assetKey) }
-    reader.onerror = () => setError('Could not read this photo.')
-    reader.readAsDataURL(file)
-  }
-  return <div className="builder-upload">
-    <label>{label}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={load} /></label>
-    <div className="row builder-upload-actions">
-      <button type="button" className="btn ghost" aria-label={`Choose ${label.toLowerCase()} from Drive`} disabled={!drive?.enabled} onClick={() => drive.choose(assetKey, label, onChange)}>Choose from Drive</button>
-      {value && <button type="button" className="btn ghost" onClick={() => { onChange(''); drive?.unlink(assetKey) }}>Remove image</button>}
-    </div>
-    {drive?.assets[assetKey] && <span className="muted">{drive.assets[assetKey].name}</span>}
-    {error && <span role="alert" className="muted">{error}</span>}
-  </div>
 }
 
 // Extra sections or questions on a page: a list of two-field blocks.
@@ -149,6 +125,13 @@ export default function WebsiteBuilder() {
   const openCity = draft?.locations?.find((item) => item.id === (page?.locationId || page?.id))
   const heldCities = draft?.locations?.filter((item) => isHeldBack(draft, item)) || []
   const selectedService = page?.service || draft?.services[0]
+
+  // The first change moves an older draft's single review and job into the lists.
+  const setProof = (key) => (update) => setDraft((old) => {
+    const now = draftProof(old)
+    const next = { ...now, [key]: update(now[key]) }
+    return { ...old, reviews: next.reviews, reviewPlace: next.place, projects: next.projects, testimonial: { quote: '', credit: '', source: '' }, project: { title: '', caption: '', before: '', after: '' } }
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -636,6 +619,9 @@ export default function WebsiteBuilder() {
                 <fieldset className="builder-service"><legend>Project</legend><p className="muted">A finished job with before and after photos.</p>
                 <Field label="Project title" value={pageContent.project?.title || ''} onChange={editPageProject('title')} {...editable} />
                 <Field label="Project caption" value={pageContent.project?.caption || ''} onChange={editPageProject('caption')} multiline rows={2} maxLength={800} />
+                <Field label="What it was like before" value={pageContent.project?.beforeText || ''} onChange={editPageProject('beforeText')} multiline rows={2} maxLength={800} />
+                <Field label="What it is like after" value={pageContent.project?.afterText || ''} onChange={editPageProject('afterText')} multiline rows={2} maxLength={800} />
+                <LookSelect value={pageContent.project?.look} site={draft.id} home={false} onChange={editPageProject('look')} />
                 <PhotoField key={`${page.id}-before`} assetKey={`${page.id}-before`} label="Project before photo" value={pageContent.project?.before || ''} onChange={editPageProject('before')} />
                 <PhotoField key={`${page.id}-after`} assetKey={`${page.id}-after`} label="Project after photo" value={pageContent.project?.after || ''} onChange={editPageProject('after')} />
                 </fieldset>
@@ -656,13 +642,8 @@ export default function WebsiteBuilder() {
               </div>)}
               {(draft.gallery?.length || 0) < 8 && <button type="button" className="btn ghost" onClick={() => setDraft((old) => ({ ...old, gallery: [...(old.gallery || []), { id: crypto.randomUUID(), photo: '', caption: '' }] }))}>Add a company photo</button>}
               </fieldset>
-              <Field label="Approved review or testimonial" value={draft.testimonial.quote} onChange={nested('testimonial', 'quote')} multiline rows={2} maxLength={800} />
-              <Field label="Reviewer credit" value={draft.testimonial.credit} onChange={nested('testimonial', 'credit')} {...editable} />
-              <Field label="Google reviews link" value={draft.testimonial.source || ''} onChange={nested('testimonial', 'source')} type="url" maxLength={500} placeholder="https://g.page/…" />
-              <Field label="Project title" value={draft.project.title} onChange={nested('project', 'title')} {...editable} />
-              <Field label="Project caption" value={draft.project.caption} onChange={nested('project', 'caption')} multiline rows={2} maxLength={800} />
-              <PhotoField label="Before photo" assetKey="homepage-before" value={draft.project.before} onChange={nested('project', 'before')} />
-              <PhotoField label="After photo" assetKey="homepage-after" value={draft.project.after} onChange={nested('project', 'after')} />
+              <ProjectsPanel {...draftProof(draft)} site={draft.id} setProjects={setProof('projects')} pages={pages.filter((item) => item.id === 'home' || ['service', 'location', 'city-service'].includes(item.group))} />
+              <ReviewsPanel key={draft.id} {...draftProof(draft)} brand={draft.name} demo={demo} setReviews={setProof('reviews')} setPlace={(place) => setProof('place')(() => place)} />
               <section className="builder-service builder-city" aria-label="What each page still needs"><h4>Each page's own proof</h4>
                 <p className="muted">A stat with its source, a case study and a project make a page one of a kind. Use real ones only. HQ stops a publish when two pages share one.</p>
                 <ul className="builder-city-pages">{proofGaps(draft).map(({ page: item, missing }) => <li key={item.id}>

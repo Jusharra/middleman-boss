@@ -5,7 +5,7 @@ const hash = (algorithm, bytes) => createHash(algorithm).update(bytes).digest('h
 const mimeExtensions = { png: 'png', jpeg: 'jpg', webp: 'webp' }
 const headers = `/*
   X-Robots-Tag: noindex, nofollow
-  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'
+  Content-Security-Policy: default-src 'none'; script-src-attr 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'
 `
 
 // Moves photos out of the pages into their own files, once each.

@@ -1,3 +1,4 @@
+import { draftProof, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
 import { webAddress } from './url.js'
 import { publishablePages } from './cityPages.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
@@ -417,15 +418,14 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
     ${page.id === 'contact' ? callLink(displayPhone) : ''}
     <div class="hero-actions">${callFirst && page.id !== 'contact' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
     <p id="call-feedback" role="status"></p></div>`
-  const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
+  const jobs = pageWork(draft, page)
+  const workSection = jobs.length ? workBlock(jobs, { brand: draft.name, site: draft.id, home: page.id === 'home', logo: /^data:image\//.test(draft.logo || '') ? draft.logo : '', edit: edit(page.group ? 'pageContent' : 'proof', 'before and after'), className: 'section' }) : ''
+  const projectSection = workSection || (page.group && project.title && (projects || project.caption) ? `<section class="section">${edit('pageContent', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : '')
   // Only the owner's preview shows where real content is still missing. The published page leaves these out.
   const spot = (label, hint) => preview && page.group && !['extra', 'article'].includes(page.group) ? `<section class="section spot"><h2>${label}</h2><p>${hint}</p>${edit('pageContent', label.toLowerCase())}</section>` : ''
-  const review = draft.testimonial || {}
-  const address = webAddress(review.source)
-  const reviewUrl = address && /^(?:g\.page|maps\.app\.goo\.gl|(?:www\.|maps\.|search\.)?google\.com)$/i.test(new URL(address).hostname) ? address : ''
-  const reviewLink = reviewUrl ? `<a href="${escape(reviewUrl)}" rel="noopener noreferrer">Read reviews on Google</a>` : ''
-  const reviewQuote = review.quote && review.credit ? `<figure class="review-quote"><blockquote>${escape(review.quote)}</blockquote><figcaption>${escape(review.credit)}</figcaption></figure>` : ''
-  const reviews = reviewQuote || reviewLink ? `<section class="section reviews" aria-labelledby="reviews-title">${edit('proof', 'reviews')}<h2 id="reviews-title">Customer reviews</h2>${reviewQuote}${reviewLink}</section>` : ''
+  const homeSpot = (label, hint) => preview && page.id === 'home' ? `<section class="section spot"><h2>${label}</h2><p>${hint}</p>${edit('proof', label.toLowerCase())}</section>` : ''
+  const proof = draftProof(draft)
+  const reviews = page.id === 'home' ? reviewBlock(proof.reviews, proof.place, { brand: draft.name, edit: edit('proof', 'reviews'), className: 'section' }) || homeSpot('Reviews', 'Empty. Add real reviews: bring them in from Google, or type them.') : ''
   const serviceCard = (item) => {
     const picture = template.layout === 'project' ? image(draft.pageContent?.[item.id]?.photo, '') : ''
     return link(item, `${picture || serviceIcon(item.label)}<h3>${escape(item.label)}</h3><p>${escape(item.service.text)}</p>`, 'class="service"')
@@ -475,7 +475,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
     stats: localContent.stat && localContent.statSource ? `<section class="section"><h2>${escape(page.city)} by the numbers</h2><div class="evidence"><p>${escape(localContent.stat)}</p><small>Source: ${escape(localContent.statSource)}</small></div></section>` : spot('Stats', 'Empty. Add a real number about this city or service, and where it comes from.'),
     case: localContent.caseTitle && localContent.caseText ? `<section class="section"><h2>${escape(localContent.caseTitle)}</h2><p>${escape(localContent.caseText)}</p></section>` : spot('Case study', 'Empty. Add a real job: the problem, what was done and how it ended.'),
     questions: questions.length ? `<section class="section">${faq === draft.faq ? edit('faq', 'FAQs') : edit('pageContent', 'this page')}<h2>${page.group === 'article' ? 'More questions' : `${escape(subject)} questions`}</h2>${questions.map((item) => `<details><summary><h3>${escape(item.question)}</h3></summary><p>${linked(item.answer)}</p></details>`).join('')}</section>` : '',
-    project: projectSection || spot('Project', 'Empty. Add a real project with before and after photos.'),
+    project: projectSection || spot('Project', 'Empty. Add a real project with before and after photos.') || homeSpot('Before and after', 'Empty. Add a finished job with its before and after photos.'),
   }
   const order = template.order || (template.layout === 'project' ? ['project', 'services', 'written', 'stats', 'case', 'questions'] : ['services', 'written', 'stats', 'case', 'questions', 'project'])
   // A guide answers its question first.
@@ -487,7 +487,7 @@ ${preview ? '<meta http-equiv="Content-Security-Policy" content="default-src \'n
 ${page.group === 'location' ? `<meta name="hq-city" content="${escape(place)}">` : ''}
 ${preview || !base || page.id === 'thanks' ? '<meta name="robots" content="noindex,nofollow">' : `<link rel="canonical" href="${escape(base + page.path)}">`}
 ${base && !preview && page.id !== 'thanks' ? structuredData(draft, page, pages, { base, phone, description }) : ''}
-<style>${theme}${styles}${generatedSiteDesigns}${template.look ? tradeDesigns : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
+<style>${theme}${styles}${generatedSiteDesigns}${template.look ? tradeDesigns : ''}${body.includes('data-hq-proof') || reviews.includes('data-hq-proof') ? PROOF_STYLE : ''}</style></head><body class="${template.layout}${template.look ? ` look-${template.look}` : ''}">
 <header class="site-header"><div class="wrap">${link(pages[0], `${logo}<span>${escape(draft.name)}</span>`, 'class="brand"')}${menu}${call || quoteLink}</div></header>
 <main>
 <section class="hero${backdrop ? ' has-photo' : ''}${quoteBelow && !media ? ' no-media' : ''}">${backdrop}<div class="wrap">${template.layout === 'starter' ? `<div>${heroCopy}${media}</div>` : heroCopy}${quoteBelow ? media : quote}</div></section>

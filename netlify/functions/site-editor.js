@@ -8,11 +8,13 @@ import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails
 import { publishHosted, readHosted, undoHosted } from '../lib/siteLive.js'
 import { findPhoto, mimeOf } from '../lib/siteImages.js'
 import { findNap, readNap } from '../lib/siteNap.js'
+import { findProof } from '../lib/siteProof.js'
 import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
 import { findColors, isColor } from '../lib/siteStyle.js'
 import { readPhoto } from '../lib/siteStore.js'
 import { getUser, publishToken } from '../lib/session.js'
+import { readProof, proofProblem } from '../../src/lib/proof.js'
 import { webAddress } from '../../src/lib/url.js'
 
 export const config = { path: '/api/site-editor' }
@@ -67,15 +69,16 @@ async function open(req, url) {
   const cities = citiesOf(files)
   // On a site of plain pages, every page in the repo is a page of the site.
   const own = cities?.mode === 'pages' ? Object.keys(files).filter((name) => /\.html$/.test(name)).map((name) => ({ path: `/${name}` })) : []
+  const pages = await pagesOf(site, live.text, own)
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
+    pages, proof: findProof(files, pages, cities), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null }) {
+function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
@@ -92,11 +95,25 @@ function readChanges({ edits = [], city = null, phones = [], words = [], colors 
   const pictures = photos.map(({ file = '', link = '', ref } = {}) => isText(file, 400) && isText(link, 2000) && Boolean(file) !== Boolean(link) && isText(ref, 100) ? { file, link, ref } : bad())
   let business = null
   if (nap) try { business = readNap(nap) } catch (error) { throw new SiteError(error.message) }
-  if (!business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business }
+  let shown = null
+  if (proof) {
+    try { shown = readProof(proof) } catch (error) { throw new SiteError(error.message) }
+    if (proofProblem(shown)) throw new SiteError(proofProblem(shown))
+    shown.brand = isText(proof.brand, 120) ? proof.brand.trim() : ''
+    shown.site = isText(proof.site, 120) ? proof.site : ''
+    shown.logo = /^\/(?!\/)[\w./-]{1,300}$/.test(proof.logo || '') ? proof.logo : ''
+    shown.sitePages = Array.isArray(proof.sitePages) ? proof.sitePages.filter((path) => isText(path, 300)).slice(0, 400) : []
+  }
+  if (!shown && !business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business, proof: shown }
 }
 
-const withPhotos = async (changes) => ({ ...changes, photos: await Promise.all(changes.photos.map(async ({ ref, ...place }) => ({ ...place, data: await readPhoto(ref) }))) })
+async function proofPhotos(proof) {
+  if (!proof) return null
+  const refs = [...new Set(proof.projects.flatMap((item) => [item.before, item.after]).filter((src) => src.startsWith('hq-photo:')))]
+  return { ...proof, photos: Object.fromEntries(await Promise.all(refs.map(async (ref) => [ref, await readPhoto(ref)]))) }
+}
+const withPhotos = async (changes) => ({ ...changes, proof: await proofPhotos(changes.proof), photos: await Promise.all(changes.photos.map(async ({ ref, ...place }) => ({ ...place, data: await readPhoto(ref) }))) })
 
 export default async (req) => {
   if (!getUser(req)) return json({ error: 'Sign in to HQ first.' }, 401)

@@ -186,12 +186,33 @@ function frameScript() {
       added.push(box)
     }
   }
+  // Reviews and jobs, where publishing puts them: in their old place, or above the footer.
+  const proofs = [...document.querySelectorAll('[data-hq-box=proof], [data-hq-proof]')].filter((node) => !node.parentElement.closest('[data-hq-box=proof]')).map((node) => [node, node.style.display])
+  let proofBox = null
+  let proofNow = ''
+  const showProof = (html) => {
+    if (html === proofNow) return
+    proofNow = html
+    proofs.forEach(([node, was]) => { node.style.display = html === null ? was : 'none' })
+    proofBox?.remove()
+    proofBox = null
+    if (!html) return
+    proofBox = document.createElement('div')
+    proofBox.innerHTML = html
+    const foot = [...document.querySelectorAll('footer')].filter((node) => !node.closest('article, blockquote, figure')).at(-1)
+    const spot = proofs[0]?.[0] || foot
+    if (spot) spot.before(proofBox)
+    else (document.querySelector('main') || document.body).append(proofBox)
+  }
+  addEventListener('input', (event) => event.target.closest('.hq-slide')?.style.setProperty('--at', `${event.target.value}%`))
   const tell = (data) => parent.postMessage({ siteEditor: true, ...data }, '*')
   document.querySelectorAll('hq-text').forEach((node) => first.set(node, node.textContent))
   addEventListener('message', (event) => {
     if (event.source !== parent || !event.data || !event.data.texts) return
-    const { texts, swaps, selected, jump, colors, photos, nap } = event.data
+    const { texts, swaps, selected, jump, colors, photos, nap, proof = null, showing } = event.data
     showNap(nap)
+    showProof(proof)
+    if (showing) (proofBox || proofs[0]?.[0])?.scrollIntoView({ block: 'center' })
     const swap = (text) => swaps.reduce((out, [from, to]) => out.split(from).join(to), text)
     for (const [node, text] of words) if (!node.parentElement?.closest('hq-text')) node.data = swap(text)
     for (const [node, text] of first) {
@@ -215,6 +236,7 @@ function frameScript() {
   })
   addEventListener('submit', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => {
+    if (event.target.closest('.hq-flip, .hq-slide')) return
     event.preventDefault()
     event.stopPropagation()
     const photo = event.target.closest('[data-hq-photo]')
