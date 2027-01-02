@@ -280,7 +280,7 @@ export function applyEdits(files, changes) {
 
 export function pageFile(files, path) {
   const clean = path.replace(/^\//, '')
-  return [clean, `${clean}index.html`, `${clean.replace(/\/$/, '')}.html`, `${clean}/index.html`].find((file) => /\.html?$/i.test(file) && files[file] !== undefined) || ''
+  return [clean, `${clean}index.html`, `${clean.replace(/\/$/, '')}.html`, `${clean}/index.html`, ...(clean ? [`public/${clean.replace(/\/$/, '')}/index.html`, `public/${clean.replace(/\/$/, '')}.html`, `public/${clean}`] : [])].find((file) => /\.html?$/i.test(file) && files[file] !== undefined) || ''
 }
 
 const textOf = (node) => node.nodeName === '#text' ? node.value : (node.childNodes || []).map(textOf).join('')

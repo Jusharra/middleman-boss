@@ -1,4 +1,4 @@
-import { draftProof, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
+import { draftProof, factsBlock, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
 import { webAddress } from './url.js'
 import { publishablePages } from './cityPages.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
@@ -449,8 +449,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const paragraphs = (text) => String(text).split(/\n\s*\n/).filter((part) => part.trim()).map((part) => `<p>${linked(part.trim())}</p>`).join('')
   const written = (localContent.sections || []).filter((item) => item.heading && item.text)
     .map((item) => `<section class="section"><h2>${escape(item.heading)}</h2>${paragraphs(item.text)}</section>`).join('')
-  const brandLines = page.id === 'contact' || page.id === 'thanks' ? [] : brandFacts(draft.brand)
-  const brandSection = brandLines.length && !page.locationId ? `<section class="section">${edit('brand', 'brand facts')}<h2>About ${escape(draft.name)}</h2><ul class="facts">${brandLines.map(([label, text]) => `<li><strong>${label}</strong> ${escape(text)}</li>`).join('')}</ul></section>` : ''
+  const brandSection = page.id === 'contact' || page.id === 'thanks' || page.locationId ? '' : factsBlock(draft.brand, { brand: draft.name, edit: edit('brand', 'brand facts') })
   const cityServiceLinks = cityServices.filter((item) => item.id !== page.id)
     .map((item) => link(item, `<h3>${escape(item.label)}</h3>`, 'class="service"')).join('')
   const cityLinks = cityServiceLinks || page.locationId ? `<section class="section"><h2>${page.locationId ? 'More' : 'Services'} in ${escape(place)}</h2><div class="links">${cityServiceLinks}${page.locationId && hub ? link(hub, `<h3>All services in ${escape(hub.city)}</h3>`, 'class="service"') : ''}</div></section>` : ''

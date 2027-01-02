@@ -5,6 +5,7 @@ import { addCityPages, findPageCities } from './siteCityPages.js'
 import { replacePhone, replaceWords } from './siteDetails.js'
 import { isPhoto, replacePhotos } from './siteImages.js'
 import { applyNap } from './siteNap.js'
+import { addPages } from './sitePages.js'
 import { applyProof } from './siteProof.js'
 import { applyEdits, isSource } from './siteSource.js'
 import { replaceColors } from './siteStyle.js'
@@ -41,6 +42,8 @@ export function unpack(archive) {
     if (/(?:^|\/)sync-airtable\.[a-z]+$/.test(name)) generated = true
     if (type !== '5' && isPhoto(name)) images.push(name)
     if (type !== '5' && size <= 400_000 && /\.(?:css|scss)$/i.test(name) && !/(?:^|\/)(?:node_modules|dist|build|\.[^/]+)\//.test(name)) styles[name] = body.toString('utf8')
+    // The list of pages for Google is text that new pages are added to.
+    if (type !== '5' && size <= 400_000 && /^(?:public\/)?sitemap\.xml$/.test(name)) styles[name] = body.toString('utf8')
     if (type !== '5' && isSource(name, size)) files[name] = body.toString('utf8')
   }
   // These sites rewrite data/ from Airtable on every build, so an edit there would be lost.
@@ -51,7 +54,7 @@ export function unpack(archive) {
 export const citiesOf = (files) => findCities(files) || findPageCities(files)
 
 // Works out every file that the approved changes touch, without saving anything.
-export function buildChanges(files, { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null }, { styles = {}, images = [] } = {}) {
+export function buildChanges(files, { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [], shell = null }, { styles = {}, images = [] } = {}) {
   const now = { ...files }
   const put = (part) => Object.assign(now, part)
   if (edits.length) put(applyEdits(files, edits))
@@ -64,8 +67,9 @@ export function buildChanges(files, { edits = [], city = null, phones = [], word
   if (nap) put(applyNap(now, nap))
   if (colors.length) put(replaceColors({ ...styles, ...now }, colors))
   if (photos.length) put(replacePhotos(now, images, photos))
+  if (made.length) put(addPages({ ...styles, ...now }, images, made, shell))
   // Last, because it can add photo files, and the steps above only read text.
-  if (proof) put(applyProof(now, images, proof, proof.sitePages))
+  if (proof) put(applyProof(now, images, proof, [...proof.sitePages, ...made.map((page) => page.path)]))
   return Object.fromEntries(Object.entries(now).filter(([file, text]) => text !== (files[file] ?? styles[file])))
 }
 
@@ -117,7 +121,7 @@ async function branchOf(call) {
 }
 
 export async function publish(token, repo, changes) {
-  const { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null } = changes
+  const { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [] } = changes
   const call = api(token, repo)
   const { branch, head } = await branchOf(call)
   const { files, ...rest } = await readRepo(repo, { ref: head })
@@ -132,8 +136,8 @@ export async function publish(token, repo, changes) {
     entries.push({ path, mode: '100644', type: 'blob', ...part })
   }
   const tree = await call('/git/trees', { base_tree: base.tree.sha, tree: entries })
-  const count = edits.length + phones.length + words.length + colors.length + photos.length + (nap ? 1 : 0) + (proof ? 1 : 0)
-  const what = [city && `Add ${city.name}`, count && `${city ? 'make' : 'Make'} ${count} ${count === 1 ? 'edit' : 'edits'}`].filter(Boolean).join(', ')
+  const count = edits.length + phones.length + words.length + colors.length + photos.length + (nap ? 1 : 0) + (proof && !made.length ? 1 : 0)
+  const what = [city && `Add ${city.name}`, made.length && `${city ? 'add' : 'Add'} ${made.length} new ${made.length === 1 ? 'page' : 'pages'}`, count && `${city || made.length ? 'make' : 'Make'} ${count} ${count === 1 ? 'edit' : 'edits'}`].filter(Boolean).join(', ')
   const commit = await call('/git/commits', { message: `${what}\n\n${MARK}`, tree: tree.sha, parents: [head] })
   // Not forced: if anything else landed in the meantime, GitHub refuses and nothing is overwritten.
   await call(`/git/refs/heads/${branch}`, { sha: commit.sha, force: false }, 'PATCH')

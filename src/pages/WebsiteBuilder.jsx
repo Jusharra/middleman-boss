@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, FileText, Laptop, Plus, Smartphone } from
 import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider } from '../components/WebsiteDrive'
+import { Blocks, Field, questionFields, sectionFields } from '../components/PageFields'
 import PhotoField from '../components/PhotoField'
 import { LookSelect, ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
 import { draftProof } from '../lib/proof'
@@ -46,27 +47,6 @@ function restoreDraft(niches) {
     nicheId: niche?.id || '', phone: sampleNumber, domain: 'columbia-water-heater.example',
   }, 'water-heater', 'columbia-water-heater-pilot')
 }
-
-function Field({ label, value, onChange, multiline = false, ...props }) {
-  const Control = multiline ? 'textarea' : 'input'
-  return <label>{label}<Control value={value} onChange={(event) => onChange(event.target.value)} {...props} /></label>
-}
-
-// Extra sections or questions on a page: a list of two-field blocks.
-function Blocks({ label, items = [], fields, onChange, max }) {
-  const [first, second] = fields
-  const set = (at, key, value) => onChange(items.map((item, index) => index === at ? { ...item, [key]: value } : item))
-  return <fieldset className="builder-service"><legend>{label}</legend>
-    {items.map((item, at) => <div className="builder-block" key={at}>
-      <Field label={`${first[1]} ${at + 1}`} value={item[first[0]] || ''} onChange={(value) => set(at, first[0], value)} maxLength={240} />
-      <Field label={`${second[1]} ${at + 1}`} value={item[second[0]] || ''} onChange={(value) => set(at, second[0], value)} multiline rows={3} maxLength={1500} />
-      <button type="button" className="builder-remove-location" onClick={() => onChange(items.filter((_, index) => index !== at))}>Remove</button>
-    </div>)}
-    {items.length < max && <button type="button" className="btn ghost" onClick={() => onChange([...items, { [first[0]]: '', [second[0]]: '' }])}>Add one</button>}
-  </fieldset>
-}
-const sectionFields = [['heading', 'Section heading'], ['text', 'Section text']]
-const questionFields = [['question', 'Question'], ['answer', 'Answer']]
 
 function PageOptions({ pages }) {
   return <>

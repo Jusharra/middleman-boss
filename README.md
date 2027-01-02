@@ -51,7 +51,12 @@ Campaigns has a "Build this site" button on each niche without a website. It ope
 
 ## Quick Edit
 
-Quick Edit has the builder's sections for websites that are already live. It reads the live page, finds each text, color and photo in the site's own files, and changes only those. Site style replaces a color wherever the site uses it. Photos & proof swaps a photo in its own file, or by address when the site only links to one. New photos wait in Netlify Blobs until you publish. It can't add a new service page or swap the layout of a built site.
+Quick Edit has the builder's sections for websites that are already live. It reads the live page, finds each text, color and photo in the site's own files, and changes only those. Site style replaces a color wherever the site uses it. Photos & proof swaps a photo in its own file, or by address when the site only links to one. New photos wait in Netlify Blobs until you publish. It can't swap the layout of a built site.
+
+- **New pages:** Services, Locations, Guides and Other pages each add pages to a live website. Write pages fills the empty ones, and a page goes live once every fact the writer used is ticked. Each new page is a finished HTML file with the live home page's own header, footer and styles (`netlify/lib/sitePages.js`), so it works on every kind of website. It is linked from the home page, and added to `sitemap.xml` when the site keeps one in its repo. HQ publishes up to 20 at a time. A new page keeps the header it was made with.
+- **Cities:** a site with a list of cities gets its own city pages, as before. Other sites get a new location page.
+- **Brand facts:** shown on the home page and used by the AI writer. Empty ones never show.
+- **SEO check:** reads the open page, live or new, with the builder's rules (`src/lib/seoCheck.js`).
 
 ## Campaign research
 
