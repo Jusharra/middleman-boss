@@ -10,6 +10,7 @@ import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore } from '../netlify/lib/siteStore.js'
 import { applyCopy, copyRequest, LAUNCH, launchCity, sampleCopy, unwrittenPages } from '../src/lib/cityPages.js'
 import { planFor, withIds } from '../src/lib/nichePlans.js'
+import { inboxFor } from '../src/lib/inbox.js'
 import { newDraft } from '../src/lib/siteGenerator.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
@@ -241,30 +242,43 @@ test('two tabs with the same draft cannot overwrite each other, and a photo that
 
 const emails = () => netlify.hooks.filter((hook) => hook.type === 'email').map((hook) => hook.data.email)
 
-test('requests go to the saved email, which never shows on the website', async () => {
-  await call(siteForms, '/api/site-forms', { action: 'email', email: 'owner@hq.example' })
-  const { version, requests } = await live()
-  assert.deepEqual(requests, { email: 'owner@hq.example', warning: '' })
-  assert.deepEqual(emails(), ['owner@hq.example'])
+test('each website sends its requests to the inbox of its own service, which never shows on the website', async () => {
+  const inbox = (id, Mailbox, Service) => ({ id: `rec${String(id).padStart(14, '0')}`, fields: { Mailbox, Service, Password: 'v1.locked', On: true } })
+  air.tables.Inboxes = [inbox(81, 'main@hq.example', 'Main business'), inbox(82, 'roadside@hq.example', 'Roadside Assistance'), inbox(83, 'plumbing@hq.example', 'Plumbing')]
+  // The niche is Water Heater, in the Plumbing trade.
+  const { version, requests, siteId } = await live()
+  assert.deepEqual(requests, { email: 'plumbing@hq.example', warning: '' })
+  assert.deepEqual(emails(), ['plumbing@hq.example'])
   assert.equal(netlify.hooks.length, 2)
-  assert.ok(!Object.values(netlify.online).join('').includes('owner@hq.example'))
-  // Publishing again adds nothing. A new address replaces the old one, and a refused one leaves it in place.
+  assert.ok(!Object.values(netlify.online).join('').includes('plumbing@hq.example'))
   await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })
   assert.equal(netlify.hooks.length, 2)
-  await call(siteForms, '/api/site-forms', { action: 'email', email: 'new@hq.example' })
+  // A new address replaces this website's old one and stays after the next publish. A refused one leaves it in place.
+  const set = (email, site = siteId) => call(siteForms, '/api/site-forms', { action: 'set', site, email })
+  await set('new@hq.example')
+  await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })
   assert.deepEqual(emails(), ['new@hq.example'])
   netlify.refuse = 'refused@hq.example'
-  const refused = await call(siteForms, '/api/site-forms', { action: 'email', email: 'refused@hq.example' })
-  assert.match(refused.data.warnings[0], /did not accept refused@hq\.example/)
+  assert.match((await set('refused@hq.example')).data.warning, /did not accept refused@hq\.example/)
   assert.deepEqual(emails(), ['new@hq.example'])
-  // One website can use its own address and show a different one to customers.
+  // Another website's address changes nothing here.
+  air.tables.Sites[0].fields['Netlify URL'] = 'https://applianceheros.netlify.app'
+  await set('heros@hq.example', ids.site)
+  assert.deepEqual(emails(), ['new@hq.example', 'heros@hq.example'])
+  await set('', ids.site)
+  assert.deepEqual(emails(), ['new@hq.example'])
   const own = await save({ ...written(), requestEmail: 'blast@hq.example', publicEmail: 'hello@coastal.example' }, version)
   await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version: own })
   assert.deepEqual(emails(), ['blast@hq.example'])
   assert.match(netlify.online['/index.html'], /mailto:hello@coastal\.example/)
   assert.ok(!Object.values(netlify.online).join('').includes('blast@hq.example'))
-  await call(siteForms, '/api/site-forms', { action: 'email', email: 'other@hq.example' })
-  assert.deepEqual(emails(), ['blast@hq.example'])
+})
+
+test('a website without a matching inbox is never given another service\'s email', () => {
+  const inboxes = [{ service: 'Main business', mailbox: 'main' }, { service: 'Lux Connoisseurs', mailbox: 'lux' }, { service: 'Drywall Repair', mailbox: 'wall' }]
+  assert.equal(inboxFor({ name: 'Lux Connoisseurs' }, inboxes).mailbox, 'lux')
+  assert.equal(inboxFor({ name: 'Wall Doctor TX', niches: [{ name: 'Drywall Repair' }] }, inboxes).mailbox, 'wall')
+  assert.equal(inboxFor({ name: 'Porta Potty', niches: [{ name: 'Porta Potty', category: 'Portable Toilets' }] }, inboxes), null)
 })
 
 test('each request becomes one new lead, also from older websites, and only Netlify can send them', async () => {
@@ -286,14 +300,14 @@ test('each request becomes one new lead, also from older websites, and only Netl
   const before = (await call(siteForms, '/api/site-forms')).data.sites
   assert.deepEqual(before.map((site) => site.on), [false, true])
   assert.equal(before[0].requests, 3)
-  assert.equal((await call(siteForms, '/api/site-forms', { action: 'on', site: ids.site })).status, 200)
+  assert.equal((await call(siteForms, '/api/site-forms', { action: 'set', site: ids.site, email: '' })).status, 200)
   assert.equal((await call(siteForms, '/api/site-forms')).data.sites[0].on, true)
   const old = netlify.hooks.find((hook) => hook.site_id === oldId).data.url
   await send(old, { id: 'bbbbbbbbbbbbbbbbbbbbbbbb', site_url: 'https://applianceheros.netlify.app', data: { Name: 'Bo', Phone: '5595550100', City: 'Fresno, CA', Details: 'Flat tire', 'Tire Size': '205/55R16', 'bot-field': '' } })
   const second = air.tables.Opportunities.at(-1).fields
   assert.equal(second['Contact Name'], 'Bo')
   assert.equal(second.Notes, 'City: Fresno, CA\nRequest from Appliance Heros\nTire Size: 205/55R16\n\nFlat tire')
-  assert.equal((await call(siteForms, '/api/site-forms', { action: 'on', site: ids.site }, { cookie: '' })).status, 401)
+  assert.equal((await call(siteForms, '/api/site-forms', { action: 'set', site: ids.site, email: '' }, { cookie: '' })).status, 401)
 })
 
 test('a lead that could not be saved can be sent again', async () => {

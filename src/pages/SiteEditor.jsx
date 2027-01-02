@@ -4,15 +4,21 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import WebsiteForm from '../components/WebsiteForm'
 import SiteCityPanel from '../components/SiteCityPanel'
-import SiteDetailsPanel from '../components/SiteDetailsPanel'
+import { SiteRequest } from '../components/WebsiteRequests'
+import SiteDetailsPanel, { SiteNap, SitePhones } from '../components/SiteDetailsPanel'
+import { SiteColors, SitePhotos } from '../components/SiteLookPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
-import { cityPage, cityProblems, citySwaps, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, pageName, prettyPhone, samePhone, sectionOf, shown } from '../lib/siteEditor'
+import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
 
-const sections = [['text', 'Page text'], ['search', 'Title & description'], ['details', 'Business details'], ['locations', 'Locations'], ['changes', 'Changes']]
-const empty = { edits: {}, city: null, phones: {}, words: [] }
+// The same sections as the Website Builder, plus what only a live site has.
+const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['content', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['calls', 'Calls & quotes'], ['search', 'Title & description'], ['changes', 'Changes']]
+const withText = ['homepage', 'content', 'faq', 'proof', 'calls', 'search']
+const hints = { search: 'The title and description Google can show for this page.', faq: 'Questions and answers on this page.', proof: 'Reviews and projects on this page.', calls: 'Buttons and form words on this page.' }
+const none = { search: 'This page’s title and description are made by the site’s code, so they can’t be changed here.', faq: 'HQ found no questions on this page. Pick another page above.', proof: 'HQ found no reviews or projects on this page.', calls: 'HQ found no button or form words on this page that can be changed.' }
+const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -47,7 +53,7 @@ function Editor({ siteId }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(() => ({ connected: 'GitHub is connected. You can publish now.', failed: 'GitHub was not connected. Use the same GitHub account you signed in to HQ with.' })[params.get('github')] || '')
-  const [section, setSection] = useState(() => params.get('github') ? 'changes' : 'text')
+  const [section, setSection] = useState(() => params.get('github') ? 'changes' : path === '/' ? 'homepage' : 'content')
   const [picked, setPicked] = useState('')
   const [device, setDevice] = useState('desktop')
   const [asCity, setAsCity] = useState(false)
@@ -60,10 +66,17 @@ function Editor({ siteId }) {
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
   const [words, setWords] = useState('')
-  const { edits, city, phones, words: swaps } = work
+  const { edits, city, phones, words: swaps, colors, photos, nap } = work
+  // The new photos themselves are kept by HQ. This tab only holds copies to show.
+  const [shots, setShots] = useState({})
+  const [pickedPhoto, setPickedPhoto] = useState('')
 
   useEffect(() => { local.set(storageKey, JSON.stringify(work)) }, [storageKey, work])
   useEffect(() => { if (params.get('github')) setParams({}, { replace: true }) }, [params, setParams])
+
+  useEffect(() => {
+    for (const [id, { ref }] of Object.entries(readWork(storageKey).photos)) ask(`/api/site-drafts?photo=${encodeURIComponent(ref)}`).then(({ data }) => setShots((old) => ({ [id]: data, ...old })), () => {})
+  }, [storageKey])
 
   useEffect(() => {
     if (!website || demoMode) return
@@ -89,13 +102,19 @@ function Editor({ siteId }) {
       if (event.data.kind === 'pick') {
         setPicked(event.data.id)
         setNotice('')
-        setSection('text')
+        setSection((old) => withText.includes(old) && old !== 'search' ? old : 'content')
+      }
+      if (event.data.kind === 'photo') {
+        setPickedPhoto(event.data.id)
+        setNotice('')
+        setSection('proof')
       }
       // Words the site fills in by itself, such as a number or a city, are changed for the whole site.
       if (event.data.kind === 'locked' && event.data.text) {
         setNotice('')
-        setWords(/\d{3}\D{0,3}\d{4}/.test(event.data.text) ? '' : event.data.text)
-        setSection('details')
+        const phone = /\d{3}\D{0,3}\d{4}/.test(event.data.text)
+        setWords(phone ? '' : event.data.text)
+        setSection(phone ? 'calls' : 'details')
       }
     }
     window.addEventListener('message', receive)
@@ -111,25 +130,50 @@ function Editor({ siteId }) {
       if (fromCity && city.values[fromCity.id]) texts[field.id] = city.values[fromCity.id]
       else if (edits[editKey(field)]) texts[field.id] = shown(edits[editKey(field)].value, field)
     }
-    const all = [...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current }, '*')
+    const now = napOf(page, { nap, phones, words: swaps }, '')
+    const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, phones, swaps, picked, showCity])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap])
 
-  useEffect(() => { if (picked) document.getElementById(`field-${picked}`)?.focus() }, [picked, section])
+  useEffect(() => {
+    if (!picked || !page) return
+    const field = page.fields.find((item) => item.id === picked)
+    // Words outside this section open in Page content, where every text is.
+    if (field && withText.includes(section) && !inSection(field, section)) setSection('content')
+    else document.getElementById(`field-${picked}`)?.focus()
+  }, [picked, section, page])
+  useEffect(() => { if (pickedPhoto && section === 'proof') document.getElementById(`photo-${pickedPhoto}`)?.scrollIntoView({ block: 'nearest' }) }, [pickedPhoto, section])
 
   if (!website) return <div className="card"><p>Website not found.</p><Link className="link" to="/websites">Back to Websites</Link></div>
 
-  const fields = page?.fields.filter((field) => sectionOf(field) === section) || []
+  const fields = page?.fields.filter((field) => inSection(field, section)) || []
   const changed = Object.entries(edits)
   const numbers = Object.entries(phones)
-  const problems = [...changed.map(([, edit]) => editProblem(edit)).filter(Boolean), ...numbers.filter(([, item]) => !goodPhone(item.to))]
-  const count = changed.length + numbers.length + swaps.length
+  const business = page && napOf(page, work, website.name)
+  const napWrong = nap && business ? napProblem(business, page) : ''
+  const problems = [napWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
+  const paints = Object.entries(colors)
+  const pictures = Object.entries(photos)
+  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0)
   const total = count + (city?.approved ? 1 : 0)
   const setPhone = (phone, to) => setWork((old) => {
     const { [phone.key]: gone, ...rest } = old.phones
     return { ...old, phones: to === null || samePhone(to) === phone.digits ? rest : { ...rest, [phone.key]: { from: phone.digits, city: phone.city, label: phone.label, shown: phone.shown, to } } }
   })
+  const setColor = (from, to) => setWork((old) => { const { [from]: gone, ...rest } = old.colors; return { ...old, colors: to === from ? rest : { ...rest, [from]: to } } })
+  const setPhoto = ({ id, file = '', link = '' }, next, data) => {
+    setWork((old) => { const { [id]: gone, ...rest } = old.photos; return { ...old, photos: next ? { ...rest, [id]: { file, link, ...next } } : rest } })
+    setShots((old) => { const { [id]: gone, ...rest } = old; return data ? { ...rest, [id]: data } : rest })
+  }
+  // Typing the old words back is no change at all.
+  const setNap = (part) => setWork((old) => {
+    const next = { ...old.nap, ...part }
+    for (const key of Object.keys(next)) if (next[key] === (key === 'name' ? website.name : page.nap[key])) delete next[key]
+    return { ...old, nap: Object.keys(next).length ? next : null }
+  })
+  // Each section opens where its words are: Homepage on the home page, the rest on the page you have open.
+  const openSection = (id) => { setPicked(''); setPickedPhoto(''); setSection(id); if (id === 'homepage') { setAsCity(false); setPath('/') } }
   const setSwaps = (list) => setWork((old) => ({ ...old, words: list }))
   const setCity = (update) => setWork((old) => ({ ...old, city: typeof update === 'function' ? update(old.city) : update }))
   const edit = (field, value) => setWork((old) => {
@@ -147,11 +191,13 @@ function Editor({ siteId }) {
       await ask('/api/site-editor', action === 'undo' ? { action, site: siteId } : {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
         phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
+        colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })), nap: nap ? business : null,
         city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, areas: city.areas, values: city.values, confirmed: city.confirmed } : null,
       })
       if (action === 'publish') {
         setWork((old) => ({ ...empty, city: old.city?.approved ? null : old.city }))
         setAsCity(false)
+        setShots({})
       }
       setNotice(action === 'undo' ? 'Undone. Your site is rebuilding, which usually takes a minute or two.' : 'Published. Your site is rebuilding, which usually takes a minute or two. Reload this page after that to keep editing.')
     } catch (failure) {
@@ -178,7 +224,7 @@ function Editor({ siteId }) {
       {page && <>
         <div className="builder-toolbar card">
           <div><h3>{pageName(page.path)}</h3><p className="muted">{loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
-          <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => setPath(event.target.value)}>
+          <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => { const next = event.target.value; setPath(next); if (section === 'homepage' && next !== '/') setSection('content') }}>
             {!page.pages.includes(path) && <option value={path}>{pageName(path)}</option>}
             {page.pages.map((item) => <option key={item} value={item}>{pageName(item)}</option>)}
           </select></label>
@@ -190,11 +236,24 @@ function Editor({ siteId }) {
         </div>
         <div className="builder-workspace">
           <aside className="card builder-fields"><nav aria-label="Edit website sections">
-            {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{label}{id === 'changes' && total ? ` (${total})` : ''}</button>)}
+            {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => openSection(id)}>{label}{id === 'changes' && total ? ` (${total})` : ''}</button>)}
           </nav><div className="form builder-form">
-            {['text', 'search'].includes(section) && <>
-              {section === 'search' && <p className="muted">The title and description Google can show for this page.</p>}
-              {!fields.length && <p className="muted">{section === 'search' ? 'This page’s title and description are made by the site’s code, so they can’t be changed here.' : 'This page has no text that can be changed here.'}</p>}
+            {section === 'style' && <SiteColors colors={page.colors} changes={colors} setColor={setColor} />}
+            {section === 'services' && <>
+              <p className="muted">Open a service to change its page.</p>
+              <ul className="builder-location-list">{servicePages(page.pages, page.cities).slice(0, 80).map((item) => <li key={item}>
+                <button className="btn ghost" aria-pressed={path === item} onClick={() => { setAsCity(false); setPath(item); setSection('content') }}>{pageName(item.replace(/^\/services?\//i, '/'))}</button>
+              </li>)}</ul>
+              {!servicePages(page.pages, page.cities).length && <p className="muted">This site has no separate service pages. Its services are in the words on the Homepage.</p>}
+            </>}
+            {section === 'proof' && <>
+              <p className="muted">Photos on this page. A new photo replaces the old one everywhere the site uses it.</p>
+              <SitePhotos images={page.images.filter((image) => !image.top)} photos={photos} shown={shots} setPhoto={setPhoto} picked={pickedPhoto} empty="HQ found no photo on this page that can be replaced." />
+            </>}
+            {section === 'calls' && <SitePhones page={page} phones={phones} setPhone={setPhone} />}
+            {withText.includes(section) && <>
+              {hints[section] && <p className="muted">{hints[section]}</p>}
+              {!fields.length && <p className="muted">{none[section] || 'This page has no text that can be changed here.'}</p>}
               {fields.map((field) => {
                 const change = edits[editKey(field)]
                 const value = change?.value ?? field.text
@@ -209,8 +268,14 @@ function Editor({ siteId }) {
                 </div>
               })}
             </>}
-            {section === 'details' && <SiteDetailsPanel page={page} phones={phones} setPhone={setPhone} words={swaps} setWords={setSwaps} picked={words}
+            {section === 'details' && <SiteNap website={website} page={page} value={business} problem={napWrong} setNap={setNap} phones={phones} setPhone={setPhone} words={swaps} setWords={setSwaps} />}
+            {section === 'details' && <SiteRequest siteId={siteId} />}
+            {section === 'details' && <SiteDetailsPanel page={page} words={swaps} setWords={setSwaps} picked={words}
               check={(from, to) => ask('/api/site-editor', { action: 'count', site: siteId, from, to })} />}
+            {section === 'details' && <section className="builder-service"><h4>Logo and menu pictures</h4>
+              <SitePhotos images={page.images.filter((image) => image.top)} photos={photos} shown={shots} setPhoto={setPhoto} picked={pickedPhoto} empty="HQ found no logo picture at the top of this page. It may be plain words or a drawing in the code." />
+              <button type="button" className="builder-jump" onClick={() => setSection('calls')}>Phone numbers are in Calls & quotes</button>
+            </section>}
             {section === 'locations' && (page.cities
               ? <SiteCityPanel site={website.name} cities={page.cities} city={city} setCity={setCity} ask={(body) => ask('/api/site-editor', body)} openCity={showCity ? '' : page.cities.cities.find((item) => page.path.split('/').includes(item.slug))?.slug}
                 onOpen={(slug) => { setAsCity(false); setPath(cityPage(page.pages, slug)) }}
@@ -235,6 +300,19 @@ function Editor({ siteId }) {
               {swaps.map((item) => <div className="builder-change" key={item.from}>
                 <strong>Everywhere, {item.count} {item.count === 1 ? 'place' : 'places'}</strong><p><del>{item.from}</del></p><p>{item.to}</p>
                 <button className="btn ghost" onClick={() => setSwaps(swaps.filter((other) => other !== item))}>Discard</button>
+              </div>)}
+              {nap && <div className="builder-change">
+                <strong>Name, address, phone and email</strong><p>{[business.name, business.address, business.phone, business.email].filter(Boolean).join(', ')}</p>
+                {napWrong && <small className="err">{napWrong}</small>}
+                <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, nap: null }))}>Discard</button>
+              </div>}
+              {paints.map(([from, to]) => <div className="builder-change" key={from}>
+                <strong>Color</strong><p><span className="builder-swatch" style={{ background: from }} /> {from} to <span className="builder-swatch" style={{ background: to }} /> {to}</p>
+                <button className="btn ghost" onClick={() => setColor(from, from)}>Discard</button>
+              </div>)}
+              {pictures.map(([id, item]) => <div className="builder-change" key={id}>
+                <strong>New photo</strong><p>{item.name}</p>
+                <button className="btn ghost" onClick={() => setPhoto({ id }, null)}>Discard</button>
               </div>)}
               {city && <div className="builder-change">
                 <p><strong>{city.approved ? `New city: ${city.name}, ${city.state}` : `${city.name}, ${city.state} is not approved yet`}</strong></p>

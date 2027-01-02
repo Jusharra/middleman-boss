@@ -3,7 +3,10 @@ import { gunzipSync } from 'node:zlib'
 import { addCity, findCities } from './siteCities.js'
 import { addCityPages, findPageCities } from './siteCityPages.js'
 import { replacePhone, replaceWords } from './siteDetails.js'
+import { isPhoto, replacePhotos } from './siteImages.js'
+import { applyNap } from './siteNap.js'
 import { applyEdits, isSource } from './siteSource.js'
+import { replaceColors } from './siteStyle.js'
 
 const MARK = 'Saved from HQ'
 const UNDO = 'Undone from HQ'
@@ -17,6 +20,8 @@ const pax = (buffer, key) => new RegExp(`(?:^|\\n)\\d+ ${key}=([^\\n]*)`).exec(b
 export function unpack(archive) {
   const tar = gunzipSync(archive, { maxOutputLength: 250_000_000 })
   const files = {}
+  const styles = {}
+  const images = []
   let commit = ''
   let longName = ''
   let generated = false
@@ -33,17 +38,19 @@ export function unpack(archive) {
     const name = (longName || (prefix ? `${prefix}/` : '') + clean(head.subarray(0, 100))).replace(/^[^/]+\//, '')
     longName = ''
     if (/(?:^|\/)sync-airtable\.[a-z]+$/.test(name)) generated = true
+    if (type !== '5' && isPhoto(name)) images.push(name)
+    if (type !== '5' && size <= 400_000 && /\.(?:css|scss)$/i.test(name) && !/(?:^|\/)(?:node_modules|dist|build|\.[^/]+)\//.test(name)) styles[name] = body.toString('utf8')
     if (type !== '5' && isSource(name, size)) files[name] = body.toString('utf8')
   }
   // These sites rewrite data/ from Airtable on every build, so an edit there would be lost.
   if (generated) for (const name of Object.keys(files)) if (name.startsWith('data/')) delete files[name]
-  return { files, commit }
+  return { files, styles, images, commit }
 }
 
 export const citiesOf = (files) => findCities(files) || findPageCities(files)
 
 // Works out every file that the approved changes touch, without saving anything.
-export function buildChanges(files, { edits = [], city = null, phones = [], words = [] }) {
+export function buildChanges(files, { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null }, { styles = {}, images = [] } = {}) {
   const now = { ...files }
   const put = (part) => Object.assign(now, part)
   if (edits.length) put(applyEdits(files, edits))
@@ -53,7 +60,10 @@ export function buildChanges(files, { edits = [], city = null, phones = [], word
   }
   for (const phone of phones) put(replacePhone(now, phone, citiesOf(now)))
   for (const change of words) put(replaceWords(now, change))
-  return Object.fromEntries(Object.entries(now).filter(([file, text]) => text !== files[file]))
+  if (nap) put(applyNap(now, nap))
+  if (colors.length) put(replaceColors({ ...styles, ...now }, colors))
+  if (photos.length) put(replacePhotos(now, images, photos))
+  return Object.fromEntries(Object.entries(now).filter(([file, text]) => text !== (files[file] ?? styles[file])))
 }
 
 const cache = new Map()
@@ -104,16 +114,22 @@ async function branchOf(call) {
 }
 
 export async function publish(token, repo, changes) {
-  const { edits = [], city = null, phones = [], words = [] } = changes
+  const { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null } = changes
   const call = api(token, repo)
   const { branch, head } = await branchOf(call)
-  const { files } = await readRepo(repo, { ref: head })
+  const { files, ...rest } = await readRepo(repo, { ref: head })
   let changed
-  try { changed = buildChanges(files, changes) } catch (error) { throw new SiteError(error.message) }
+  try { changed = buildChanges(files, changes, rest) } catch (error) { throw new SiteError(error.message) }
   if (!Object.keys(changed).length) throw new SiteError('These changes are already on the site.')
   const base = await call(`/git/commits/${head}`)
-  const tree = await call('/git/trees', { base_tree: base.tree.sha, tree: Object.entries(changed).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) })
-  const count = edits.length + phones.length + words.length
+  const entries = []
+  for (const [path, content] of Object.entries(changed)) {
+    // Photos go up by themselves first, because a tree can only hold text.
+    const part = typeof content === 'string' ? { content } : { sha: (await call('/git/blobs', { content: content.base64, encoding: 'base64' })).sha }
+    entries.push({ path, mode: '100644', type: 'blob', ...part })
+  }
+  const tree = await call('/git/trees', { base_tree: base.tree.sha, tree: entries })
+  const count = edits.length + phones.length + words.length + colors.length + photos.length + (nap ? 1 : 0)
   const what = [city && `Add ${city.name}`, count && `${city ? 'make' : 'Make'} ${count} ${count === 1 ? 'edit' : 'edits'}`].filter(Boolean).join(', ')
   const commit = await call('/git/commits', { message: `${what}\n\n${MARK}`, tree: tree.sha, parents: [head] })
   // Not forced: if anything else landed in the meantime, GitHub refuses and nothing is overwritten.

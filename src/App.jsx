@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
+import { ResearchProvider } from './lib/researchRunner'
 import Layout from './components/Layout'
 import { GoogleDriveConnectionProvider } from './components/GoogleDriveConnection'
 import Login from './pages/Login'
@@ -25,6 +26,7 @@ import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
 const WebsiteBuilder = lazy(() => import('./pages/WebsiteBuilder'))
+const CampaignResearch = lazy(() => import('./pages/CampaignResearch'))
 const SiteEditor = lazy(() => import('./pages/SiteEditor'))
 
 function Gate() {
@@ -33,6 +35,7 @@ function Gate() {
   if (!user) return <Login />
   return (
     <DataProvider>
+      <ResearchProvider>
       <GoogleDriveConnectionProvider>
       <Routes>
         <Route element={<Layout />}>
@@ -50,6 +53,7 @@ function Gate() {
           <Route path="buy" element={<BuyNumber />} />
           <Route path="calculator" element={<Calculator />} />
           <Route path="campaigns" element={<Campaigns />} />
+          <Route path="campaigns/:nicheId" element={<Suspense fallback={<p className="muted">Opening research…</p>}><CampaignResearch /></Suspense>} />
           <Route path="clients" element={<Clients />} />
           <Route path="outreach" element={<Outreach />} />
           <Route path="partners" element={<Partners />} />
@@ -60,6 +64,7 @@ function Gate() {
         </Route>
       </Routes>
       </GoogleDriveConnectionProvider>
+      </ResearchProvider>
     </DataProvider>
   )
 }

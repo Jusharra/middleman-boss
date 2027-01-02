@@ -2,9 +2,10 @@
 import { create, list, update } from './airtable.js'
 import { seal, unseal } from './secret.js'
 import { deployFiles, netlifyApi, packImages } from './sitePreview.js'
+import { isPhoto } from './siteImages.js'
 import { buildChanges, SiteError } from './siteRepo.js'
-import { allowForms, connectForms, isEmail } from './siteForms.js'
-import { draftRow, readLiveFiles, setRow, writeLiveFiles } from './siteStore.js'
+import { allowForms, connectForms, isEmail, matchedEmail } from './siteForms.js'
+import { draftRow, readForms, readLiveFiles, setRow, writeLiveFiles } from './siteStore.js'
 import { generatedSiteFiles, slugify } from '../../src/lib/siteGenerator.js'
 import { launchCheck } from '../../src/lib/cityPages.js'
 import { webAddress } from '../../src/lib/url.js'
@@ -37,6 +38,7 @@ const problem = (error) => {
 const packed = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path, typeof value === 'string' ? value : { base64: Buffer.from(value).toString('base64') }]))
 const unpacked = (files) => Object.fromEntries(Object.entries(files).map(([path, value]) => [path, typeof value === 'string' ? value : Buffer.from(value.base64, 'base64')]))
 const textFiles = (files) => Object.fromEntries(Object.entries(files).filter(([, value]) => typeof value === 'string'))
+const photoFiles = (files) => Object.keys(files).filter((file) => typeof files[file] !== 'string' && isPhoto(file))
 
 // The copy is saved only after Netlify has every file, so it always matches what is online.
 async function goLive(netlify, netlifyId, files, by, title, canUndo = true) {
@@ -90,7 +92,8 @@ export async function publishDraft(draft, { origin, replace = false }) {
     if (niche && !niche.fields.Site?.length) await update('Niches', niche.id, { Site: [siteId] })
   }
   // The site is online by now, so a problem here is reported and can be fixed by publishing again.
-  const requests = await connectForms(netlify, netlifyId, { origin, own: isEmail(draft.requestEmail?.trim()) ? draft.requestEmail.trim() : '' }).catch((error) => {
+  const own = draft.requestEmail?.trim()
+  const requests = await (async () => connectForms(netlify, netlifyId, { origin, email: isEmail(own) ? own : (await readForms(netlifyId))?.email || await matchedEmail({ name: draft.name, nicheIds: [draft.nicheId] }) }))().catch((error) => {
     console.error('form setup failed', error.status || '', error.message)
     return { email: '', warning: 'The site is going online, but HQ could not set up where its requests go. Publish again in a minute.' }
   })
@@ -106,13 +109,13 @@ export async function deployState(id) {
 // Quick Edit for a website that lives only at Netlify.
 export async function readHosted(netlifyId) {
   const now = await readLiveFiles(netlifyId)
-  return now && { files: textFiles(now.files) }
+  return now && { files: textFiles(now.files), images: photoFiles(now.files) }
 }
 
 export async function publishHosted(netlifyId, changes) {
   const now = await readLiveFiles(netlifyId)
   let changed
-  try { changed = buildChanges(textFiles(now.files), changes) } catch (error) { throw new SiteError(error.message) }
+  try { changed = buildChanges(textFiles(now.files), changes, { images: photoFiles(now.files) }) } catch (error) { throw new SiteError(error.message) }
   if (!Object.keys(changed).length) throw new SiteError('These changes are already on the site.')
   return { deploy: await goLive(await client(), netlifyId, { ...now.files, ...changed }, 'quick-edit', 'HQ: Quick Edit') }
 }

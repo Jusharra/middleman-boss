@@ -2,7 +2,40 @@
 const HOLE = /\$?\{[^{}<>]*\}/g
 export const WRITE_BATCH = 12
 export const editKey = (field) => field.places.map(({ file, start }) => `${file}:${start}`).join('|')
-export const sectionOf = (field) => ['title', 'description'].includes(field.kind) ? 'search' : 'text'
+// Which texts a section shows. Homepage and Page content show every text on the page.
+export const inSection = (field, section) => {
+  const search = ['title', 'description'].includes(field.kind)
+  if (section === 'search') return search
+  return !search && (['homepage', 'content'].includes(section) || field.zone === { faq: 'faq', proof: 'proof', calls: 'calls' }[section])
+}
+
+const PLAIN_PAGE = /^(?:about|contact|privacy|terms|thank|blog|news|faq|reviews?|gallery|quote|404|locations?|areas?|cities|service-areas?)/i
+// Service pages: the ones in a services folder, or else every page that is not a city or a page every site has.
+export function servicePages(pages, cities) {
+  const places = new Set([...(cities?.cities || []).map((item) => item.slug), cities?.model?.slug].filter(Boolean))
+  const mine = pages.filter((path) => path !== '/' && !path.split('/').some((part) => places.has(part)))
+  const filed = mine.filter((path) => /(?:^|\/)services?\/[^/]/i.test(path))
+  return filed.length ? filed : mine.filter((path) => !PLAIN_PAGE.test(path.slice(1)))
+}
+
+const channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+export const colorPairs = (colors) => Object.entries(colors).map(([from, to]) => [channels(from), channels(to)])
+
+// Makes a chosen photo small enough for the web, in the format the site's file already has.
+export async function webPhoto(file, mime) {
+  if (!/^image\/(?:png|jpeg|webp)$/.test(file?.type || '')) throw new Error('Choose a PNG, JPEG or WebP photo.')
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('HQ could not read this photo. Choose another one.') })
+  for (const [size, quality] of [[1600, 0.85], [1200, 0.8], [900, 0.75], [600, 0.7]]) {
+    const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height))
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(bitmap.width * scale)), height: Math.max(1, Math.round(bitmap.height * scale)) })
+    const draw = canvas.getContext('2d')
+    if (mime === 'image/jpeg') { draw.fillStyle = '#fff'; draw.fillRect(0, 0, canvas.width, canvas.height) }
+    draw.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const data = canvas.toDataURL(mime, quality)
+    if (data.startsWith(`data:${mime};`) && data.length < 1_400_000) return data
+  }
+  throw new Error('This photo is too large for its place on the site. Choose a smaller one.')
+}
 
 // What visitors see: each filled-in part, such as {cityName}, is replaced by this page's own value.
 export function shown(value, field) {
@@ -67,6 +100,15 @@ export function citySwaps(cities, city) {
   return [...short, [model.name, city.name], [model.state && `, ${model.state}`, `, ${city.state}`], [model.name.toUpperCase(), city.name.toUpperCase()], phone].filter(([from]) => from)
 }
 
+// The business details as they will be once published, and what is still wrong with them.
+export function napOf(page, { nap, phones, words }, siteName) {
+  const main = page.phones.find((phone) => !phone.city)
+  const brand = page.names[0]?.name
+  return { name: (words.find((item) => item.from === brand)?.to ?? brand ?? nap?.name ?? siteName).trim(), phone: main ? phones[main.key]?.to ?? main.shown : nap?.phone ?? page.nap.phone, address: nap?.address ?? page.nap.address, email: nap?.email ?? page.nap.email }
+}
+export const napProblem = (nap, page) => !nap.name ? 'Add the business name.' : nap.phone && !goodPhone(nap.phone) ? 'Enter a 10-digit phone number.'
+  : page.nap.email && !nap.email.trim() ? 'The email can be changed but not removed here.' : nap.email.trim() && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(nap.email.trim()) ? 'Enter a full email address.' : ''
+
 // For showing changed numbers and words on the page being edited.
 export const detailSwaps = (page, details) => {
   const here = page.path.split('/')[1]
@@ -95,11 +137,61 @@ function frameScript() {
   const walker = () => document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   const words = []
   for (const walk = walker(); walk.nextNode();) words.push([walk.currentNode, walk.currentNode.data])
+  const shots = new Map()
+  const looks = new Map()
+  const PARTS = ['color', 'background-color', 'background-image', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'fill']
+  // Compares what the browser really shows, so it works however the site sets its colors.
+  const paint = (pairs) => {
+    if (!pairs.length && !looks.size) return
+    if (!looks.size) document.querySelectorAll('html, body, body *').forEach((node) => { const now = getComputedStyle(node); looks.set(node, PARTS.map((part) => [part, now.getPropertyValue(part), node.style.getPropertyValue(part)])) })
+    for (const [node, parts] of looks) for (const [part, was, own] of parts) {
+      const next = was.replace(/rgba?\((\d+), (\d+), (\d+)/g, (all, r, g, b) => {
+        const pair = pairs.find(([from]) => from[0] === +r && from[1] === +g && from[2] === +b)
+        return pair ? all.replace(/\d+, \d+, \d+/, pair[1].join(', ')) : all
+      })
+      if (next !== was) node.style.setProperty(part, next, 'important')
+      else if (own) node.style.setProperty(part, own)
+      else node.style.removeProperty(part)
+    }
+  }
+  // Shows the address and email where publishing puts them: the last footer, and the end of the Contact page.
+  const naps = new Map([...document.querySelectorAll('[data-hq-nap]')].map((node) => [node, node.cloneNode(true)]))
+  let added = []
+  const showNap = (nap) => {
+    added.forEach((node) => node.remove())
+    added = []
+    const make = (key, value, tag = 'span') => { const node = document.createElement(tag); node.dataset.nap = key; node.style.whiteSpace = 'pre-line'; node.textContent = value; return node }
+    for (const [node, was] of naps) {
+      for (const key of ['address', 'email']) {
+        const old = node.querySelector(`[data-nap=${key}]`)
+        const first = was.querySelector(`[data-nap=${key}]`)
+        const value = nap ? nap[key] : first ? null : ''
+        if (value === null) { if (old && old.dataset.changed) old.replaceWith(first.cloneNode(true)); continue }
+        if (!value) { if (old) { old.textContent = ''; old.dataset.changed = '1' } continue }
+        const next = make(key, value)
+        next.dataset.changed = '1'
+        if (old) old.replaceWith(next)
+        else if (key === 'address' || nap.newEmail) { const name = node.querySelector('[data-nap=name]'); next.style.display = 'block'; if (key === 'address' && name) name.after(next); else node.append(next) }
+      }
+    }
+    if (!nap || naps.size || (!nap.address && !nap.newEmail && !nap.newPhone)) return
+    const foot = [...document.querySelectorAll('footer')].filter((node) => !node.closest('article, blockquote, figure')).at(-1) || document.body
+    const main = nap.contact && /contact/i.test(nap.path) && (document.querySelector('main') || (foot !== document.body && foot.previousElementSibling))
+    for (const spot of [foot, main].filter(Boolean)) {
+      const box = document.createElement('address')
+      box.style.cssText = 'font-style:normal;line-height:1.6;padding:16px;text-align:center;flex-basis:100%;grid-column:1/-1;outline:2px solid #3fae74'
+      const parts = [make('name', nap.name, 'strong'), nap.address && make('address', nap.address), nap.phone && !spot.querySelector('a[href^="tel:"]') && make('phone', nap.phone), nap.email && !spot.querySelector('a[href^="mailto:"]') && make('email', nap.email)].filter(Boolean)
+      parts.forEach((node, index) => box.append(...(index ? [document.createElement('br')] : []), node))
+      spot.append(box)
+      added.push(box)
+    }
+  }
   const tell = (data) => parent.postMessage({ siteEditor: true, ...data }, '*')
   document.querySelectorAll('hq-text').forEach((node) => first.set(node, node.textContent))
   addEventListener('message', (event) => {
     if (event.source !== parent || !event.data || !event.data.texts) return
-    const { texts, swaps, selected, jump } = event.data
+    const { texts, swaps, selected, jump, colors, photos, nap } = event.data
+    showNap(nap)
     const swap = (text) => swaps.reduce((out, [from, to]) => out.split(from).join(to), text)
     for (const [node, text] of words) if (!node.parentElement?.closest('hq-text')) node.data = swap(text)
     for (const [node, text] of first) {
@@ -109,12 +201,24 @@ function frameScript() {
       node.toggleAttribute('data-edited', now !== text)
       node.toggleAttribute('data-on', node.dataset.id === selected)
     }
+    paint(colors)
+    document.querySelectorAll('[data-hq-photo]').forEach((node) => {
+      if (!shots.has(node)) shots.set(node, [node.getAttribute('src'), node.getAttribute('srcset')])
+      const [src, set] = shots.get(node)
+      const next = photos[node.dataset.hqPhoto]
+      node.setAttribute('src', next || src)
+      if (next || set === null) node.removeAttribute('srcset')
+      else node.setAttribute('srcset', set)
+      node.parentElement.tagName === 'PICTURE' && node.parentElement.querySelectorAll('source').forEach((item) => next && item.remove())
+    })
     if (jump) document.querySelector(`hq-text[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'center' })
   })
   addEventListener('submit', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => {
     event.preventDefault()
     event.stopPropagation()
+    const photo = event.target.closest('[data-hq-photo]')
+    if (photo) return tell({ kind: 'photo', id: photo.dataset.hqPhoto })
     const text = event.target.closest('hq-text') || (event.target.querySelectorAll('hq-text').length === 1 && event.target.querySelector('hq-text'))
     tell(text ? { kind: 'pick', id: text.dataset.id } : { kind: 'locked', text: event.target.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) })
   }, true)

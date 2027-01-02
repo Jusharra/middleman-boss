@@ -4,22 +4,26 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import { WebsiteDriveProvider, useWebsiteDrive } from '../components/WebsiteDrive'
 import WebsiteSitePreview from '../components/WebsiteSitePreview'
-import WebsiteCityPanel, { CityStatus } from '../components/WebsiteCityPanel'
-import WebsiteLaunchPanel, { PlanPages } from '../components/WebsiteLaunchPanel'
+import WebsiteCityPanel, { CityStatus, WriteEverything } from '../components/WebsiteCityPanel'
+import { ArticlesPanel, NameIdeas, SeoPanel } from '../components/WebsiteSeoPanel'
+import { RequestEmail } from '../components/WebsiteRequests'
+import WebsiteLaunchPanel, { PlanCities, PlanPages } from '../components/WebsiteLaunchPanel'
 import { useData } from '../lib/data'
+import { inboxFor } from '../lib/inbox'
 import { deleteBuilderDraft, readBuilderDraft, readBuilderDrafts, writeBuilderDraft } from '../lib/builderStorage'
-import { isHeldBack, launchCity, newCity, removeCity } from '../lib/cityPages'
+import { loadCities, nearby } from '../lib/cities'
+import { addTowns, isHeldBack, launchCity, LOCATION_TARGET, MAX_LOCATIONS, newCity, proofGaps, removeCity, removePage } from '../lib/cityPages'
 import { hqRequest, known, openFromHq, remember, saveToHq, unpack } from '../lib/draftSync'
-import { planFor, withIds } from '../lib/nichePlans'
+import { MAX_SERVICES, planFor, withIds } from '../lib/nichePlans'
 import { local } from '../lib/store'
 import { brandFields, cloneDraft, generatedPages, generatedSiteFiles, newDraft, pagePhone, palettes, renderGeneratedPage, slugify, suggestedTemplate, templatePhoto, templates, testAttribution } from '../lib/siteGenerator'
 import { webAddress } from '../lib/url'
 import './websiteBuilder.css'
 
 const storageKey = 'hq-website-builder-v1'
-const sections = [['launch', 'Launch'], ['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
+const sections = [['launch', 'Launch'], ['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage', 'Homepage'], ['style', 'Site style'], ['details', 'Business details'], ['services', 'Services'], ['locations', 'Locations'], ['articles', 'Guides'], ['extra', 'Other pages'], ['pageContent', 'Page content'], ['faq', 'FAQs'], ['seo', 'SEO check'], ['proof', 'Photos & proof'], ['tracking', 'Calls & quotes']]
 const templateCategories = ['All', 'Business', 'Layouts', 'Landing', 'Custom']
-const PAGE_TARGET = 20
+const MAX_EXTRA = 30
 const blankCity = { city: '', state: '', areas: '', notes: '', servicePages: false }
 const blank = { name: '', nicheId: '', city: '', state: '', keyword: '', domain: '', phone: '' }
 const sampleNumber = '(803) 555-0142'
@@ -93,17 +97,23 @@ function PageOptions({ pages }) {
     {pages.filter((item) => !item.group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     <optgroup label="Locations">{pages.filter((item) => item.group === 'location').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
     <optgroup label="Services">{pages.filter((item) => item.group === 'service').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
+    {pages.some((item) => item.group === 'article') && <optgroup label="Guides">{pages.filter((item) => item.group === 'article').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>}
+    {pages.some((item) => item.group === 'extra') && <optgroup label="Other pages">{pages.filter((item) => item.group === 'extra').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>}
     {pages.some((item) => item.group === 'city-service') && <optgroup label="City services">{pages.filter((item) => item.group === 'city-service').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>}
   </>
 }
 
 export default function WebsiteBuilder() {
-  const { niches } = useData()
+  const { niches, inboxes } = useData()
   const [params, setParams] = useSearchParams()
   const picked = niches.find((item) => item.id === params.get('niche'))
   const [draft, setDraft] = useState(() => restoreDraft(niches))
   const [setup, setSetup] = useState(() => !draft || !!picked)
-  const [brief, setBrief] = useState(() => picked ? { ...blank, nicheId: picked.id, keyword: picked.name } : blank)
+  const [brief, setBrief] = useState(() => picked ? { ...blank, nicheId: picked.id, keyword: params.get('keyword') || picked.name, city: params.get('city') || '', state: params.get('state') || '' } : blank)
+  // Towns chosen in Campaigns for this launch city.
+  const [chosen] = useState(() => params.get('towns') === null ? null : { city: params.get('city'), state: params.get('state'), towns: params.get('towns').split('|').filter(Boolean) })
+  const [newPage, setNewPage] = useState({ title: '', text: '' })
+  const [starting, setStarting] = useState(false)
   const [step, setStep] = useState(1)
   const [category, setCategory] = useState('All')
   const [templatePreview, setTemplatePreview] = useState(null)
@@ -303,9 +313,25 @@ export default function WebsiteBuilder() {
     setStep(2)
   }
 
-  function selectTemplate(template) {
+  // The towns picked in Campaigns, or else the biggest ones around the launch city. Without a match the site starts with one city.
+  async function townsFor({ city, state }) {
+    if (chosen && chosen.city === city && chosen.state === state) return chosen.towns.map((name) => ({ city: name, state }))
+    return loadCities().then((all) => nearby(all, { city, state }, LOCATION_TARGET - 1), () => [])
+  }
+
+  async function selectTemplate(template) {
+    if (starting) return
+    setStarting(true)
     const plan = planFor(brief.keyword) || planFor(niches.find((item) => item.id === brief.nicheId)?.name)
-    setDraft(newDraft(brief, template.id, globalThis.crypto.randomUUID(), plan && withIds(plan)))
+    const fresh = newDraft(brief, template.id, globalThis.crypto.randomUUID(), plan && withIds(plan))
+    const towns = await townsFor(fresh)
+    setDraft(addTowns(fresh, towns))
+    setStarting(false)
+    // What people search for, from the campaign, so the writer can answer it.
+    if (!demo && /^rec/.test(brief.nicheId)) hqRequest(`/api/campaign-research?niche=${brief.nicheId}`).then(({ research }) => {
+      const searches = [...new Set([...Object.values(research.checks).flatMap((item) => [...item.questions, ...item.related]), ...research.ideas])].slice(0, 30)
+      if (searches.length) setDraft((old) => old.id === fresh.id ? { ...old, searches } : old)
+    }, () => {})
     setParams({}, { replace: true })
     if (!demo) setHqState('saved')
     setHqError('')
@@ -374,7 +400,8 @@ export default function WebsiteBuilder() {
     setDraftError('')
     try {
       await writeBuilderDraft(draft)
-      const copy = cloneDraft(draft, next, crypto.randomUUID())
+      const fresh = cloneDraft(draft, next, crypto.randomUUID())
+      const copy = addTowns(fresh, await loadCities().then((all) => nearby(all, fresh, LOCATION_TARGET - 1), () => []))
       await writeBuilderDraft(copy)
       openDraft(copy)
       setCloneBrief(null)
@@ -389,6 +416,7 @@ export default function WebsiteBuilder() {
   const selections = [...niches].sort((a, b) => [a.industry, a.category, a.name].join(' ').localeCompare([b.industry, b.category, b.name].join(' ')))
   const niche = niches.find((item) => item.id === draft?.nicheId)
   const editable = { maxLength: 240 }
+  const ownInbox = (draft && inboxFor({ name: draft.name, niches: [niche] }, inboxes)?.mailbox) || ''
   const savedDrafts = [
     ...hqDrafts.map((row) => ({ ...row, inHq: true, draft: (draftList || []).find((item) => item.id === row.id) })),
     ...(draftList || []).filter((item) => !hqDrafts.some((row) => row.id === item.id)).map((item) => ({ id: item.id, name: item.name, place: `${item.city}, ${item.state}`, niche: item.keyword, status: demo ? 'Draft' : 'Only in this browser', draft: item })),
@@ -422,6 +450,7 @@ export default function WebsiteBuilder() {
             </select></label>
             <div className="builder-pair"><Field label="Launch city" value={brief.city} onChange={setBriefField('city')} maxLength={80} required /><Field label="State" value={brief.state} onChange={setBriefField('state')} maxLength={2} placeholder="OH" required /></div>
             <Field label="Primary service keyword" value={brief.keyword} onChange={setBriefField('keyword')} maxLength={120} required placeholder="Concrete repair" />
+            <NameIdeas brief={brief} onPick={({ name, domain }) => setBrief((old) => ({ ...old, name, domain }))} />
             <Field label="Domain (optional)" value={brief.domain} onChange={setBriefField('domain')} maxLength={250} placeholder="daytonconcrete.com" />
             {error && <p className="err" role="alert">{error}</p>}
             <button className="btn builder-icon-button">Continue <ArrowRight size={15} /></button>
@@ -440,8 +469,8 @@ export default function WebsiteBuilder() {
               </div>
               <h3>{template.name}</h3><p className="muted">{template.label}</p>
               <div className="row">
-                <button className="btn" onClick={() => selectTemplate(template)}>{template.id === 'blank' ? 'Start from scratch' : 'Choose this template'}</button>
-                {template.id !== 'blank' && <button className="btn ghost" onClick={() => setTemplatePreview(newDraft({ ...brief, phone: sampleNumber }, template.id, 'template-preview'))}>Preview template</button>}
+                <button className="btn" disabled={starting} onClick={() => selectTemplate(template)}>{template.id === 'blank' ? 'Start from scratch' : 'Choose this template'}</button>
+                {template.id !== 'blank' && <button className="btn ghost" onClick={() => setTemplatePreview(newDraft({ ...brief, phone: sampleNumber }, template.id, 'template-preview', planFor(brief.keyword) && withIds(planFor(brief.keyword))))}>Preview template</button>}
               </div>
               </article>
             })}
@@ -454,7 +483,7 @@ export default function WebsiteBuilder() {
         {storageError && <p className="err" role="status">{storageError}</p>}
         {draftError && !cloneBrief && <p className="err" role="alert">{draftError}</p>}
         <div className="builder-toolbar card">
-          <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location {locations.length === 1 ? 'page' : 'pages'}</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
+          <div><h3>{draft.name}</h3><p className="muted">{draft.services.length} service pages · {locations.length} location {locations.length === 1 ? 'page' : 'pages'} · {pages.length} pages in all</p><p className="muted">{niche?.name || draft.keyword} · {draft.city}, {draft.state}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Preview page" value={page.id} onChange={(event) => setPageId(event.target.value)}><PageOptions pages={pages} /></select></label>
           <div className="toggle builder-devices" aria-label="Preview device">
             <button aria-pressed={device === 'desktop'} className={device === 'desktop' ? 'on' : ''} onClick={() => setDevice('desktop')}><Laptop size={16} /> Desktop</button>
@@ -469,6 +498,7 @@ export default function WebsiteBuilder() {
             {sections.map(([id, label]) => <button key={id} aria-pressed={section === id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>{label}</button>)}
           </nav><div className="form builder-form">
             {section === 'launch' && <WebsiteLaunchPanel key={draft.id} draft={draft} setDraft={setDraft} niche={niche} go={go} saveNow={saveHq} conflict={hqState === 'conflict'} />}
+            {section === 'write' && <WriteEverything key={draft.id} draft={draft} setDraft={setDraft} onOpenCity={(id) => go('locations', id)} />}
             {section === 'write' && <WebsiteCityPanel key={`${draft.id}:launch`} draft={draft} setDraft={setDraft} location={launchCity(draft)} onOpenPage={(id, next) => go(next, id)} />}
             {section === 'brand' && <>
               <p className="muted">Only type what is true. The site shows these facts, and the AI writer uses them.</p>
@@ -495,16 +525,21 @@ export default function WebsiteBuilder() {
             {section === 'details' && <>
               <Field label="Brand name" value={draft.name} onChange={set('name')} maxLength={90} />
               <PhotoField label="Brand logo" assetKey="logo" value={draft.logo || ''} onChange={set('logo')} />
-              <Field label="Business address" value={draft.businessAddress || ''} onChange={set('businessAddress')} multiline rows={3} maxLength={240} placeholder="Street, suite, city, state and ZIP" />
+              <h4>NAP: name, address, phone</h4>
+              <p className="muted">Your brand name above, this address, phone and email show together in the footer of every page and on Contact. Write them the same way as on your Google listing.</p>
+              <Field label="Business address" value={draft.businessAddress || ''} onChange={(text) => setDraft((old) => ({ ...old, businessAddress: text, showAddress: old.businessAddress?.trim() ? old.showAddress : Boolean(text.trim()) }))} multiline rows={3} maxLength={240} placeholder="Street, suite, city, state and ZIP" />
               <label className="check"><input type="checkbox" checked={!!draft.showAddress} onChange={(event) => set('showAddress')(event.target.checked)} /> Show address on Contact and in the footer</label>
-              <p className="muted">The address is saved in this draft. Turn on public display only for an address you want customers to see.</p>
+              {draft.businessAddress?.trim() && !draft.showAddress && <p className="muted">Hidden now. Customers can't see this address.</p>}
               <Field label="Email customers can see (optional)" type="email" value={draft.publicEmail || ''} onChange={set('publicEmail')} maxLength={200} placeholder="Leave empty to show no email" />
+              {ownInbox && !draft.publicEmail?.trim() && <button type="button" className="btn ghost" onClick={() => set('publicEmail')(ownInbox)}>Show {ownInbox}</button>}
               <Field label="Default tracking number" value={draft.phone} onChange={set('phone')} maxLength={24} placeholder={sampleNumber} />
+              <RequestEmail key={draft.id} label="Where this site sends its requests" value={draft.requestEmail === ownInbox ? '' : draft.requestEmail || ''} match={ownInbox} onChange={(email) => set('requestEmail')(email || ownInbox)} />
+              <p className="muted">This is where quote requests land. It stays private. The email customers can see is the one above.</p>
               <button className="btn ghost" onClick={() => setPageId('contact')}>Preview Contact page</button>
             </>}
             {section === 'services' && <>
               <PlanPages draft={draft} setDraft={setDraft} niche={niche} />
-              {draft.services.length < PAGE_TARGET && <button className="btn ghost" onClick={() => {
+              {draft.services.length < MAX_SERVICES && <button className="btn ghost" onClick={() => {
                 const id = globalThis.crypto.randomUUID()
                 setDraft((old) => ({ ...old, services: [...old.services, { id, title: 'New service', text: '' }] }))
                 setPageId(id)
@@ -518,13 +553,38 @@ export default function WebsiteBuilder() {
                   <Field label="Service description" value={selectedService.text} onChange={(value) => editService(selectedService.id, 'text', value)} multiline rows={3} maxLength={1200} />
                   <button className="btn ghost" onClick={() => { setPageId(selectedService.id); setSection('pageContent') }}>Edit this service page</button>
                   {draft.services.length > 1 && <button className="btn ghost" onClick={() => {
-                    setDraft((old) => ({ ...old, services: old.services.filter((item) => item.id !== selectedService.id) }))
+                    setDraft((old) => removePage(old, selectedService.id))
                     if (pageId === selectedService.id) setPageId('home')
                   }}>Remove service</button>}
                 </fieldset>
               </>}
             </>}
+            {section === 'seo' && <SeoPanel key={draft.id} draft={draft} setDraft={setDraft} page={page} pages={pages} go={go} />}
+            {section === 'articles' && <ArticlesPanel key={draft.id} draft={draft} setDraft={setDraft} go={go} current={page.id} />}
+            {section === 'extra' && <>
+              <p className="muted">Any page that is not a service or a city, such as Financing, Pricing or About us.</p>
+              <ul className="builder-location-list">{pages.filter((item) => item.group === 'extra').map((item) => <li key={item.id}>
+                <button className="btn ghost" aria-pressed={item.id === page.id} onClick={() => go('pageContent', item.id)}>{item.label}</button>
+                <button className="builder-remove-location" aria-label={`Remove ${item.label}`} onClick={() => { if (pageId === item.id) setPageId('home'); setDraft((old) => removePage(old, item.id)) }}>Remove</button>
+              </li>)}</ul>
+              {(draft.extraPages?.length || 0) < MAX_EXTRA && <form className="form" onSubmit={(event) => {
+                event.preventDefault()
+                const title = newPage.title.trim()
+                if (!slugify(title)) return
+                const id = `page-${crypto.randomUUID()}`
+                setDraft((old) => ({ ...old, extraPages: [...(old.extraPages || []), { id, title, text: newPage.text.trim() }] }))
+                setNewPage({ title: '', text: '' })
+                setPageId(id)
+              }}>
+                <div className="chips">{[['About us', 'Who we are, how we started and how we work'], ['Pricing', 'What changes the price of a job, and how to get an exact one'], ['Free estimates', 'What happens when a customer asks for an estimate'], ['Financing', 'Ways to pay over time'], ['Our work', 'Jobs we finished, with photos']].filter(([title]) => !draft.extraPages?.some((item) => item.title === title)).map(([title, text]) => <button type="button" className="chip" key={title} onClick={() => setNewPage({ title, text })}>{title}</button>)}</div>
+                <h4>Add a page</h4>
+                <Field label="Page name" value={newPage.title} onChange={(title) => setNewPage((old) => ({ ...old, title }))} maxLength={90} required placeholder="Financing" />
+                <Field label="What it is about" value={newPage.text} onChange={(text) => setNewPage((old) => ({ ...old, text }))} multiline rows={2} maxLength={1200} placeholder="The AI writer uses this" />
+                <button className="btn">Add page</button>
+              </form>}
+            </>}
             {section === 'locations' && <>
+              <PlanCities draft={draft} setDraft={setDraft} />
               <ul className="builder-location-list">{locations.map((location) => <li key={location.id}>
                 <button className="btn ghost" aria-pressed={location.id === (openCity?.id || page.id)} onClick={() => setPageId(location.id)}>{location.label}</button>
                 <CityStatus draft={draft} location={location} />
@@ -536,7 +596,7 @@ export default function WebsiteBuilder() {
               {openCity
                 ? <WebsiteCityPanel key={`${draft.id}:${openCity.id}`} draft={draft} setDraft={setDraft} location={openCity} onOpenPage={(id, next) => go(next, id)} />
                 : page.id === 'city' && <button className="btn ghost" onClick={() => setSection('pageContent')}>Edit the {draft.city} page</button>}
-              {locations.length < PAGE_TARGET && <form className="form" onSubmit={addLocation}>
+              {locations.length < MAX_LOCATIONS && <form className="form" onSubmit={addLocation}>
                 <h4>Add a city</h4>
                 <div className="builder-pair">
                   <Field label="City" value={newLocation.city} onChange={(city) => setNewLocation((old) => ({ ...old, city }))} maxLength={80} required />
@@ -552,7 +612,7 @@ export default function WebsiteBuilder() {
             </>}
             {section === 'pageContent' && <>
               <label>Page to edit<select value={page.group ? page.id : ''} onChange={(event) => setPageId(event.target.value)}>
-                <option value="" disabled>Select a service or location</option>
+                <option value="" disabled>Select a page</option>
                 {pages.filter((item) => item.group).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select></label>
               {openCity && <button className="btn ghost" onClick={() => setSection('locations')}>Back to {openCity.city}</button>}
@@ -562,17 +622,23 @@ export default function WebsiteBuilder() {
                 <Field label="Local coverage" value={pageContent.coverage || ''} onChange={editPage('coverage')} multiline rows={2} maxLength={1000} />
                 <Field label="Page FAQ question" value={pageContent.faq?.question || ''} onChange={editPageFaq('question')} {...editable} placeholder="Uses the site FAQ when empty" />
                 <Field label="Page FAQ answer" value={pageContent.faq?.answer || ''} onChange={editPageFaq('answer')} multiline rows={2} maxLength={1200} />
-                <Blocks label="Page sections" items={pageContent.sections} fields={sectionFields} max={5} onChange={editPage('sections')} />
+                <Blocks label="Page sections" items={pageContent.sections} fields={sectionFields} max={8} onChange={editPage('sections')} />
                 <Blocks label="More questions" items={pageContent.faqs} fields={questionFields} max={6} onChange={editPage('faqs')} />
+                <fieldset className="builder-service"><legend>Stats</legend><p className="muted">A real number for this page only, with its source.</p>
                 <Field label="Local stat or fact" value={pageContent.stat || ''} onChange={editPage('stat')} multiline rows={2} maxLength={500} />
                 <Field label="Stat source and date" value={pageContent.statSource || ''} onChange={editPage('statSource')} maxLength={500} />
+                </fieldset>
+                <fieldset className="builder-service"><legend>Case study</legend><p className="muted">A real job: the problem, what was done and how it ended.</p>
                 <Field label="Case study title" value={pageContent.caseTitle || ''} onChange={editPage('caseTitle')} {...editable} />
                 <Field label="Case study" value={pageContent.caseText || ''} onChange={editPage('caseText')} multiline rows={3} maxLength={1800} />
+                </fieldset>
                 <PhotoField key={`${page.id}-photo`} assetKey={`${page.id}-photo`} label="Page photo" value={pageContent.photo || ''} onChange={editPage('photo')} />
+                <fieldset className="builder-service"><legend>Project</legend><p className="muted">A finished job with before and after photos.</p>
                 <Field label="Project title" value={pageContent.project?.title || ''} onChange={editPageProject('title')} {...editable} />
                 <Field label="Project caption" value={pageContent.project?.caption || ''} onChange={editPageProject('caption')} multiline rows={2} maxLength={800} />
                 <PhotoField key={`${page.id}-before`} assetKey={`${page.id}-before`} label="Project before photo" value={pageContent.project?.before || ''} onChange={editPageProject('before')} />
                 <PhotoField key={`${page.id}-after`} assetKey={`${page.id}-after`} label="Project after photo" value={pageContent.project?.after || ''} onChange={editPageProject('after')} />
+                </fieldset>
               </>}
             </>}
             {section === 'faq' && <>
@@ -582,6 +648,14 @@ export default function WebsiteBuilder() {
             {section === 'proof' && <>
               <PhotoField label="Approved homepage photo" assetKey="homepage-photo" value={draft.photo} onChange={set('photo')} />
               {!draft.photo && templateSource && templatePhoto(templateSource, draft.keyword) && <p className="muted">This draft is using the template photo. Add an approved photo for your site here.</p>}
+              <fieldset className="builder-service"><legend>Company photos</legend><p className="muted">Real photos of your crew, truck, tools and work. They show on the home, contact and other pages.</p>
+              {(draft.gallery || []).map((item, index) => <div className="builder-block" key={item.id}>
+                <PhotoField assetKey={`gallery-${item.id}`} label={`Company photo ${index + 1}`} value={item.photo} onChange={(photo) => setDraft((old) => ({ ...old, gallery: old.gallery.map((one) => one.id === item.id ? { ...one, photo } : one) }))} />
+                <Field label={`What photo ${index + 1} shows`} value={item.caption} onChange={(caption) => setDraft((old) => ({ ...old, gallery: old.gallery.map((one) => one.id === item.id ? { ...one, caption } : one) }))} maxLength={160} placeholder="Our truck on a job in Dayton" />
+                <button type="button" className="builder-remove-location" onClick={() => setDraft((old) => ({ ...old, gallery: old.gallery.filter((one) => one.id !== item.id) }))}>Remove</button>
+              </div>)}
+              {(draft.gallery?.length || 0) < 8 && <button type="button" className="btn ghost" onClick={() => setDraft((old) => ({ ...old, gallery: [...(old.gallery || []), { id: crypto.randomUUID(), photo: '', caption: '' }] }))}>Add a company photo</button>}
+              </fieldset>
               <Field label="Approved review or testimonial" value={draft.testimonial.quote} onChange={nested('testimonial', 'quote')} multiline rows={2} maxLength={800} />
               <Field label="Reviewer credit" value={draft.testimonial.credit} onChange={nested('testimonial', 'credit')} {...editable} />
               <Field label="Google reviews link" value={draft.testimonial.source || ''} onChange={nested('testimonial', 'source')} type="url" maxLength={500} placeholder="https://g.page/…" />
@@ -589,6 +663,13 @@ export default function WebsiteBuilder() {
               <Field label="Project caption" value={draft.project.caption} onChange={nested('project', 'caption')} multiline rows={2} maxLength={800} />
               <PhotoField label="Before photo" assetKey="homepage-before" value={draft.project.before} onChange={nested('project', 'before')} />
               <PhotoField label="After photo" assetKey="homepage-after" value={draft.project.after} onChange={nested('project', 'after')} />
+              <section className="builder-service builder-city" aria-label="What each page still needs"><h4>Each page's own proof</h4>
+                <p className="muted">A stat with its source, a case study and a project make a page one of a kind. Use real ones only. HQ stops a publish when two pages share one.</p>
+                <ul className="builder-city-pages">{proofGaps(draft).map(({ page: item, missing }) => <li key={item.id}>
+                  <button type="button" onClick={() => go('pageContent', item.id)}>{item.label}</button>
+                  <span className="muted">{missing.length ? `Needs ${missing.join(', ')}` : 'Complete'}</span>
+                </li>)}</ul>
+              </section>
             </>}
             {section === 'tracking' && <>
               <Field label="Default tracking number" value={draft.phone} onChange={set('phone')} maxLength={24} placeholder={sampleNumber} />
@@ -601,8 +682,8 @@ export default function WebsiteBuilder() {
               <p className="muted">Number used on this page: {pagePhone(draft, phonePage.id) || 'None set'}</p>
               <button className="btn ghost" onClick={() => setPageId(phonePage.id)}>Preview this page</button>
               <Field label="Call button text" value={draft.callText} onChange={set('callText')} maxLength={40} />
-              <Field label="Send this site's requests to (optional)" type="email" value={draft.requestEmail || ''} onChange={set('requestEmail')} maxLength={200} placeholder="Uses the email in Settings" />
-              <p className="muted">This email is private. It never shows on the website. Publish again after you change it.</p>
+              <RequestEmail key={draft.id} label="Where this site sends its requests" value={draft.requestEmail === ownInbox ? '' : draft.requestEmail || ''} match={ownInbox} onChange={(email) => set('requestEmail')(email || ownInbox)} />
+              <p className="muted">{ownInbox || draft.requestEmail ? 'This email is private. It never shows on the website. Publish again after you change it.' : 'You have no Outreach inbox for this service yet. Requests still go to Clients.'}</p>
               <Field label="Quote form title" value={draft.quoteText} onChange={set('quoteText')} maxLength={60} />
               <p className="muted">Click the call button in the preview to simulate an inbound call. The quote form uses sample details.</p>
             </>}

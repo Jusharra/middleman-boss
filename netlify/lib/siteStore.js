@@ -89,3 +89,13 @@ export const readForms = (netlifyId) => live().get(`${netlifyId}/forms`, { type:
 export const writeForms = (netlifyId, value) => live().setJSON(`${netlifyId}/forms`, value)
 export const claimRequest = async (id) => (await requests().set(id, new Date().toISOString(), { onlyIfNew: true })).modified
 export const releaseRequest = (id) => requests().delete(id)
+
+// What Google showed: per niche for Campaigns, and per keyword for Rankings. Airtable only keeps the positions.
+const google = () => open('google-research')
+// Which niches are being researched, and which results have not been looked at yet.
+export const readJobs = async () => await google().get('research-jobs', { type: 'json' }) || {}
+export const writeJobs = (value) => google().setJSON('research-jobs', value)
+export const readResearch = (nicheId) => google().get(`niche/${nicheId}`, { type: 'json' })
+export const writeResearch = (nicheId, value) => google().setJSON(`niche/${nicheId}`, value)
+export const readSeen = async () => await google().get('keywords', { type: 'json' }) || {}
+export const writeSeen = (value) => google().setJSON('keywords', value)

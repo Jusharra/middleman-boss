@@ -8,9 +8,14 @@ import { publishCookie, publishToken, sessionCookie } from '../netlify/lib/sessi
 import { addCity, findCities } from '../netlify/lib/siteCities.js'
 import { addCityPages, findPageCities } from '../netlify/lib/siteCityPages.js'
 import { countWords, findPhones, replacePhone, replaceWords } from '../netlify/lib/siteDetails.js'
+import { findPhoto } from '../netlify/lib/siteImages.js'
+import { useStore } from '../netlify/lib/siteStore.js'
+import { findColors, replaceColors } from '../netlify/lib/siteStyle.js'
 import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
+import { findNap } from '../netlify/lib/siteNap.js'
+import { generatedSiteFiles, newDraft } from '../src/lib/siteGenerator.js'
 import { applyEdits, readPage, readSources } from '../netlify/lib/siteSource.js'
-import { cityProblems, citySwaps, editProblem, framePage, shown, unwritten } from '../src/lib/siteEditor.js'
+import { cityProblems, citySwaps, editProblem, framePage, inSection, servicePages, shown, unwritten } from '../src/lib/siteEditor.js'
 
 const site = 'https://hq.example'
 const siteId = 'rec00000000000001'
@@ -298,4 +303,115 @@ test('an edit on a hand-written page leaves the same words of other cities alone
   const places = (path) => readPage(readSources(same), same['index.html'], path, { base: 'https://a.example', file: 'index.html' }).fields[0].places.map((place) => place.file)
   assert.deepEqual(places('/'), ['index.html', 'js/fill.js'])
   assert.ok(places('/waco-tx/').includes('cities.json'))
+})
+
+const look = {
+  'index.html': '<!doctype html><html><head><title>Acme Repair shop</title><style>:root{--accent:#AABBCC}p{color:#abc}</style></head><body><header><img src="/images/logo.png" alt="Acme"><a class="btn" href="tel:+15595550100">Call us today</a><details><summary>Our services</summary><a href="/drains/">Drain cleaning</a></details></header><main><h1>Repair done right</h1><img src="images/job.jpg" alt="Job"><img src="https://cdn.example/a.jpg?w=1&amp;h=2"><img src="https://else.example/x.jpg?gone"><section><h2>Common questions</h2><h3>How long is it?</h3><p>About one day of work.</p></section><blockquote>They did a great job.</blockquote><a href="#facade">Our facade work</a></main></body></html>',
+}
+const css = { 'css/site.css': ':root{--brand: 210 50% 40%;--ink:#123456}a{background:rgba(18, 52, 86, .5)}b{color:#123456}' }
+
+test('texts are sorted into the same sections as the builder', () => {
+  const page = readPage(readSources(look), look['index.html'], '/', { base: 'https://site.example/', file: 'index.html' })
+  const zone = (text) => page.fields.find((item) => item.text === text).zone
+  assert.deepEqual(['Call us today', 'How long is it?', 'About one day of work.', 'They did a great job.', 'Repair done right', 'Our services', 'Drain cleaning'].map(zone), ['calls', 'faq', 'faq', 'proof', '', '', ''])
+  const open = (section) => page.fields.filter((item) => inSection(item, section)).length
+  assert.deepEqual([open('faq'), open('proof'), open('calls'), open('search')], [3, 1, 1, 1])
+  assert.equal(open('homepage'), page.fields.length - 1)
+  assert.deepEqual(servicePages(['/', '/about/', '/drain-cleaning/', '/fresno-ca/', '/fresno-ca/drains/'], { cities: [{ slug: 'fresno-ca' }] }), ['/drain-cleaning/'])
+  assert.deepEqual(servicePages(['/', '/services/', '/services/drains/', '/blog/a/'], null), ['/services/drains/'])
+})
+
+test('a color changes in every form it is written in, and two can trade places', () => {
+  const found = findColors({ ...css, ...look })
+  assert.equal(found.find((item) => item.hex === '#123456').name, 'Ink')
+  assert.ok(found.some((item) => item.name === 'Brand'))
+  assert.ok(!found.some((item) => item.hex === '#facade'))
+  const brand = found.find((item) => item.name === 'Brand').hex
+  const next = buildChanges(look, { colors: [{ from: '#123456', to: brand }, { from: brand, to: '#123456' }, { from: '#aabbcc', to: '#000000' }] }, { styles: css })
+  assert.equal(next['css/site.css'], ':root{--brand: 210 65.4% 20.4%;--ink:#336699}a{background:rgba(51, 102, 153, .5)}b{color:#336699}')
+  assert.match(next['index.html'], /--accent:#000000\}p\{color:#000000/)
+  assert.throws(() => buildChanges(look, { colors: [{ from: '#fedcba', to: '#000000' }] }, { styles: css }), /could not find the color/)
+})
+
+test('a photo is replaced in its own file, or by address when the site only links to it', () => {
+  const images = ['images/logo.png', 'images/job.jpg', 'src/assets/hero.webp']
+  const where = (src) => findPhoto(src, 'https://site.example/', { files: look, images })
+  assert.deepEqual([where('images/job.jpg'), where('/assets/hero-B2x9Kq1z.webp'), where('/nothing.jpg'), where('data:image/png;base64,aa')], [{ file: 'images/job.jpg' }, { file: 'src/assets/hero.webp' }, null, null])
+  const cdn = where('https://cdn.example/a.jpg?w=1&h=2')
+  assert.ok(cdn.link)
+  const data = `data:image/jpeg;base64,${Buffer.from('new').toString('base64')}`
+  const next = buildChanges(look, { photos: [{ file: 'images/job.jpg', data }, { ...cdn, data }] }, { images })
+  assert.deepEqual(next['images/job.jpg'], { base64: Buffer.from('new').toString('base64') })
+  const added = Object.keys(next).find((file) => file.startsWith('images/hq-'))
+  assert.ok(next['index.html'].includes(`src="/${added}"`))
+  assert.throws(() => buildChanges(look, { photos: [{ file: 'images/logo.png', data }] }, { images }), /Choose the new photo again/)
+  assert.throws(() => buildChanges(look, { photos: [{ file: '../x.jpg', data }] }, { images }), /moved since/)
+})
+
+test('a new color and photo go live in the same commit', async () => {
+  const png = `data:image/png;base64,${Buffer.from('logo').toString('base64')}`
+  files['public/logo.png'] = 'old'
+  files['src/index.css'] = ':root{--brand:#112233}'
+  useStore(() => ({ async get(key) { return key === 'a'.repeat(64) ? png : null } }))
+  try {
+    const photos = [{ file: 'public/logo.png', ref: `hq-photo:${'a'.repeat(64)}` }]
+    assert.equal((await post({ action: 'publish', photos, colors: [{ from: '#112233', to: 'red' }] })).status, 422)
+    assert.equal((await post({ action: 'publish', photos: [{ ...photos[0], ref: 'hq-photo:x' }] })).status, 422)
+    assert.equal(github.writes.length, 0)
+    assert.equal((await post({ action: 'publish', photos, colors: [{ from: '#112233', to: '#445566' }] })).status, 200)
+    const [blob, tree] = github.writes
+    assert.deepEqual(blob[1], { content: png.split(',')[1], encoding: 'base64' })
+    assert.deepEqual(tree[1].tree.map((item) => [item.path, item.content || item.sha]), [['src/index.css', ':root{--brand:#445566}'], ['public/logo.png', 'new']])
+  } finally { delete files['public/logo.png']; delete files['src/index.css'] }
+})
+
+test('a new color leaves parts of the page that are named like a color alone', () => {
+  const css = '#abcdef, a:hover #fff { color: #abcdef; background: #fff }\n@media (max-width:9px){#abcdef{color:#abcdef}}'
+  const { 'a.css': next } = replaceColors({ 'a.css': css }, [{ from: '#abcdef', to: '#112233' }, { from: '#ffffff', to: '#445566' }])
+  assert.equal(next, '#abcdef, a:hover #fff { color: #112233; background: #445566 }\n@media (max-width:9px){#abcdef{color:#112233}}')
+})
+
+test('the business address goes in every kind of footer and on the Contact page, and can be changed later', () => {
+  const nap = { name: 'Bob\'s "A" Team', address: '12 Main St, Suite 4\nDayton, OH 45402', phone: '(937) 555-0142', email: 'team@bob.example' }
+  const pages = {
+    'index.html': '<!doctype html><html><body><main><blockquote><footer>Ann</footer></blockquote></main><footer><p>Bob</p></footer><script>let a</script></body></html>',
+    'contact.html': '<!doctype html><html><body><main><h1>Contact</h1><a href="tel:+19375550142">Call</a></main><footer><p>Bob</p></footer></body></html>',
+    'src/Footer.jsx': 'export const Footer = () => <footer className="a"><a href={`tel:${x}`}>Call</a></footer>',
+    'src/layout.js': "export const foot = '<footer><p>Bob</p></footer>'\nexport const other = `<footer>${year}</footer>`",
+  }
+  const next = buildChanges(pages, { nap })
+  assert.match(next['index.html'], /<footer>Ann<\/footer>.*<p>Bob<\/p><address data-hq-nap="footer"[^>]*>.*12 Main St, Suite 4<br \/>Dayton, OH 45402.*tel:\+19375550142.*mailto:team@bob\.example.*<\/address><\/footer>/)
+  const contact = next['contact.html'].match(/<main>.*<\/main>/)[0]
+  assert.match(contact, /data-hq-nap="contact".*12 Main St/)
+  assert.equal(contact.match(/tel:/g).length, 1)
+  assert.match(next['src/Footer.jsx'], /style=\{\{ fontStyle.*12 Main St.*mailto:/)
+  assert.ok(!next['src/Footer.jsx'].includes('data-nap="phone"'))
+  assert.match(next['src/layout.js'], /12 Main St/)
+  assert.ok(!/Bob's|"A"/.test(Object.values(next).join('')))
+  const live = { ...pages, ...next }
+  assert.deepEqual(findNap(live, ''), { address: nap.address, email: nap.email, phone: nap.phone, contact: true })
+  const moved = buildChanges(live, { nap: { ...nap, address: '9 Oak Ave', email: 'new@bob.example' } })
+  const text = Object.values({ ...live, ...moved }).join('')
+  assert.equal(text.match(/9 Oak Ave/g).length, 5)
+  assert.ok(!/12 Main|team@bob/.test(text))
+  assert.ok(!Object.values({ ...live, ...buildChanges(live, { nap: { ...nap, address: '' } }) }).join('').includes('12 Main'))
+  assert.throws(() => buildChanges(pages, { nap: { ...nap, email: 'nope' } }), /full email/)
+})
+
+test('the contact page of a React site gets the address, and a contact form does not', () => {
+  const site = { 'src/ContactForm.jsx': 'export default () => <form><input /></form>', 'src/pages/Contact.jsx': 'const A = () => <b>x</b>\nexport default () => <section><h1>Get in touch</h1><p>Phone</p></section>', 'src/Footer.jsx': 'export default () => <footer>x</footer>' }
+  const next = buildChanges(site, { nap: { name: 'Bob', address: '9 Oak Ave' } })
+  assert.match(next['src/pages/Contact.jsx'], /<p>Phone<\/p><address[^]*9 Oak Ave[^]*<\/address><\/section>$/)
+  assert.ok(!next['src/ContactForm.jsx'])
+  assert.match(Object.values(buildChanges({ 'a.html': '<html><body><p>x</p></body></html>' }, { nap: { name: 'Bob', address: '9 Oak' } }))[0], /9 Oak.*<\/body>/)
+})
+
+test('a site made by HQ changes its own address in place', () => {
+  const made = Object.fromEntries(Object.entries(generatedSiteFiles({ ...newDraft({ name: 'Dayton Movers', city: 'Dayton', state: 'OH', keyword: 'Moving', phone: '(937) 555-0142', domain: 'https://movers.example' }, 'haul', 'd'), businessAddress: '1 Elm St\nDayton, OH', showAddress: true, publicEmail: 'a@movers.example' })).filter(([, text]) => typeof text === 'string'))
+  const next = { ...made, ...buildChanges(made, { nap: { name: 'Dayton Movers', address: '2 Fir St', phone: '(937) 555-0142', email: 'a@movers.example' } }) }
+  assert.equal(next['contact/index.html'].match(/2 Fir St/g).length, 3)
+  assert.ok(!Object.values(next).some((text) => text.includes('1 Elm')))
+  const told = JSON.parse(next['index.html'].match(/ld\+json">([^]*?)<\/script>/)[1])['@graph'][0]
+  assert.equal(told.address, '2 Fir St')
+  assert.equal(next['index.html'].match(/data-hq-nap/g).length, 1)
 })

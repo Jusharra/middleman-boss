@@ -6,8 +6,12 @@ import { AirtableError, list } from '../lib/airtable.js'
 import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCopy.js'
 import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
 import { publishHosted, readHosted, undoHosted } from '../lib/siteLive.js'
+import { findPhoto, mimeOf } from '../lib/siteImages.js'
+import { findNap, readNap } from '../lib/siteNap.js'
 import { citiesOf, publish, readLive, readRepo, SiteError, undo } from '../lib/siteRepo.js'
 import { pageFile, readPage, readSources } from '../lib/siteSource.js'
+import { findColors, isColor } from '../lib/siteStyle.js'
+import { readPhoto } from '../lib/siteStore.js'
 import { getUser, publishToken } from '../lib/session.js'
 import { webAddress } from '../../src/lib/url.js'
 
@@ -23,7 +27,7 @@ async function siteRecord(id) {
   const url = webAddress(f['Custom Domain'] || f['Netlify URL'])
   // Websites built in HQ have no GitHub repo. HQ keeps their files itself.
   const hosted = !repo && /^[a-f0-9-]{36}$/i.test(f['Netlify Site ID'] || '') && url && await readHosted(f['Netlify Site ID'])
-  if (hosted) return { name: f['Site Name'] || 'this website', repo: '', url, hosted: f['Netlify Site ID'], files: hosted.files }
+  if (hosted) return { name: f['Site Name'] || 'this website', repo: '', url, hosted: f['Netlify Site ID'], files: hosted.files, images: hosted.images }
   if (!/^[\w-]+\/[\w.-]+$/.test(repo) || /\/\.+$/.test(repo)) throw new SiteError('Add this website\'s GitHub repo in Site details first.')
   if (!url) throw new SiteError('Add this website\'s web address in Site details first.')
   return { name: f['Site Name'] || repo, repo, url }
@@ -47,28 +51,31 @@ async function pagesOf(site, html, own) {
   return [...seen.values()].slice(0, 400)
 }
 
-const filesOf = (site) => site.hosted ? { files: site.files } : readRepo(site.repo)
+const filesOf = (site) => site.hosted ? { files: site.files, styles: {}, images: site.images } : readRepo(site.repo)
 
 async function open(req, url) {
   const site = await siteRecord(url.searchParams.get('site'))
   const path = url.searchParams.get('path') || '/'
   if (!/^\/(?!\/)[^\\\s]*$/.test(path) || path.length > 300) throw new SiteError('Choose a page on this website.')
   const [repo, live] = await Promise.all([filesOf(site), readLive(site.url, path)])
-  const { files } = repo
+  const { files, styles, images } = repo
   const file = pageFile(files, path)
-  const page = readPage(readSources(files), live.text, path, { base: live.url, file })
+  const page = readPage(readSources(files), live.text, path, {
+    base: live.url, file,
+    photo: (src) => { const found = findPhoto(src, live.url, { files: { ...files, ...styles }, images }); return found && { ...found, mime: found.file ? mimeOf(found.file) : 'image/jpeg' } },
+  })
   const cities = citiesOf(files)
   // On a site of plain pages, every page in the repo is a page of the site.
   const own = cities?.mode === 'pages' ? Object.keys(files).filter((name) => /\.html$/.test(name)).map((name) => ({ path: `/${name}` })) : []
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), names: findNames(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
+    pages: await pagesOf(site, live.text, own), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null, phones = [], words = [] }) {
+function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
@@ -80,9 +87,16 @@ function readChanges({ edits = [], city = null, phones = [], words = [] }) {
   const pairs = (list, max) => Array.isArray(list) && list.length <= max && list.every((item) => isText(item?.from, 200) && isText(item.to, 200)) ? list : bad()
   const numbers = pairs(phones, 60).map(({ from, to, city: slug = '' }) => isText(slug, 100) ? { from, to, city: slug } : bad())
   const swaps = pairs(words, 20).map(({ from, to }) => ({ from, to }))
-  if (!clean.length && !city && !numbers.length && !swaps.length) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city, phones: numbers, words: swaps }
+  const paints = pairs(colors, 14).map(({ from, to }) => isColor(from) && isColor(to) ? { from, to } : bad())
+  if (!Array.isArray(photos) || photos.length > 20) bad()
+  const pictures = photos.map(({ file = '', link = '', ref } = {}) => isText(file, 400) && isText(link, 2000) && Boolean(file) !== Boolean(link) && isText(ref, 100) ? { file, link, ref } : bad())
+  let business = null
+  if (nap) try { business = readNap(nap) } catch (error) { throw new SiteError(error.message) }
+  if (!business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business }
 }
+
+const withPhotos = async (changes) => ({ ...changes, photos: await Promise.all(changes.photos.map(async ({ ref, ...place }) => ({ ...place, data: await readPhoto(ref) }))) })
 
 export default async (req) => {
   if (!getUser(req)) return json({ error: 'Sign in to HQ first.' }, 401)
@@ -110,10 +124,10 @@ export default async (req) => {
     const token = publishToken(req)
     // Without GitHub, only a website that HQ keeps itself can be changed.
     const site = await siteRecord(body.site).catch((error) => { if (token) throw error })
-    if (site?.hosted) return json(await (body.action === 'undo' ? undoHosted(site.hosted) : publishHosted(site.hosted, readChanges(body))))
+    if (site?.hosted) return json(await (body.action === 'undo' ? undoHosted(site.hosted) : publishHosted(site.hosted, await withPhotos(readChanges(body)))))
     if (!token) return json({ error: 'Connect GitHub to publish.', reconnect: true }, 403)
     if (body.action === 'undo') return json(await undo(token, site.repo))
-    return json(await publish(token, site.repo, readChanges(body)))
+    return json(await publish(token, site.repo, await withPhotos(readChanges(body))))
   } catch (error) {
     if (error instanceof SiteError) return json({ error: error.message, ...(error.reconnect && { reconnect: true }) }, 422)
     console.error('site-editor failed', error.message)

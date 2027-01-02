@@ -9,6 +9,29 @@ const plan = (match, groups) => ({
 })
 
 export const nichePlans = [
+  plan(/\bsewer|septic|\bdrain/i, {
+    'Repair and replace': [
+      'Sewer Line Repair | Tell us which drains back up and how old the house is.',
+      'Sewer Line Replacement | For pipes that are crushed, collapsed or worn out along their length.',
+      'Trenchless Sewer Repair | Fixes many pipes without digging up the whole yard.',
+      'Sewer Pipe Lining | A new pipe is formed inside the old one.',
+      'Pipe Bursting | Pulls a new pipe through while it breaks the old one apart.',
+      'Main Line Replacement | The line from the house to the city connection. It usually needs a permit.',
+    ],
+    'Clogs and cleaning': [
+      'Sewer Line Cleaning | Tell us when it last backed up and what was done.',
+      'Hydro Jetting | High-pressure water clears grease and buildup. Old pipe should be checked first.',
+      'Main Drain Clog Removal | More than one slow drain points to the main line.',
+      'Tree Root Removal | Roots come back, so ask about the pipe itself too.',
+    ],
+    'Find the problem': [
+      'Sewer Camera Inspection | See the inside of the pipe before you choose a repair.',
+      'Sewer Line Locating | Marks where the pipe runs and how deep it is.',
+      'Sewer Odor Inspection | Sewer gas can be harmful, so open windows and leave if it is strong.',
+      'Sewer Inspection for Home Buyers | Have it done before the inspection period ends.',
+      'Emergency Sewer Backup Service | Stop using water and keep people and pets away from the spill.',
+    ],
+  }),
   plan(/\b(?:sand|abrasive|media|dustless|soda|shot)[\s-]*blast/i, {
     'Metal and equipment': [
       'Metal Sandblasting | Strip rust, scale and old coatings from steel before it is primed or painted.',
@@ -158,6 +181,7 @@ export const nichePlans = [
     'Work sites': [
       'Construction Site Porta Potties | Share the crew size and how long the job runs.',
       'Long-Term Porta Potty Rentals | Weekly service for jobs that last months.',
+      'Disaster Relief Porta Potties | For shelters and cleanup crews after a storm or a fire.',
       'Farm and Agricultural Toilets | Trailer units can move with the crew.',
       'Emergency Porta Potty Delivery | For a water shutoff, a sewer backup or a storm.',
     ],
@@ -244,6 +268,8 @@ export const planFor = (keyword) => nichePlans.find((item) => item.match.test(ke
 
 export const withIds = (services) => services.map((service, index) => ({ ...service, id: `service-${index + 1}` }))
 
+export const MAX_SERVICES = 40
+
 // Adds planned pages to a draft. Pages that are already there keep their text and their order.
 export function addPlan(draft, services, newId = () => crypto.randomUUID()) {
   const plain = (title) => String(title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
@@ -251,5 +277,5 @@ export function addPlan(draft, services, newId = () => crypto.randomUUID()) {
   const groups = new Map(services.map((service) => [plain(service.title), service.group]))
   const kept = draft.services.map((service) => ({ ...service, group: service.group || groups.get(plain(service.title)) || '' }))
   const added = services.filter((service) => !have.has(plain(service.title))).map((service) => ({ ...service, id: newId() }))
-  return { ...draft, services: [...kept, ...added].slice(0, 20) }
+  return { ...draft, services: [...kept, ...added].slice(0, MAX_SERVICES) }
 }

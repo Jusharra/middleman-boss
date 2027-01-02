@@ -4,6 +4,7 @@ import { Badge, Drawer, Modal, PageHead } from '../components/ui'
 import RankChart from '../components/RankChart'
 import { demoRankings } from '../data/rankings'
 import { useData } from '../lib/data'
+import { nextSteps, opportunity, roomLabel } from '../lib/research'
 import { DEPTH, EVERY_DAYS, PER_KEYWORD, VIEWS, cityOf, isDue, keywordLines, moved, movedMonth, placeName, placeTone, siteHealth } from '../lib/rankings'
 
 const SIGN_UP = 'https://serpapi.com/users/sign_up'
@@ -104,6 +105,14 @@ function Details({ k, busy, canCheck, err, onCheck, onRemove, onClose }) {
       </div>
       {k.problem && <div className="err">{k.problem}.</div>}
       {k.history.length > 1 && <><h4 className="sect">Position over time</h4><RankChart history={k.history} /></>}
+      {!!nextSteps(k).length && <><h4 className="sect">Do this next</h4><ul className="steps">{nextSteps(k).map((text) => <li key={text}>{text}</li>)}</ul></>}
+      {k.seen && <>
+        <h4 className="sect">Page one now</h4>
+        <p className="muted">{k.seen.exact} of {k.seen.results.length} results aim at this exact search. <Badge tone={roomLabel(k.seen.room)[1]}>{roomLabel(k.seen.room)[0]}</Badge></p>
+        <ol className="steps">{k.seen.results.map((item) => <li key={item.link}>{item.title || item.site}<small className="muted"> {item.site}</small></li>)}</ol>
+        {!!k.seen.questions.length && <><h4 className="sect">Questions to answer on the page</h4><ul className="steps">{k.seen.questions.map((text) => <li key={text}>{text}</li>)}</ul></>}
+        {!!k.seen.related.length && <><h4 className="sect">Related searches to cover</h4><div className="chips">{k.seen.related.map((text) => <Badge key={text}>{text}</Badge>)}</div></>}
+      </>}
       {!!k.features.length && <><h4 className="sect">What else Google shows</h4><div className="chips">{k.features.map((f) => <Badge key={f}>{f}</Badge>)}</div></>}
       {!!k.history.length && (
         <>
@@ -202,6 +211,7 @@ export default function Rankings() {
   }
 
   const count = (v) => inSite.filter(VIEWS[v][1]).length
+  const wins = tracked.filter((k) => k.checked && !k.problem && nextSteps(k).length && (!site || k.siteId === site)).sort((a, b) => opportunity(b) - opportunity(a)).slice(0, 5)
   const page1 = tracked.filter((k) => k.position && k.position <= 10).length
   const most = tracked.length * PER_KEYWORD * Math.ceil(30 / EVERY_DAYS)
 
@@ -238,6 +248,11 @@ export default function Rankings() {
           </div>
         </>
       )}
+
+      {!!wins.length && <>
+        <h2 className="gap">Best moves right now</h2>
+        <div className="card reveal">{wins.map((k) => <div className="rowline" key={k.id}><span><button className="textlink" onClick={() => { setErr(''); setOpenId(k.id) }}>{k.keyword}</button><small>{k.site}. {nextSteps(k)[0]}</small></span><Badge tone={placeTone(k)}>{placeName(k)}</Badge></div>)}</div>
+      </>}
 
       <h2 className="gap">{site ? websites.find((w) => w.id === site)?.name : 'All keywords'}</h2>
       <div className="chips rankviews">
