@@ -61,6 +61,8 @@ Quick Edit has the builder's sections for websites that are already live. It rea
 
 ## Campaign research
 
+Campaigns shows how many SerpApi searches are left (`src/components/SearchCredits.jsx`), and research buttons switch off when there are not enough.
+
 "Cities and keywords" on a niche ranks US cities for it. City populations come from GeoNames (CC BY 4.0) in `src/lib/usCities.json`, made from the `all-the-cities` package. The rest comes from the SerpApi key on the Rankings page: interest by state (Google Trends) and keyword ideas use 2 searches, and each page one check uses 1. Results are saved per niche in Netlify Blobs, so opening them again is free. Adding a niche starts this by itself with up to 7 searches: keywords and states first, then page one in the best five cities (`src/lib/researchRunner.jsx`). It runs while HQ is open on any page, carries on next time if HQ was closed, and the bell shows when it is ready or why it stopped. `src/lib/research.js` holds the score and the rules. It does not know monthly search counts or how strong a competing site is.
 
 Import on Campaigns reads a CSV with the columns Niche, Industry, Trade / Category, Typical Ticket and Note (`nichesFromCsv` in `src/lib/niches.js`; only Niche is required). Imported niches are drafts: still being considered, with no searches used. Adding one by hand still researches it, unless it is saved as a draft.

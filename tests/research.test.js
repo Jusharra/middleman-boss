@@ -6,7 +6,7 @@ import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore, writeResearch } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
-import { bestOf, citiesToCheck, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
+import { bestOf, citiesToCheck, creditState, lineOf, within, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
@@ -16,7 +16,7 @@ const organic = [
   { title: 'Sewer Line Repair Columbia SC | Acme', link: 'https://acme.example/' }, { title: 'Top 10 Sewer Line Repair in Columbia', link: 'https://www.yelp.com/search' },
   { title: 'Who fixes sewers?', link: 'https://www.reddit.com/r/columbiasc' }, { title: 'Plumbers', link: 'https://plumb.example' },
 ]
-let air, asked, broken
+let air, asked, broken, left = 100
 beforeEach(() => {
   Object.assign(process.env, { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 's', ADMIN_GITHUB_USERS: 'boss', SESSION_SECRET: 'x'.repeat(32), AIRTABLE_TOKEN: 't', AIRTABLE_BASE_ID: 'b' })
   const items = new Map()
@@ -29,7 +29,7 @@ beforeEach(() => {
   globalThis.fetch = async (to, options) => {
     const url = new URL(to)
     if (url.hostname !== 'serpapi.com') return air.handler(to, options)
-    if (url.pathname === '/account.json') return Response.json({ total_searches_left: 100, searches_per_month: 250 })
+    if (url.pathname === '/account.json') return Response.json({ total_searches_left: left, searches_per_month: 250 })
     const engine = url.searchParams.get('engine')
     asked.push(Object.fromEntries(url.searchParams))
     if (engine === broken) return Response.json({ error: 'x' }, { status: 500 })
@@ -171,4 +171,35 @@ test('old checks keep their city and room, so a city is never drawn twice', asyn
 test('a city is ranked by its best keyword, not its worst', () => {
   const check = (city, room) => ({ city, state: 'OH', keyword: `k${room}`, room })
   assert.deepEqual(bestOf({ checks: [check('A', 10), check('A', 100), check('B', 50), check('C', 60), check('D', 70)] }).map((item) => [item.city, item.room]), [['A', 100], ['D', 70], ['C', 60], ['B', 50]])
+})
+
+test('the searches left are shown without using one, and say when research can not run', async () => {
+  const read = async () => (await call(research, '/api/campaign-research?credits=1')).data
+  assert.deepEqual(await read(), { connected: false })
+  await connect()
+  assert.deepEqual([await read(), asked.length], [{ connected: true, left: 100, perMonth: 250 }, 0])
+  const level = (left) => creditState({ connected: true, left, perMonth: 250 }).level
+  assert.deepEqual([250, 24, 7, 6, 0].map(level), ['ok', 'low', 'low', 'out', 'out'])
+  assert.deepEqual([creditState({ connected: false }).level, creditState({}).level, creditState({ connected: true, problem: 'x' }).level], ['out', 'none', 'none'])
+})
+
+test('the research line names what is running and what waits, in order', () => {
+  const line = lineOf({ b: 'Checking page one in Dayton, OH (1 of 5)', a: 'Starting', c: 'Starting' }, [{ id: 'a', name: 'Mold' }, { id: 'b', name: 'Wells' }])
+  assert.deepEqual(line.map(({ name, text }) => [name, text]), [['Wells', 'Checking page one in Dayton, OH (1 of 5)'], ['Mold', 'Next in line'], ['A niche', 'Number 2 in line']])
+})
+
+test('a stuck or stopped step ends, so the next niche can start', async () => {
+  const never = new Promise(() => {})
+  const control = new AbortController()
+  assert.equal(await within(Promise.resolve(5), control.signal), 5)
+  await assert.rejects(within(never, control.signal, 5), /no answer for too long/)
+  const held = within(never, control.signal)
+  control.abort()
+  await assert.rejects(held, /You stopped it/)
+  await assert.rejects(within(Promise.resolve(5), control.signal), /You stopped it/)
+  await connect()
+  const job = async (state, extra) => (await call(research, '/api/campaign-research', { action: 'job', niche: ids.niche, state, ...extra })).data.jobs[ids.niche]
+  await job('running', { goal: 10 })
+  assert.equal((await job('stopped', { problem: 'x' })).goal, 10)
+  assert.equal((await job('done')).goal, undefined)
 })

@@ -3,6 +3,7 @@
 //   GET  /api/campaign-research?niche=<record id>  -> what is saved, and the searches left this month
 //   POST /api/campaign-research { action: 'look', niche, keyword }               -> 2 searches: interest by state, and keyword ideas
 //   POST /api/campaign-research { action: 'check', niche, keyword, city, state } -> 1 search: who is on page one there
+//   GET  /api/campaign-research?credits=1         -> the searches left this month, which costs no search
 //   GET  /api/campaign-research?jobs=1            -> niches being researched, and results not opened yet
 //   POST /api/campaign-research { action: 'job', niche, state, problem } -> running, done, stopped, or seen
 import { bestOf } from '../../src/lib/research.js'
@@ -26,6 +27,10 @@ export default async (req) => {
   try {
     if (req.method === 'GET') {
       if (url.searchParams.get('jobs')) return json({ jobs: await readJobs() })
+      if (url.searchParams.get('credits')) {
+        const key = await readKey()
+        return json({ connected: Boolean(key), ...(key && await account(key).catch((error) => ({ problem: `${error.message}.` }))) })
+      }
       const id = url.searchParams.get('niche')
       if (id === null) {
         const saved = await Promise.all((await list('Niches')).map(async (row) => [row.id, await readResearch(row.id)]))
@@ -46,7 +51,7 @@ export default async (req) => {
       const { [body.niche]: old, ...others } = await readJobs()
       const jobs = body.state === 'seen' ? others : {
         ...others, [body.niche]: {
-          state: body.state, at: new Date().toISOString(), ...(body.state === 'running' && body.goal > 0 && { goal: Math.floor(body.goal) }),
+          state: body.state, at: new Date().toISOString(), ...(body.state !== 'done' && (body.goal || old?.goal) > 0 && { goal: Math.floor(body.goal || old.goal) }),
           ...(found && { best: bestOf(found)[0] || null, ideas: found.ideas.length }), ...(body.state === 'stopped' && { problem: clean(body.problem, 200) }),
         },
       }

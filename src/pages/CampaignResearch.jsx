@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Check, ExternalLink, HelpCircle, X } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge, Drawer, PageHead } from '../components/ui'
+import SearchCredits from '../components/SearchCredits'
 import { loadCities, nearby } from '../lib/cities'
 import { useData } from '../lib/data'
 import { searchWords } from '../lib/niches'
@@ -57,7 +58,7 @@ export default function CampaignResearch() {
   const { niches, live } = useData()
   const niche = niches.find((item) => item.id === nicheId)
   const [all, setAll] = useState(null)
-  const { now, jobs, fresh, read, ask, mark, start } = useResearch()
+  const { credits, queue, now, jobs, fresh, read, ask, mark, start } = useResearch()
   const [data, setData] = useState({ research: blankResearch, connected: !live })
   const [typed, setTyped] = useState(null)
   const [plan, setPlan] = useState('several')
@@ -69,12 +70,12 @@ export default function CampaignResearch() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const running = now[nicheId]
+  const spot = queue.find(({ id }) => id === nicheId)
   const ended = jobs[nicheId]?.state
   const { research } = data
   const keyword = (typed ?? (research.keyword || searchWords(niche?.name || ''))).trim()
 
   useEffect(() => { loadCities().then(setAll, () => setErr('HQ could not load the list of cities. Reload the page.')) }, [])
-  // Reads again when research ends, for the searches left this month.
   useEffect(() => { if (nicheId) read(nicheId).then(setData, (failure) => setErr(failure.message)) }, [nicheId, read, ended])
   useEffect(() => { if (fresh[nicheId]) setData((old) => ({ ...old, research: fresh[nicheId] })) }, [fresh, nicheId])
   // Opening the niche clears its notification. A problem stays on this page until the next try.
@@ -92,9 +93,8 @@ export default function CampaignResearch() {
 
   const shown = rows.filter(({ home }) => (!state || home.state === state) && (!find || home.city.toLowerCase().includes(find.trim().toLowerCase())))
   const open = rows.find(({ home }) => `${home.city}, ${home.state}` === openAt)
-  const canCheck = data.connected && !!keyword && !running
+  const canCheck = data.connected && !!keyword && !running && credits.left !== 0
   const next = citiesToCheck(shown)
-  const spent = (searches) => setData((old) => old.left === undefined ? old : { ...old, left: Math.max(0, old.left - searches) })
 
   async function look(event) {
     event.preventDefault()
@@ -102,7 +102,6 @@ export default function CampaignResearch() {
     setBusy('look')
     try {
       await ask(nicheId, { action: 'look', keyword })
-      spent(2)
       setTyped(null)
     } catch (failure) { setErr(failure.message) } finally { setBusy('') }
   }
@@ -120,7 +119,6 @@ export default function CampaignResearch() {
       for (const [index, { city, state: code }] of homes.entries()) {
         setBusy(`Checking ${index + 1} of ${homes.length}…`)
         await ask(nicheId, { action: 'check', keyword: words, city, state: code })
-        spent(1)
       }
     } catch (failure) { setErr(failure.message) } finally { setBusy('') }
   }
@@ -128,9 +126,10 @@ export default function CampaignResearch() {
   return <>
     <Link className="website-back" to="/campaigns"><ArrowLeft size={16} /> Campaigns</Link>
     <PageHead title={niche.name} sub="Find the cities where this niche has room to rank, then build the site from there.">{!live && <Badge tone="gold">Sample data</Badge>}</PageHead>
-    {running && <div className="card" role="status"><h3>Researching now</h3><p className="muted">{running}. You can use other pages. The bell tells you when it is done. If you close HQ, it carries on next time you open it.</p></div>}
+    <SearchCredits />
+    {running && <div className="card" role="status"><h3>{spot?.place ? 'Waiting for its turn' : 'Researching now'}</h3><p className="muted">{spot?.text}. You can use other pages. The bell tells you when it is done. {spot?.place ? 'Keep HQ open, or it will not start.' : 'If you close HQ, it carries on next time you open it.'}</p></div>}
     {problem && !running && <div className="err" role="alert">Research stopped. {problem}.</div>}
-    {!running && data.connected && !research.looked && <div className="card rowline"><span><b>Not researched yet</b><small>Keywords, interest by state, and page one in the best {TOP} cities. Uses {RESEARCH_SEARCHES} searches.</small></span><button className="btn" disabled={!all || !!busy} onClick={() => start(niche, keyword)}>Research this niche</button></div>}
+    {!running && data.connected && !research.looked && <div className="card rowline"><span><b>Not researched yet</b><small>Keywords, interest by state, and page one in the best {TOP} cities. Uses {RESEARCH_SEARCHES} searches.</small></span><button className="btn" disabled={!all || !!busy || credits.left < RESEARCH_SEARCHES} onClick={() => start(niche, keyword)}>Research this niche</button></div>}
     <div className="grid2">
       <div className="card"><h3>Does this niche fit your rules?</h3>
         {nicheRules(niche).map(([label, answer, why]) => <div className="rowline" key={label}><span>{label}<small>{answer === 'unknown' && label === 'They come to the customer' ? 'HQ can\'t tell from the name. It fits if the provider goes to the customer' : answer === 'unknown' ? 'Not scored yet. Score it under Edit on Campaigns' : why}</small></span>{marks[answer]}</div>)}
@@ -139,7 +138,7 @@ export default function CampaignResearch() {
         <label>Main keyword<input required maxLength={80} value={typed ?? (research.keyword || searchWords(niche.name))} onChange={(event) => setTyped(event.target.value)} /></label>
         <button className="btn" disabled={!canCheck || !all || !!busy}>{busy === 'look' ? 'Asking Google…' : research.looked && research.keyword === keyword ? 'Look again' : 'Get interest and keyword ideas'}</button>
         {live && !data.connected && <p className="muted">Connect SerpApi on the <Link className="link" to="/rankings">Rankings page</Link> to look things up. City sizes work without it.</p>}
-        <p className="muted">Uses 2 searches.{data.left !== undefined ? ` ${data.left} of ${data.perMonth} left this month, shared with Rankings.` : ''}</p>
+        <p className="muted">Uses 2 searches.</p>
         {research.warning && <p className="muted">{research.warning}</p>}
         {research.ideas.length > 0 && <div className="chips" aria-label="Keyword ideas">{research.ideas.map((text) => <button type="button" key={text} className="chip" onClick={() => setTyped(text)}>{text}</button>)}</div>}
       </form>
