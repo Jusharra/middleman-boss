@@ -7,6 +7,8 @@ import { Blocks, Field, questionFields, sectionFields } from '../components/Page
 import PhotoField from '../components/PhotoField'
 import { LookSelect, ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
 import { draftProof } from '../lib/proof'
+import MenuSelect from '../components/MenuSelect'
+import { MENUS, menuOf } from '../lib/menus'
 import WebsiteSitePreview from '../components/WebsiteSitePreview'
 import WebsiteCityPanel, { CityStatus, WriteEverything } from '../components/WebsiteCityPanel'
 import { ArticlesPanel, NameIdeas, SeoPanel } from '../components/WebsiteSeoPanel'
@@ -483,6 +485,7 @@ export default function WebsiteBuilder() {
               <label>Color palette<select value={draft.palette || templateSource?.palette} onChange={(event) => set('palette')(event.target.value)}>
                 {Object.entries(palettes).map(([id, palette]) => <option key={id} value={id}>{palette.name}</option>)}
               </select></label>
+              <MenuSelect value={draft.menu || ''} automatic={`This design’s own: ${MENUS[menuOf(templateSource?.id).style].toLowerCase()}`} onChange={set('menu')} />
               <p className="muted">Layout and color changes preserve your draft content.</p>
             </>}
             {section === 'details' && <>

@@ -1,5 +1,6 @@
 // Adds finished pages to a live website, inside the header, footer and styles of its own home page.
 import { attribute, walkHtml } from './siteSource.js'
+import { partOf } from '../../src/lib/menus.js'
 import { livePage } from '../../src/lib/livePages.js'
 
 const isCode = (file) => /\.(?:jsx|tsx|vue|svelte|astro)$/i.test(file)
@@ -11,10 +12,6 @@ export const staticFolder = (files, images = []) => [...images, ...Object.keys(f
 const isPlain = (files) => Boolean(files['index.html']) && !Object.keys(files).some(isCode)
 
 // A menu made of buttons needs the site's own code. On a new page each button becomes a link to the part of the home page it opens.
-const partOf = (words, ids) => {
-  const list = words.toLowerCase().split(/[^a-z\d]+/).filter((word) => word.length > 3)
-  return ids.find((id) => list.some((word) => { const name = id.toLowerCase(); return name.startsWith(word) || word.startsWith(name) }))
-}
 function linked(markup, ids) {
   const edits = []
   walkHtml(markup, null, (node) => {

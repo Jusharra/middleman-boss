@@ -36,7 +36,7 @@ function homeFile(files) {
 }
 
 // Some websites draw many pages with one file, or make their pages with a script. There, one small file of HQ's own adds the blocks.
-const TAG = '<script src="/hq-proof.js" defer></script>'
+const PROOF = '/hq-proof.js'
 const FILE = /^const pages = (\{.*\})$/m
 function runner() {
   let box = null
@@ -62,10 +62,11 @@ const writeScript = (pages) => `// Made by HQ: the reviews and before and after 
 const readScript = (files) => { const file = Object.keys(files).find(isOurs); return file ? attempt(() => JSON.parse(FILE.exec(files[file])[1])) || {} : {} }
 
 // Every page of the website gets HQ's file through the code that closes the page.
-function addTag(files) {
+export function addTag(files, src = PROOF) {
+  const TAG = `<script src="${src}" defer></script>`
   const changed = {}
   for (const [file, source] of Object.entries(files)) {
-    if (typeof source !== 'string' || isOurs(file) || source.includes('/hq-proof.js') || !source.includes('</body>')) continue
+    if (typeof source !== 'string' || /(?:^|\/)hq-\w+\.js$/.test(file) || source.includes(src) || !source.includes('</body>')) continue
     const ends = isHtml(file) ? [source.toLowerCase().lastIndexOf('</body>')] : /\.[cm]?[jt]sx?$/i.test(file) ? (attempt(() => codeEnds(file, source, 'body')) || []).map((end) => end.at) : []
     let next = source
     for (const at of ends.sort((a, b) => b - a)) {
@@ -76,7 +77,7 @@ function addTag(files) {
   }
   return changed
 }
-const canTag = (files) => Object.values(files).some((source) => typeof source === 'string' && source.includes('/hq-proof.js')) || Object.keys(addTag(files)).length > 0
+export const canTag = (files, src = PROOF) => Object.values(files).some((source) => typeof source === 'string' && source.includes(src)) || Object.keys(addTag(files, src)).length > 0
 
 // A page has a place for jobs when one file draws that page alone.
 function fileFor(files, path, paths) {

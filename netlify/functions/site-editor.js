@@ -2,6 +2,8 @@
 //   GET  /api/site-editor?site=<record id>&path=/  -> the page, its editable text, the site's pages and cities
 //   POST /api/site-editor { site, action: 'write' | 'count' | 'publish' | 'undo', ... }
 // The repo and web address always come from the website's own record, never from the browser.
+import { findMenu } from '../lib/siteMenu.js'
+import { readMenu } from '../../src/lib/menus.js'
 import { AirtableError, list } from '../lib/airtable.js'
 import { readFieldRequest, writeCityFields, writerProblem } from '../lib/cityCopy.js'
 import { countWords, findNames, findPhones, readWords } from '../lib/siteDetails.js'
@@ -74,13 +76,13 @@ async function open(req, url) {
   const pages = await pagesOf(site, live.text, own)
   return {
     site: site.name, repo: site.repo, url: site.url, path, file, ...page,
-    pages, proof: findProof(files, pages, cities), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
+    pages, proof: findProof(files, pages, cities), menu: findMenu(files), cities, phones: findPhones(files, cities), colors: findColors({ ...styles, ...files }), names: findNames(files, live.text), nap: findNap(files, live.text), connected: Boolean(site.hosted || publishToken(req)),
   }
 }
 
 const isText = (value, max) => typeof value === 'string' && value.length <= max
 
-function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [] }) {
+function readChanges({ edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [], menu = null }) {
   const bad = () => { throw new SiteError('HQ could not read these changes. Reload the editor and try again.') }
   if (!Array.isArray(edits) || edits.length > 200) bad()
   const clean = edits.map((edit) => {
@@ -110,8 +112,10 @@ function readChanges({ edits = [], city = null, phones = [], words = [], colors 
     shown.logo = /^\/(?!\/)[\w./-]{1,300}$/.test(proof.logo || '') ? proof.logo : ''
     shown.sitePages = Array.isArray(proof.sitePages) ? proof.sitePages.filter((path) => isText(path, 300)).slice(0, 400) : []
   }
-  if (!fresh.length && !shown && !business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
-  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business, proof: shown, made: fresh }
+  let bar = null
+  if (menu) try { bar = readMenu(menu) } catch (error) { throw new SiteError(error.message) }
+  if (!bar && !fresh.length && !shown && !business && !clean.length && !city && !numbers.length && !swaps.length && !paints.length && !pictures.length) throw new SiteError('There is nothing to publish yet.')
+  return { edits: clean, city, phones: numbers, words: swaps, colors: paints, photos: pictures, nap: business, proof: shown, made: fresh, menu: bar }
 }
 
 async function proofPhotos(proof) {

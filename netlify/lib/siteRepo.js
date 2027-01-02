@@ -1,4 +1,5 @@
 // Reads a website's files from its GitHub repo, and publishes changes to it as one commit.
+import { applyMenu } from './siteMenu.js'
 import { gunzipSync } from 'node:zlib'
 import { addCity, findCities } from './siteCities.js'
 import { addCityPages, findPageCities } from './siteCityPages.js'
@@ -54,7 +55,7 @@ export function unpack(archive) {
 export const citiesOf = (files) => findCities(files) || findPageCities(files)
 
 // Works out every file that the approved changes touch, without saving anything.
-export function buildChanges(files, { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [], shell = null }, { styles = {}, images = [] } = {}) {
+export function buildChanges(files, { edits = [], city = null, phones = [], words = [], colors = [], photos = [], nap = null, proof = null, made = [], shell = null, menu = null }, { styles = {}, images = [] } = {}) {
   const now = { ...files }
   const put = (part) => Object.assign(now, part)
   if (edits.length) put(applyEdits(files, edits))
@@ -70,6 +71,7 @@ export function buildChanges(files, { edits = [], city = null, phones = [], word
   if (made.length) put(addPages({ ...styles, ...now }, images, made, shell))
   // Last, because it can add photo files, and the steps above only read text.
   if (proof) put(applyProof(now, images, proof, [...proof.sitePages, ...made.map((page) => page.path)]))
+  put(applyMenu(now, images, menu))
   return Object.fromEntries(Object.entries(now).filter(([file, text]) => text !== (files[file] ?? styles[file])))
 }
 

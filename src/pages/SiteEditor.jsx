@@ -15,6 +15,8 @@ import { ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
 import { WebsiteDriveProvider } from '../components/WebsiteDrive'
 import { AddPages, BrandFacts, LiveSeo, NewPageFields, WritePages } from '../components/SitePagesPanel'
 import { blankPlan, livePage, MAX_NEW, newPages, pageData, planState, planView, withoutLive } from '../lib/livePages'
+import MenuSelect from '../components/MenuSelect'
+import { autoTone, liveTree, MENU_STYLE, MENUS, renderMenu } from '../lib/menus'
 import { factsBlock, PROOF_STYLE, proofProblem, reviewBlock, workBlock, workOn } from '../lib/proof'
 import { sitePhases } from '../lib/launchTracker'
 import { local } from '../lib/store'
@@ -25,7 +27,7 @@ const sections = [['write', 'Write pages'], ['brand', 'Brand facts'], ['homepage
 const withText = ['homepage', 'content', 'faq', 'proof', 'calls', 'search']
 const hints = { search: 'The title and description Google can show for this page.', faq: 'Questions and answers on this page.', proof: 'Reviews and projects on this page.', calls: 'Buttons and form words on this page.' }
 const none = { search: 'This page’s title and description are made by the site’s code, so they can’t be changed here.', faq: 'HQ found no questions on this page. Pick another page above.', proof: 'HQ found no reviews or projects on this page.', calls: 'HQ found no button or form words on this page that can be changed.' }
-const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null, proof: null, drive: {}, plan: null }
+const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null, proof: null, drive: {}, plan: null, menu: '' }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -73,7 +75,7 @@ function Editor({ siteId }) {
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
   const [words, setWords] = useState('')
-  const { edits, city, phones, words: swaps, colors, photos, nap, proof, drive, plan } = work
+  const { edits, city, phones, words: swaps, colors, photos, nap, proof, drive, plan, menu } = work
   // The new photos themselves are kept by HQ. This tab only holds copies to show.
   const [shots, setShots] = useState({})
   const [pickedPhoto, setPickedPhoto] = useState('')
@@ -118,6 +120,14 @@ function Editor({ siteId }) {
   const open = made.find((item) => item.id === fresh)
   const planned = view ? planState(view, made) : { empty: [], waiting: [], ready: [] }
   const sending = planned.ready.slice(0, MAX_NEW)
+  // '' keeps the menu as it is, 'site' goes back to the website's own.
+  const front = page?.path === '/' ? page : home
+  const tree = useMemo(() => front ? liveTree(front.html, front.pages, { service: liveServices.map((item) => item.path), cities: front.cities?.mode === 'pages' ? [] : (front.cities?.cities || []).flatMap((item) => front.pages.filter((at) => item.slug && at.split('/').includes(item.slug))), made: sending, nameOf: pageName }) : null, [front, liveServices, plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  const menuKind = menu && menu !== 'site' ? menu : menu ? '' : page?.menu?.style || ''
+  const menuTone = page?.menu?.tone || autoTone(siteId)
+  // New pages go in the menu too, where HQ makes the menu.
+  const menuGoes = Boolean(menu || (sending.length && page?.menu?.style)) && Boolean(tree)
+  const menuHtml = useMemo(() => tree && menuKind && (menu || !page?.menu?.own) ? `<style>${MENU_STYLE}[data-hq-old]{display:none!important}</style>${renderMenu({ style: menuKind, tone: menuTone }, tree)}` : null, [tree, menu, menuKind, menuTone, page?.menu])
   const needShell = Boolean(open) && !shell
   useEffect(() => {
     if (!needShell) return
@@ -182,7 +192,8 @@ function Editor({ siteId }) {
   }, [page, proof, shots, facts?.name, site, logo])
 
   useEffect(() => {
-    if (!page || !frameReady || fresh) return
+    if (!page || !frameReady) return
+    if (fresh) { frame.current?.contentWindow?.postMessage({ texts: {}, swaps: [], selected: '', colors: [], photos: {}, menu: menuHtml }, '*'); return }
     const texts = {}
     const copied = showCity ? Object.fromEntries(page.cities.fields.map((field) => [`${field.file || page.cities.file}:${field.start}`, field])) : {}
     for (const field of page.fields) {
@@ -192,9 +203,9 @@ function Editor({ siteId }) {
     }
     const now = napOf(page, { nap, phones, words: swaps }, '')
     const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, menu: menuHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml, fresh])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml, menuHtml, fresh])
 
   useEffect(() => {
     if (!picked || !page) return
@@ -216,7 +227,7 @@ function Editor({ siteId }) {
   const problems = [napWrong, proofWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
   const paints = Object.entries(colors)
   const pictures = Object.entries(photos)
-  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0) + (proof ? 1 : 0) + sending.length
+  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0) + (proof ? 1 : 0) + (menu ? 1 : 0) + sending.length
   const total = count + (city?.approved ? 1 : 0)
   const setPhone = (phone, to) => setWork((old) => {
     const { [phone.key]: gone, ...rest } = old.phones
@@ -270,6 +281,7 @@ function Editor({ siteId }) {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
         phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
         colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })), nap: nap ? business : null,
+        menu: menuGoes ? menuKind ? { style: menuKind, tone: menuTone, tree } : { style: '' } : null,
         made: sending.map((item) => pageData(view, item, sending)),
         // The home page links to new pages, so its blocks go along with them.
         proof: (proof || sending.length > 0) && { ...proofNow, brand: business.name, site, logo, sitePages: page.pages },
@@ -332,7 +344,10 @@ function Editor({ siteId }) {
               guess={open ? (['extra', 'article'].includes(open.group) ? open.extra.title : open.service?.title || view.keyword) : page.path === '/' ? view.keyword || page.fields.find((field) => field.kind === 'title')?.text.split(/[|–-]/)[0].trim() || '' : pageName(page.path.replace(/^\/services?\//i, '/')).split(' / ').at(-1)}
               go={(next) => openSection(open ? 'content' : next === 'content' && page.path === '/' ? 'homepage' : next)} />}
             {section === 'content' && open && <NewPageFields view={view} setView={setView} page={open} />}
-            {section === 'style' && <SiteColors colors={page.colors} changes={colors} setColor={setColor} />}
+            {section === 'style' && <>
+              <MenuSelect value={menu === 'site' ? '' : menu || page.menu.style} automatic={page.menu.own ? 'As it is now' : 'The website’s own menu'} onChange={(next) => setWork((old) => ({ ...old, menu: next === page.menu.style ? '' : next || (page.menu.own || !page.menu.style ? '' : 'site') }))} />
+              <SiteColors colors={page.colors} changes={colors} setColor={setColor} />
+            </>}
             {section === 'services' && <>
               <p className="muted">Open a service to change its page.</p>
               <ul className="builder-location-list">{servicePages(page.pages, page.cities).slice(0, 80).map((item) => <li key={item}>
@@ -413,6 +428,7 @@ function Editor({ siteId }) {
                 {made.length > planned.ready.length && <p className="muted">{made.length - planned.ready.length} more {made.length - planned.ready.length === 1 ? 'page waits' : 'pages wait'} until written and checked.</p>}
                 <button className="btn ghost" onClick={() => openSection('write')}>Open Write pages</button>
               </div>}
+              {menu && <div className="builder-change"><strong>Menu style</strong><p>{MENUS[menu] || 'The website’s own menu'}</p><button className="btn ghost" onClick={() => setWork((old) => ({ ...old, menu: '' }))}>Discard</button></div>}
               {proof && <div className="builder-change">
                 <strong>Reviews, jobs and brand facts</strong><p>{proof.reviews.length} {proof.reviews.length === 1 ? 'review' : 'reviews'}, {proof.projects.length} {proof.projects.length === 1 ? 'job' : 'jobs'}, {Object.values(proof.facts || {}).filter((text) => text.trim()).length} facts</p>
                 {proofWrong && <small className="err">{proofWrong}</small>}
