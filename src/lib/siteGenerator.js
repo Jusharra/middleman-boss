@@ -293,7 +293,7 @@ function structuredData(draft, page, pages, { base, phone, description }) {
   return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`
 }
 
-export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft), quoteUrl = '' } = {}) {
+export function renderGeneratedPage(draft, page, { preview = false, pages = generatedPages(draft), forms = false } = {}) {
   const template = resolveTemplate(draft.templateId, draft.keyword)
   const palette = Object.hasOwn(palettes, draft.palette) ? draft.palette : template.palette
   const colors = palettes[palette]
@@ -311,17 +311,21 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const phone = digits(displayPhone)
   const callable = /^1?\d{10}$/.test(phone)
   const publicAddress = draft.showAddress && draft.businessAddress?.trim() ? `<address>${escape(draft.businessAddress)}</address>` : ''
+  // Shown only when the owner typed it in for customers. The address that gets the requests is never in the page.
+  const publicEmail = draft.publicEmail?.trim() ? `<a href="mailto:${escape(draft.publicEmail.trim())}">${escape(draft.publicEmail.trim())}</a>` : ''
   const base = webAddress(draft.domain)
   const edit = (key, label) => preview ? `<button type="button" class="edit" data-edit="${key}">Edit ${label}</button>` : ''
   const link = (target, text, extra = '') => `<a href="${target.path}" ${preview ? `data-page="${escape(target.id)}"` : ''} ${extra}>${text}</a>`
   const callLink = (text, style = '') => callable ? `<a ${style} href="tel:+${phone.length === 10 ? '1' : ''}${phone}" ${preview ? 'data-call' : ''}>${escape(text)}</a>` : ''
   const call = callLink(draft.callText || 'Call for help', 'class="call"')
-  const live = quoteUrl && !preview
-  const hidden = { site: draft.id, page: page.path, city: place, service: page.service?.title || draft.keyword }
-  const quote = page.id === 'thanks' ? '' : `<form id="quote"${live ? ` method="post" action="${escape(quoteUrl)}"` : ''}><h2>${escape(draft.quoteText || 'Request a quote')}</h2>
-    ${live ? `${Object.entries(hidden).map(([name, value]) => `<input type="hidden" name="${name}" value="${escape(value)}">`).join('')}<label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>` : ''}
+  const live = forms && !preview
+  // Netlify Forms reads these when the site goes up. Every page sends the same form.
+  const hidden = { 'form-name': 'quote-request', subject: `New request from ${draft.name}`, page: page.path, city: place, service: page.service?.title || draft.keyword }
+  const quote = page.id === 'thanks' ? '' : `<form id="quote"${live ? ' name="quote-request" method="post" action="/thank-you/" data-netlify="true" netlify-honeypot="bot-field"' : ''}><h2>${escape(draft.quoteText || 'Request a quote')}</h2>
+    ${live ? `${Object.entries(hidden).map(([name, value]) => `<input type="hidden" name="${name}" value="${escape(value)}">`).join('')}<label class="trap" aria-hidden="true">Leave this empty<input name="bot-field" tabindex="-1" autocomplete="off"></label>` : ''}
     <label>Name<input name="name" required maxlength="100" autocomplete="name"></label>
     <label>Phone<input name="phone" type="tel" required maxlength="40" autocomplete="tel"></label>
+    <label>Email (optional)<input name="email" type="email" maxlength="200" autocomplete="email"></label>
     <label>What do you need?<textarea name="request" rows="2" required maxlength="1500"></textarea></label>
     <button class="primary" ${preview || live ? '' : 'disabled'}>${preview ? 'Send test quote' : 'Request a quote'}</button>
     <small>${preview ? 'Use sample details. This stays in your local preview.' : live ? 'We use these details to contact you about your request.' : 'The form starts working when this site is published.'}</small>
@@ -347,7 +351,7 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const quoteBelow = callFirst || template.layout === 'canopy'
   const heroCopy = `<div class="hero-copy">${page.id === 'contact' ? edit('details', 'business details') : page.group ? edit('pageContent', 'this page') : edit('homepage', 'homepage')}
     <span class="location">${escape(place)}</span><h1>${escape(title)}</h1><p>${escape(description)}</p>
-    ${page.id === 'contact' ? callLink(displayPhone) + publicAddress : ''}
+    ${page.id === 'contact' ? callLink(displayPhone) + publicAddress + publicEmail : ''}
     <div class="hero-actions">${callFirst && page.id !== 'contact' ? callLink(displayPhone, 'class="call"') : ''}${quoteLink}</div>
     <p id="call-feedback" role="status"></p></div>`
   const projectSection = project.title && (projects || project.caption) ? `<section class="section">${edit(page.group ? 'pageContent' : 'proof', 'projects')}<h2>${escape(project.title)}</h2><div class="projects">${projects}</div><p>${escape(project.caption)}</p></section>` : ''
@@ -408,17 +412,17 @@ ${page.locationId ? cityLinks : ''}
 ${relatedSection}${hereSection}
 ${pages.some((item) => item.group === 'location' && item.id !== page.id) ? `<section class="section">${edit('locations', 'locations')}<h2>Service areas</h2><div class="areas">${pages.filter((item) => item.group === 'location' && item.id !== page.id).map((item) => link(item, escape(item.label))).join('')}</div></section>` : ''}
 </div></main>
-<footer><div class="wrap"><div class="footer-brand"><strong>${escape(draft.name)}</strong>${publicAddress}</div>
+<footer><div class="wrap"><div class="footer-brand"><strong>${escape(draft.name)}</strong>${publicAddress}${publicEmail}</div>
 <nav aria-label="Footer">${locations[0] ? link(locations[0], escape(locations[0].label)) : ''}${link(contact, 'Contact')}${callLink(displayPhone)}${quote ? `<a href="#quote" ${preview ? 'data-quote-link' : ''}>Request a quote</a>` : ''}</nav></div></footer>
 ${preview ? previewScript(draft.id) : ''}
 </body></html>`
 }
 
 // Cities still waiting for approval are left out unless the caller is building a private preview.
-export function generatedSiteFiles(draft, { includeHeld = false, pages = includeHeld ? generatedPages(draft) : publishablePages(draft), quoteUrl = '' } = {}) {
+export function generatedSiteFiles(draft, { includeHeld = false, pages = includeHeld ? generatedPages(draft) : publishablePages(draft), forms = false } = {}) {
   const base = webAddress(draft.domain)
-  const files = Object.fromEntries(pages.map((page) => [`${page.path.slice(1)}index.html`, renderGeneratedPage(draft, page, { pages, quoteUrl })]))
-  if (quoteUrl) {
+  const files = Object.fromEntries(pages.map((page) => [`${page.path.slice(1)}index.html`, renderGeneratedPage(draft, page, { pages, forms })]))
+  if (forms) {
     const thanks = { id: 'thanks', path: '/thank-you/', label: 'Thank you', heading: 'Thank you, we got your request', title: 'Thank you', city: draft.city, state: draft.state }
     files['thank-you/index.html'] = renderGeneratedPage(draft, thanks, { pages })
   }

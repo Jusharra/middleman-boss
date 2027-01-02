@@ -498,6 +498,7 @@ export default function WebsiteBuilder() {
               <Field label="Business address" value={draft.businessAddress || ''} onChange={set('businessAddress')} multiline rows={3} maxLength={240} placeholder="Street, suite, city, state and ZIP" />
               <label className="check"><input type="checkbox" checked={!!draft.showAddress} onChange={(event) => set('showAddress')(event.target.checked)} /> Show address on Contact and in the footer</label>
               <p className="muted">The address is saved in this draft. Turn on public display only for an address you want customers to see.</p>
+              <Field label="Email customers can see (optional)" type="email" value={draft.publicEmail || ''} onChange={set('publicEmail')} maxLength={200} placeholder="Leave empty to show no email" />
               <Field label="Default tracking number" value={draft.phone} onChange={set('phone')} maxLength={24} placeholder={sampleNumber} />
               <button className="btn ghost" onClick={() => setPageId('contact')}>Preview Contact page</button>
             </>}
@@ -600,6 +601,8 @@ export default function WebsiteBuilder() {
               <p className="muted">Number used on this page: {pagePhone(draft, phonePage.id) || 'None set'}</p>
               <button className="btn ghost" onClick={() => setPageId(phonePage.id)}>Preview this page</button>
               <Field label="Call button text" value={draft.callText} onChange={set('callText')} maxLength={40} />
+              <Field label="Send this site's requests to (optional)" type="email" value={draft.requestEmail || ''} onChange={set('requestEmail')} maxLength={200} placeholder="Uses the email in Settings" />
+              <p className="muted">This email is private. It never shows on the website. Publish again after you change it.</p>
               <Field label="Quote form title" value={draft.quoteText} onChange={set('quoteText')} maxLength={60} />
               <p className="muted">Click the call button in the preview to simulate an inbound call. The quote form uses sample details.</p>
             </>}

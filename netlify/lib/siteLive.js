@@ -3,6 +3,7 @@ import { create, list, update } from './airtable.js'
 import { seal, unseal } from './secret.js'
 import { deployFiles, netlifyApi, packImages } from './sitePreview.js'
 import { buildChanges, SiteError } from './siteRepo.js'
+import { allowForms, connectForms, isEmail } from './siteForms.js'
 import { draftRow, readLiveFiles, setRow, writeLiveFiles } from './siteStore.js'
 import { generatedSiteFiles, slugify } from '../../src/lib/siteGenerator.js'
 import { launchCheck } from '../../src/lib/cityPages.js'
@@ -21,7 +22,7 @@ export async function saveToken(token) {
   await (there ? update('Connections', there.id, { Key }) : create('Connections', [{ Name: NAME, Key }]))
 }
 
-async function client() {
+export async function client() {
   const token = await readToken()
   if (!token) throw new SiteError('Connect Netlify first.')
   return netlifyApi({ token })
@@ -78,7 +79,8 @@ export async function publishDraft(draft, { origin, replace = false }) {
   const sites = await list('Sites')
   const site = sites.find((item) => item.id === row.fields.Site?.[0] || item.fields['Netlify Site ID'] === netlifyId)
   const base = webAddress(site?.fields['Custom Domain']) || webAddress(site?.fields['Netlify URL']) || url
-  const files = packImages(generatedSiteFiles({ ...draft, domain: base }, { pages, quoteUrl: `${origin}/api/quote` }))
+  const files = packImages(generatedSiteFiles({ ...draft, domain: base }, { pages, forms: true }))
+  await allowForms(netlify, netlifyId).catch((error) => { throw problem(error) })
   const deploy = await goLive(netlify, netlifyId, packed(files), 'builder', `HQ: ${draft.name.trim().slice(0, 100)}`)
 
   const siteId = site?.id || (await create('Sites', [{ 'Site Name': draft.name.trim().slice(0, 200), 'Netlify URL': url, 'Netlify Site ID': netlifyId, Status: 'Live' }]))[0]
@@ -87,7 +89,12 @@ export async function publishDraft(draft, { origin, replace = false }) {
     const niche = (await list('Niches')).find((item) => item.id === draft.nicheId)
     if (niche && !niche.fields.Site?.length) await update('Niches', niche.id, { Site: [siteId] })
   }
-  return { url: base, siteId, deploy, pages: pages.length }
+  // The site is online by now, so a problem here is reported and can be fixed by publishing again.
+  const requests = await connectForms(netlify, netlifyId, { origin, own: isEmail(draft.requestEmail?.trim()) ? draft.requestEmail.trim() : '' }).catch((error) => {
+    console.error('form setup failed', error.status || '', error.message)
+    return { email: '', warning: 'The site is going online, but HQ could not set up where its requests go. Publish again in a minute.' }
+  })
+  return { url: base, siteId, deploy, pages: pages.length, requests }
 }
 
 export async function deployState(id) {

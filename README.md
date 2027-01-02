@@ -41,7 +41,7 @@ Campaigns has a "Build this site" button on each niche without a website. It ope
 - **Pages:** ten niches have a built-in list of about 15 service pages (`src/lib/nichePlans.js`). For any other niche, "Plan the service pages" asks the AI writer.
 - **Drafts:** saved by themselves. The text and photos are in Netlify Blobs; the Airtable table `Website Drafts` holds one row per draft with its name, city and status. The browser keeps its own copy too.
 - **Publish:** makes a Netlify project and uploads plain HTML, without GitHub. Connect Netlify once on the Launch section with a personal access token. HQ keeps it encrypted in the `Connections` table. Publishing waits until the home page is written and every fact is checked. Pages that are not written stay out.
-- **Quote form:** posts to `/api/quote`, which adds a new lead to Clients.
+- **Forms:** quote and contact forms use Netlify Forms. Netlify emails each request to the address in Settings (or the website's own one) and calls `/api/form-lead`, which adds a new lead to Clients. The address never shows on a website. Settings > Website requests can turn this on for any website that has a Netlify form.
 - **Later changes:** Quick Edit opens these websites from the copy HQ keeps of their files, and can undo the last publish. The builder asks before it replaces Quick Edit changes.
 
 ## Keyword rankings

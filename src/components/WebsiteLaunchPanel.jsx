@@ -42,6 +42,7 @@ function Step({ done, title, children }) {
 export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow, conflict }) {
   const { load } = useData()
   const [connected, setConnected] = useState(null)
+  const [email, setEmail] = useState('')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -49,7 +50,7 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
   const [result, setResult] = useState(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useEffect(() => { if (!demo) hqRequest('/api/site-publish').then((data) => alive.current && setConnected(data.connected), () => {}) }, [])
+  useEffect(() => { if (!demo) hqRequest('/api/site-publish').then((data) => { if (alive.current) { setConnected(data.connected); setEmail(data.email) } }, () => {}) }, [])
 
   const { pages, stops, notes } = launchCheck(draft)
   const empty = unwrittenPages(draft, LAUNCH).length
@@ -107,6 +108,7 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
       <Step title="Publish">
         {stops.length > 0 && <><p className="muted">Needed first:</p><ul>{stops.map((item) => <li key={item.text}>{jump(item)}</li>)}</ul></>}
         {notes.length > 0 && <><p className="muted">Good to know:</p><ul>{notes.map((item) => <li key={item.text}>{jump(item)}</li>)}</ul></>}
+        <p className="muted">{draft.requestEmail || email ? `Form requests go to ${draft.requestEmail || email} and to Clients.` : 'Form requests go to Clients. Add an email to get them there too.'} <button type="button" className="builder-jump" onClick={() => go('tracking')}>Change</button></p>
         {demo ? <p className="muted">Publishing works in the real HQ, not in this demo.</p> : connected === false
           ? <form className="form" onSubmit={connect}>
             <p className="muted">Connect Netlify once. In Netlify, open <a href="https://app.netlify.com/user/applications#personal-access-tokens" target="_blank" rel="noreferrer">Personal access tokens</a>, press New access token, and paste it here. HQ stores it encrypted.</p>
@@ -117,6 +119,7 @@ export default function WebsiteLaunchPanel({ draft, setDraft, niche, go, saveNow
         {error && <p className="err" role="alert">{error}</p>}
         {result && <div className="builder-release-result">
           <p role="status">{result.state === 'ready' ? `Live with ${result.pages} pages.` : result.state === 'failed' ? 'Netlify could not finish this publish. Try again.' : 'Uploaded. Netlify is putting it online…'}</p>
+          {result.requests?.warning && <p className="err" role="alert">{result.requests.warning}</p>}
           {result.state === 'ready' && <a className="btn ghost builder-icon-button" href={result.url} target="_blank" rel="noreferrer">Open the website <ExternalLink size={13} /></a>}
           <Link className="textlink" to={`/websites/${result.siteId}/edit`}>Change it later in Quick Edit</Link>
         </div>}

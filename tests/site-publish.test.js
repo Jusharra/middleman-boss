@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import drafts from '../netlify/functions/site-drafts.js'
 import publish from '../netlify/functions/site-publish.js'
-import quote from '../netlify/functions/quote.js'
+import formLead from '../netlify/functions/form-lead.js'
+import siteForms from '../netlify/functions/site-forms.js'
 import editor from '../netlify/functions/site-editor.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore } from '../netlify/lib/siteStore.js'
@@ -14,13 +15,14 @@ import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
 const netlifyId = '11111111-2222-3333-4444-555555555555'
+const oldId = '99999999-2222-3333-4444-555555555555'
 const photo = `data:image/png;base64,${Buffer.from('a photo').toString('base64')}`
 const cookie = () => sessionCookie({ id: 1, login: 'boss' }).split(';')[0]
 const call = async (handler, path, body, headers = {}) => {
   const answer = await handler(new Request(hq + path, { headers: { cookie: cookie(), origin: hq, ...headers }, ...(body && { method: 'POST', body: JSON.stringify(body) }) }))
   return { status: answer.status, data: await answer.json() }
 }
-const send = (fields, headers) => quote(new Request(`${hq}/api/quote`, { method: 'POST', headers, body: new URLSearchParams(fields) }))
+const send = async (link, body) => { const answer = await formLead(new Request(link, { method: 'POST', body: JSON.stringify(body) })); return { status: answer.status, data: await answer.json() } }
 
 let air
 let netlify
@@ -46,7 +48,7 @@ beforeEach(() => {
   })
   air = fakeAirtable()
   Object.assign(air.tables, { 'Website Drafts': [], Connections: [] })
-  netlify = { sites: 0, online: {}, deploys: 0, failUpload: false, taken: [] }
+  netlify = { sites: 0, made: 0, online: {}, deploys: 0, failUpload: false, taken: [], hooks: [], allowed: false, refuse: '' }
   let pending
   globalThis.fetch = async (to, options = {}) => {
     const url = new URL(String(to))
@@ -61,8 +63,19 @@ beforeEach(() => {
       netlify.sites++
       return Response.json({ id: netlifyId, name, ssl_url: `https://${name}.netlify.app` })
     }
-    if (path === '/sites') return Response.json([])
+    if (path === '/sites') return Response.json([{ id: oldId, name: 'applianceheros', url: 'http://applianceheros.netlify.app' }])
+    if (options.method === 'PATCH') { netlify.allowed = JSON.parse(options.body).processing_settings.ignore_html_forms === false; return Response.json({}) }
+    if (path === '/hooks' && options.method === 'POST') {
+      const hook = { id: `hook${++netlify.made}`, ...JSON.parse(options.body) }
+      if (hook.data.email && hook.data.email === netlify.refuse) return new Response('', { status: 422 })
+      netlify.hooks.push(hook)
+      return Response.json(hook)
+    }
+    if (path === '/hooks') return Response.json(netlify.hooks.filter((hook) => hook.site_id === url.searchParams.get('site_id')))
+    if (path.startsWith('/hooks/')) { netlify.hooks = netlify.hooks.filter((hook) => hook.id !== path.slice(7)); return new Response(null, { status: 204 }) }
+    if (path.endsWith('/forms')) return Response.json([{ name: 'quote-request', submission_count: 3 }])
     if (path === `/sites/${netlifyId}/deploys`) {
+      assert.ok(netlify.allowed, 'forms are switched on before the pages go up')
       pending = { files: JSON.parse(options.body).files }
       netlify.deploys++
       return Response.json({ id: 'a'.repeat(24), state: 'uploading', required: Object.values(pending.files) })
@@ -89,7 +102,6 @@ function written() {
 }
 const save = async (draft, version) => (await call(drafts, '/api/site-drafts', { action: 'save', draft, version, list: true })).data.version
 const live = async () => {
-  air.tables.Connections.length = 0
   assert.equal((await call(publish, '/api/site-publish', { action: 'connect', token: 'n'.repeat(40) })).status, 200)
   const version = await save(written())
   const done = await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })
@@ -132,7 +144,8 @@ test('publishing puts every page online once, and links the website and its nich
   assert.ok(done.pages >= 15)
   assert.equal(netlify.sites, 1)
   const home = netlify.online['/index.html']
-  assert.match(home, /action="https:\/\/hq\.example\/api\/quote"/)
+  assert.match(home, /<form id="quote" name="quote-request" method="post" action="\/thank-you\/" data-netlify="true" netlify-honeypot="bot-field">/)
+  assert.match(home, /name="form-name" value="quote-request"/)
   assert.match(home, /rel="canonical" href="https:\/\/coastal-blast\.netlify\.app\/"/)
   assert.ok(netlify.online['/thank-you/index.html'])
   const key = air.tables.Connections[0].fields.Key
@@ -226,18 +239,70 @@ test('two tabs with the same draft cannot overwrite each other, and a photo that
   await assert.rejects(c.openFromHq(draft.id), /Busy/)
 })
 
-test('quote requests from a live website become new clients', async () => {
-  const fields = { site: 'draft-1', page: '/', city: 'Corpus Christi, TX', service: 'Rust removal', name: 'Ann', phone: '(361) 555-1234', request: 'A gate' }
-  assert.equal((await send(fields)).status, 404)
+const emails = () => netlify.hooks.filter((hook) => hook.type === 'email').map((hook) => hook.data.email)
+
+test('requests go to the saved email, which never shows on the website', async () => {
+  await call(siteForms, '/api/site-forms', { action: 'email', email: 'owner@hq.example' })
+  const { version, requests } = await live()
+  assert.deepEqual(requests, { email: 'owner@hq.example', warning: '' })
+  assert.deepEqual(emails(), ['owner@hq.example'])
+  assert.equal(netlify.hooks.length, 2)
+  assert.ok(!Object.values(netlify.online).join('').includes('owner@hq.example'))
+  // Publishing again adds nothing. A new address replaces the old one, and a refused one leaves it in place.
+  await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version })
+  assert.equal(netlify.hooks.length, 2)
+  await call(siteForms, '/api/site-forms', { action: 'email', email: 'new@hq.example' })
+  assert.deepEqual(emails(), ['new@hq.example'])
+  netlify.refuse = 'refused@hq.example'
+  const refused = await call(siteForms, '/api/site-forms', { action: 'email', email: 'refused@hq.example' })
+  assert.match(refused.data.warnings[0], /did not accept refused@hq\.example/)
+  assert.deepEqual(emails(), ['new@hq.example'])
+  // One website can use its own address and show a different one to customers.
+  const own = await save({ ...written(), requestEmail: 'blast@hq.example', publicEmail: 'hello@coastal.example' }, version)
+  await call(publish, '/api/site-publish', { action: 'publish', id: 'draft-1', version: own })
+  assert.deepEqual(emails(), ['blast@hq.example'])
+  assert.match(netlify.online['/index.html'], /mailto:hello@coastal\.example/)
+  assert.ok(!Object.values(netlify.online).join('').includes('blast@hq.example'))
+  await call(siteForms, '/api/site-forms', { action: 'email', email: 'other@hq.example' })
+  assert.deepEqual(emails(), ['blast@hq.example'])
+})
+
+test('each request becomes one new lead, also from older websites, and only Netlify can send them', async () => {
   await live()
+  const link = netlify.hooks.find((hook) => hook.type === 'url').data.url
+  const body = { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', data: { name: 'Ann', phone: '(361) 555-1234', email: 'ann@home.example', request: 'A gate', city: 'Corpus Christi, TX', service: 'Rust removal', page: '/', ip: '1.2.3.4', user_agent: 'x' } }
   const count = air.tables.Opportunities.length
-  const sent = await send(fields)
-  assert.equal(sent.status, 303)
-  assert.equal(sent.headers.get('location'), 'https://coastal-blast.netlify.app/thank-you/')
-  const lead = air.tables.Opportunities.at(-1).fields
-  assert.equal(lead.Stage, 'New Lead')
-  assert.match(lead.Notes, /^City: Corpus Christi, TX\n/)
-  assert.equal((await send({ ...fields, website: 'spam' })).status, 303)
-  assert.equal((await send({ ...fields, phone: '123' })).status, 400)
+  assert.equal((await send(link.replace(/key=.{6}/, 'key=000000'), body)).status, 403)
+  assert.deepEqual(await send(link, body), { status: 200, data: { added: true } })
+  assert.deepEqual(await send(link, body), { status: 200, data: { added: false } })
   assert.equal(air.tables.Opportunities.length, count + 1)
+  const lead = air.tables.Opportunities.at(-1).fields
+  assert.equal(lead.Pipeline, 'Customer Leads')
+  assert.equal(lead.Stage, 'New Lead')
+  assert.equal(lead['Contact Email'], 'ann@home.example')
+  assert.equal(lead.Notes, 'City: Corpus Christi, TX\nRequest from Coastal Blast, page /\n\nA gate')
+
+  air.tables.Sites[0].fields['Netlify URL'] = 'https://applianceheros.netlify.app'
+  const before = (await call(siteForms, '/api/site-forms')).data.sites
+  assert.deepEqual(before.map((site) => site.on), [false, true])
+  assert.equal(before[0].requests, 3)
+  assert.equal((await call(siteForms, '/api/site-forms', { action: 'on', site: ids.site })).status, 200)
+  assert.equal((await call(siteForms, '/api/site-forms')).data.sites[0].on, true)
+  const old = netlify.hooks.find((hook) => hook.site_id === oldId).data.url
+  await send(old, { id: 'bbbbbbbbbbbbbbbbbbbbbbbb', site_url: 'https://applianceheros.netlify.app', data: { Name: 'Bo', Phone: '5595550100', City: 'Fresno, CA', Details: 'Flat tire', 'Tire Size': '205/55R16', 'bot-field': '' } })
+  const second = air.tables.Opportunities.at(-1).fields
+  assert.equal(second['Contact Name'], 'Bo')
+  assert.equal(second.Notes, 'City: Fresno, CA\nRequest from Appliance Heros\nTire Size: 205/55R16\n\nFlat tire')
+  assert.equal((await call(siteForms, '/api/site-forms', { action: 'on', site: ids.site }, { cookie: '' })).status, 401)
+})
+
+test('a lead that could not be saved can be sent again', async () => {
+  await live()
+  const link = netlify.hooks.find((hook) => hook.type === 'url').data.url
+  const working = globalThis.fetch
+  globalThis.fetch = (to, options) => options?.method === 'POST' && String(to).includes('Opportunities') ? Promise.resolve(new Response('', { status: 503 })) : working(to, options)
+  const body = { id: 'cccccccccccccccccccccccc', data: { name: 'Cy', phone: '3615551234' } }
+  assert.equal((await send(link, body)).status, 502)
+  globalThis.fetch = working
+  assert.equal((await send(link, body)).data.added, true)
 })

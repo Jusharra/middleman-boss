@@ -45,7 +45,7 @@ export function netlifyApi({ token, request = fetch }) {
       signal: AbortSignal.timeout(12000),
     })
     if (!response.ok) throw Object.assign(new Error(`Netlify returned ${response.status}. Check the Netlify connection or try again.`), { status: response.status })
-    return method === 'PUT' ? null : response.json()
+    return method === 'PUT' || method === 'DELETE' ? null : response.json()
   }
 }
 

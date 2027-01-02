@@ -82,3 +82,10 @@ export async function deleteDraft(id) {
 // The files of a live website: pages as text, photos as base64. `previous` is what Undo goes back to.
 export const readLiveFiles = (netlifyId, which = 'now') => live().get(`${netlifyId}/${which}`, { type: 'json' })
 export const writeLiveFiles = (netlifyId, value, which = 'now') => live().setJSON(`${netlifyId}/${which}`, value)
+
+// How a website's form requests are passed on, and which requests already became a lead.
+const requests = () => open('website-requests')
+export const readForms = (netlifyId) => live().get(`${netlifyId}/forms`, { type: 'json' })
+export const writeForms = (netlifyId, value) => live().setJSON(`${netlifyId}/forms`, value)
+export const claimRequest = async (id) => (await requests().set(id, new Date().toISOString(), { onlyIfNew: true })).modified
+export const releaseRequest = (id) => requests().delete(id)

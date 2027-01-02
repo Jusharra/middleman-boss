@@ -5,6 +5,7 @@
 import { AirtableError, configured } from '../lib/airtable.js'
 import { getUser } from '../lib/session.js'
 import { deployState, publishDraft, readToken, saveToken } from '../lib/siteLive.js'
+import { readEmail } from '../lib/siteForms.js'
 import { SiteError } from '../lib/siteRepo.js'
 import { isDraftId, readDraft, withPhotos } from '../lib/siteStore.js'
 
@@ -18,7 +19,7 @@ export default async (req) => {
   try {
     if (req.method === 'GET') {
       const deploy = url.searchParams.get('deploy')
-      if (!deploy) return json({ connected: Boolean(await readToken()) })
+      if (!deploy) return json({ connected: Boolean(await readToken()), email: await readEmail() })
       if (!/^[a-f0-9]{24}$/i.test(deploy)) return json({ error: 'Unknown publish.' }, 400)
       return json({ state: await deployState(deploy) })
     }
