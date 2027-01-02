@@ -142,6 +142,18 @@ export function creditState({ connected, left, perMonth, problem } = {}) {
 // The niches being researched, in order. They run one at a time, so the first is running and the rest wait.
 export const lineOf = (now, niches) => Object.entries(now).map(([id, doing], place) => ({ id, name: niches.find((n) => n.id === id)?.name || 'A niche', place, text: place ? place === 1 ? 'Next in line' : `Number ${place} in line` : doing }))
 
+// Gives up on an answer that never comes, or when the person stops it, so one stuck niche can't hold up the rest.
+export const STEP_LIMIT = 45_000
+export function within(work, signal, limit = STEP_LIMIT) {
+  return new Promise((done, fail) => {
+    const stop = () => fail(new Error('You stopped it'))
+    if (signal.aborted) return stop()
+    const timer = setTimeout(() => fail(new Error('It got no answer for too long')), limit)
+    signal.addEventListener('abort', stop, { once: true })
+    Promise.resolve(work).then(done, fail).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', stop) })
+  })
+}
+
 // The two rules every niche has to pass: people call for it, and the provider goes to the customer. The industry does not matter.
 const SHOP = /\b(?:salon|restaurant|cafe|coffee|bakery|deli|brewery|winery|store|shop|boutique|gym|studio|museum|daycare|dentist|dental|hotel|spa|clinic|school|boarding|storage)\b/i
 const GOES = /\b(?:mobile|in[- ]home|on[- ]?site|house call|repair|install\w*|removal|cleaning|roadside|towing|locksmith|pest|moving|movers|junk|haul\w*|delivery|deliver\w*|rentals?|plumb\w*|electric\w*|hvac|heating|water heater|sewer|drain|drywall|concrete|paving|flooring|cabinets?|tree|lawn|landscap\w*|sprinkler|pressure washing|detailing|handyman|porta potty|sandblasting|painting|chimney|gate|fence|roof\w*|conversion|adu|sitting|walking|notary)\b/i

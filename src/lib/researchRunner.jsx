@@ -3,7 +3,7 @@ import { loadCities } from './cities'
 import { useData } from './data'
 import { hqRequest } from './draftSync'
 import { searchWords } from './niches'
-import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, lineOf, researchNotice } from './research'
+import { allChecks, RESEARCH_CITIES, RESEARCH_SEARCHES, firstCities, newCities, rankCities, readPageOne, lineOf, researchNotice, within } from './research'
 
 const Ctx = createContext(null)
 export const useResearch = () => useContext(Ctx)
@@ -37,7 +37,7 @@ export function ResearchProvider({ children }) {
   const [credits, setCredits] = useState(live ? {} : { connected: true, left: 180, perMonth: 250 })
   const demo = useRef({})
   const line = useRef(Promise.resolve())
-  const queued = useRef(new Set())
+  const queued = useRef(new Map())
 
   // Asking how many searches are left costs none.
   const refresh = useCallback(() => live ? hqRequest('/api/campaign-research?credits=1').then(setCredits, (error) => setCredits((old) => ({ ...old, problem: error.message }))) : Promise.resolve(), [live])
@@ -58,12 +58,15 @@ export function ResearchProvider({ children }) {
   // `more` checks other cities, once a niche has been researched. `goal` is how many checks an unfinished job was working towards.
   const start = useCallback(({ id, name }, typed, more = false, goal = 0) => {
     if (queued.current.has(id)) return
-    queued.current.add(id)
-    const say = (text) => setNow((old) => ({ ...old, [id]: text }))
+    const control = new AbortController()
+    const { signal } = control
+    queued.current.set(id, control)
+    const say = (text) => !signal.aborted && setNow((old) => ({ ...old, [id]: text }))
     say('Starting')
     const work = async () => {
+      if (signal.aborted) return
       try {
-        const [all, saved] = await Promise.all([loadCities(), read(id)])
+        const [all, saved] = await within(Promise.all([loadCities(), read(id)]), signal)
         if (!saved.connected) throw new Error('Connect SerpApi on the Rankings page first')
         let { research } = saved
         const keyword = typed || research.keyword || searchWords(name)
@@ -73,44 +76,68 @@ export function ResearchProvider({ children }) {
         const count = Math.max(0, target - done)
         const need = (same ? 0 : RESEARCH_SEARCHES - RESEARCH_CITIES) + count
         if (saved.left !== undefined && saved.left < need) throw new Error(`It needs ${need} searches and ${saved.left} are left this month`)
-        await mark(id, 'running', { goal: target })
+        await within(mark(id, 'running', { goal: target }), signal)
         if (!same) {
           say('Looking up keywords and interest by state')
-          research = await ask(id, { action: 'look', keyword })
+          research = await within(ask(id, { action: 'look', keyword }), signal)
         }
         const rows = rankCities(all, { research, name })
         const homes = target > RESEARCH_CITIES ? newCities(rows, count) : firstCities(rows, count)
         for (const [index, { city, state }] of homes.entries()) {
           say(`Checking page one in ${city}, ${state} (${index + 1} of ${homes.length})`)
-          await ask(id, { action: 'check', keyword, city, state })
+          await within(ask(id, { action: 'check', keyword, city, state }), signal)
         }
-        await mark(id, 'done')
+        await within(mark(id, 'done'), signal)
       } catch (error) {
-        await mark(id, 'stopped', { problem: error.message.replace(/\.$/, '') }).catch(() => {})
+        const problem = error.message.replace(/\.$/, '')
+        // Also kept here, in case HQ can't be reached to save it.
+        setJobs((old) => ({ ...old, [id]: { ...old[id], state: 'stopped', at: new Date().toISOString(), problem } }))
+        mark(id, 'stopped', { problem }).catch(() => {})
       } finally {
-        queued.current.delete(id)
         refresh()
-        setNow(({ [id]: gone, ...rest }) => rest)
+        if (queued.current.get(id) === control) {
+          queued.current.delete(id)
+          setNow(({ [id]: gone, ...rest }) => rest)
+        }
       }
     }
     line.current = line.current.then(work)
   }, [ask, mark, read, refresh])
 
-  // Reads the saved list once, and carries on with anything a closed tab left unfinished.
+  // Stops the running niche, so the next one starts, or takes a waiting one out of the line. Cities already checked stay saved.
+  const stop = useCallback((id) => {
+    const waits = [...queued.current.keys()].indexOf(id) > 0
+    queued.current.get(id)?.abort()
+    if (!waits) return
+    queued.current.delete(id)
+    setNow(({ [id]: gone, ...rest }) => rest)
+  }, [])
+
+  // Carries on with anything a closed tab left unfinished. Looks again later if it stopped only a moment ago.
   const names = useRef(niches)
   names.current = niches
   useEffect(() => {
     if (!live) return
-    hqRequest('/api/campaign-research?jobs=1').then(({ jobs: saved }) => {
+    let timer
+    let gone = false
+    const pick = () => hqRequest('/api/campaign-research?jobs=1').then(({ jobs: saved }) => {
+      if (gone) return
       setJobs(saved)
+      const waits = []
       for (const [id, job] of Object.entries(saved)) {
         const niche = names.current.find((item) => item.id === id)
-        if (niche && job.state === 'running' && Date.now() - Date.parse(job.at) > LEFT) start(niche, '', false, job.goal)
+        if (!niche || job.state !== 'running' || queued.current.has(id)) continue
+        const left = LEFT - (Date.now() - Date.parse(job.at))
+        if (left < 0) start(niche, '', false, job.goal)
+        else waits.push(left)
       }
+      if (waits.length) timer = setTimeout(pick, Math.min(...waits) + 1000)
     }, () => {})
+    pick()
+    return () => { gone = true; clearTimeout(timer) }
   }, [live, start])
 
   const notices = useMemo(() => Object.entries(jobs).map(([id, job]) => researchNotice(niches.find((item) => item.id === id), job)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at)), [jobs, niches])
   const queue = useMemo(() => lineOf(now, niches), [now, niches])
-  return <Ctx.Provider value={{ queue, credits, refresh, jobs, now, fresh, notices, read, ask, mark, start }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ queue, credits, refresh, jobs, now, fresh, notices, read, ask, mark, start, stop }}>{children}</Ctx.Provider>
 }

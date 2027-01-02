@@ -6,7 +6,7 @@ import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore, writeResearch } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
-import { bestOf, citiesToCheck, creditState, lineOf, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
+import { bestOf, citiesToCheck, creditState, lineOf, within, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
@@ -186,4 +186,20 @@ test('the searches left are shown without using one, and say when research can n
 test('the research line names what is running and what waits, in order', () => {
   const line = lineOf({ b: 'Checking page one in Dayton, OH (1 of 5)', a: 'Starting', c: 'Starting' }, [{ id: 'a', name: 'Mold' }, { id: 'b', name: 'Wells' }])
   assert.deepEqual(line.map(({ name, text }) => [name, text]), [['Wells', 'Checking page one in Dayton, OH (1 of 5)'], ['Mold', 'Next in line'], ['A niche', 'Number 2 in line']])
+})
+
+test('a stuck or stopped step ends, so the next niche can start', async () => {
+  const never = new Promise(() => {})
+  const control = new AbortController()
+  assert.equal(await within(Promise.resolve(5), control.signal), 5)
+  await assert.rejects(within(never, control.signal, 5), /no answer for too long/)
+  const held = within(never, control.signal)
+  control.abort()
+  await assert.rejects(held, /You stopped it/)
+  await assert.rejects(within(Promise.resolve(5), control.signal), /You stopped it/)
+  await connect()
+  const job = async (state, extra) => (await call(research, '/api/campaign-research', { action: 'job', niche: ids.niche, state, ...extra })).data.jobs[ids.niche]
+  await job('running', { goal: 10 })
+  assert.equal((await job('stopped', { problem: 'x' })).goal, 10)
+  assert.equal((await job('done')).goal, undefined)
 })

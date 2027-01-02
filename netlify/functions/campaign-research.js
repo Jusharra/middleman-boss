@@ -51,7 +51,7 @@ export default async (req) => {
       const { [body.niche]: old, ...others } = await readJobs()
       const jobs = body.state === 'seen' ? others : {
         ...others, [body.niche]: {
-          state: body.state, at: new Date().toISOString(), ...(body.state === 'running' && body.goal > 0 && { goal: Math.floor(body.goal) }),
+          state: body.state, at: new Date().toISOString(), ...(body.state !== 'done' && (body.goal || old?.goal) > 0 && { goal: Math.floor(body.goal || old.goal) }),
           ...(found && { best: bestOf(found)[0] || null, ideas: found.ideas.length }), ...(body.state === 'stopped' && { problem: clean(body.problem, 200) }),
         },
       }
