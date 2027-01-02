@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
+import CheckIn from './pages/CheckIn'
 import { ResearchProvider } from './lib/researchRunner'
 import Layout from './components/Layout'
 import { GoogleDriveConnectionProvider } from './components/GoogleDriveConnection'
@@ -72,6 +73,8 @@ function Gate() {
 }
 
 export default function App() {
+  // Partners open this page from their own link, so it has no sign-in and loads none of HQ's data.
+  if (window.location.pathname.startsWith('/checkin/')) return <CheckIn />
   return (
     <AuthProvider>
       <Gate />

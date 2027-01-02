@@ -123,6 +123,9 @@ export function shape(raw, now = new Date()) {
     status: f['Job Status'] || 'Not Started',
     pct: pct(f['Commission %']),
     paid: f['Commission Payment'] === 'Paid',
+    lost: f.Stage === 'Lost',
+    name: f['Contact Name'] || '',
+    phone: f['Contact Phone'] || '',
   })).sort((a, b) => b.date.localeCompare(a.date))
 
   const partners = raw.Partners.map(({ id, createdTime, fields: f }) => {
@@ -155,6 +158,8 @@ export function shape(raw, now = new Date()) {
       jobValue: sum(mine, (j) => j.total),
       commissionPct: pct(deal?.['Commission %']),
       deal: dealOf(deal),
+      crm: f.CRM || '',
+      checkIn: f['Check-in Key'] || '',
       paid: sum(mine.filter((j) => j.paid), cut),
       unpaid: sum(mine.filter((j) => !j.paid && j.status === 'Done'), cut),
       freeAllowed: sum(trials, (t) => t.freeAllowed),
@@ -260,6 +265,8 @@ export function shape(raw, now = new Date()) {
     ...inboxes.filter((i) => i.on && i.problem).map((i) => ({ id: 'box' + i.id, tone: 'red', title: 'An inbox stopped working', body: `${i.mailbox}: ${i.problem}`, time: '', to: '/outreach' })),
     ...invoices.filter((i) => i.status === 'Paid' && i.paidOn >= day(new Date(now.getTime() - 3 * 86_400_000)))
       .map((i) => ({ id: 'paid' + i.id, tone: 'gold', title: 'Invoice paid', body: `${i.partner}, $${i.amount.toLocaleString('en-US')}`, time: i.paidOn, to: '/billing' })),
+    ...activity.filter((a) => a.what.startsWith('Check-in: ') && a.date >= new Date(now.getTime() - 3 * 86_400_000).toISOString())
+      .map((a) => ({ id: 'check' + a.id, tone: 'gold', title: 'A partner checked in', body: `${a.partner} ${a.what.slice(10)}`, time: day(new Date(a.date)), to: `/partners/${a.partnerId}?tab=jobs` })),
     ...partners.filter((p) => p.unpaid > 0)
       .map((p) => ({ id: 'owed' + p.id, tone: 'gold', title: 'Commission unpaid', body: `${p.company} owes $${Math.round(p.unpaid).toLocaleString('en-US')}`, time: '' })),
     ...clients.filter((c) => c.stage === 'New Lead')

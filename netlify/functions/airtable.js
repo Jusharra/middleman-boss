@@ -10,7 +10,10 @@ import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
 import { CRITERIA, NICHE_STATUSES, URGENCIES } from '../../src/lib/niches.js'
 import { LISTING_STATUSES } from '../../src/lib/listings.js'
-import { DUE_DAYS, MODELS, has, shareOfPrice } from '../../src/lib/billing.js'
+import { randomBytes } from 'node:crypto'
+import { activeDeal, jobShare } from '../lib/jobs.js'
+import { CRMS } from '../../src/lib/jobs.js'
+import { DUE_DAYS, MODELS, has } from '../../src/lib/billing.js'
 import { webAddress } from '../../src/lib/url.js'
 import { e164, pretty } from '../../src/lib/voice.js'
 
@@ -134,13 +137,23 @@ const actions = {
     if (!partners.some((r) => r.id === partnerId)) return 'That partner is no longer on the list'
     const old = all.find((r) => r.id === jobId)?.fields
     if (jobId && (!old || old['Commission Payment'] === 'Paid')) return 'That job is already settled or no longer on the list'
-    const f = deals.find((r) => r.fields.Partner?.includes(partnerId) && r.fields.Status === 'Active')?.fields
-    const pct = shareOfPrice({ pct: f?.['Commission %'] || 0, base: f?.['Commission From'], margin: (f?.['Assumed Profit %'] || 0) * 100 })
-    const fields = { Partner: [partnerId], 'Final Job Value': price, 'Job Status': 'Done', 'Job Date': date, 'Commission Payment': 'Unpaid', 'Commission %': Math.round(pct * 1e6) / 1e6, ...(text(what) && { 'Job Description': text(what, 500) }) }
+    const fields = { Partner: [partnerId], 'Final Job Value': price, 'Job Status': 'Done', 'Job Date': date, 'Commission Payment': 'Unpaid', 'Commission %': jobShare(activeDeal(deals, partnerId)), ...(text(what) && { 'Job Description': text(what, 500) }) }
     // A client's own stage is left alone when they have already paid.
     if (jobId) return void (await update('Opportunities', jobId, { ...fields, ...(!['Paid', 'Won'].includes(old.Stage) && { Stage: 'Job Done' }) }))
     const who = text(name, 100)
     await create('Opportunities', [{ Opportunity: `${who} - ${text(what, 100)}`, Pipeline: 'Customer Leads', Stage: 'Job Done', 'Contact Name': who, Service: text(what, 100), ...fields }])
+  },
+
+  async saveCrm({ id, crm }) {
+    if (!isId(id)) return 'Unknown partner'
+    if (crm && !Object.hasOwn(CRMS, crm)) return 'Pick one from the list'
+    await update('Partners', id, { CRM: crm || null })
+  },
+
+  // A new link replaces the old one, so the old one stops working.
+  async checkInLink({ id, on }) {
+    if (!isId(id)) return 'Unknown partner'
+    await update('Partners', id, { 'Check-in Key': on ? randomBytes(24).toString('base64url') : null })
   },
 
   async archivePartners({ ids, archived }) {
