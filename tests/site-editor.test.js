@@ -166,9 +166,9 @@ test('the editor opens a page only for someone signed in', async () => {
 
 test('a website without a repo or address says what to add', async () => {
   record = { 'Site Name': 'Test', 'Netlify URL': 'https://site.example' }
-  assert.match((await (await get()).json()).error, /GitHub repo with Quick Edit/)
+  assert.match((await (await get()).json()).error, /GitHub repo in Site details/)
   record = { 'GitHub Repo': 'Owner/site' }
-  assert.match((await (await get()).json()).error, /web address with Quick Edit/)
+  assert.match((await (await get()).json()).error, /web address in Site details/)
 })
 
 test('publishing makes one commit that never overwrites other work', async () => {

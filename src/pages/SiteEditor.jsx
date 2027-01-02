@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, FileText, Globe, Laptop, Smartphone } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Check, FileText, Globe, Laptop, Settings2, Smartphone } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
+import WebsiteForm from '../components/WebsiteForm'
 import SiteCityPanel from '../components/SiteCityPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
@@ -51,6 +52,9 @@ function Editor({ siteId }) {
   const [device, setDevice] = useState('desktop')
   const [asCity, setAsCity] = useState(false)
   const [confirm, setConfirm] = useState('')
+  const navigate = useNavigate()
+  // Without an address and a repo there is no page to open, so start with the details.
+  const [details, setDetails] = useState(() => !!website && !(website.url && website.repo))
   const [busy, setBusy] = useState(false)
   const frame = useRef(null)
   const [frameReady, setFrameReady] = useState(0)
@@ -147,8 +151,9 @@ function Editor({ siteId }) {
   return (
     <div className="builder">
       <Link className="website-back" to={`/websites/${siteId}`}><ArrowLeft size={16} /> {website.name}</Link>
-      <PageHead title={`Edit ${website.name}`} sub="Click any words on your site to change them. Nothing goes live until you publish.">
+      <PageHead title={`Quick Edit · ${website.name}`} sub="Click any words on your site to change them. Nothing goes live until you publish.">
         <Badge tone={total ? 'gold' : 'gray'}>{total ? `${total} unpublished ${total === 1 ? 'change' : 'changes'}` : 'No changes'}</Badge>
+        <button className="btn ghost builder-icon-button" onClick={() => setDetails(true)}><Settings2 size={15} /> Site details</button>
         {website.url && <a className="btn ghost builder-icon-button" href={website.url} target="_blank" rel="noreferrer"><Globe size={15} /> Live site</a>}
       </PageHead>
       {error && <p className="err" role="alert">{error} {!page && !loading && <button className="btn ghost" onClick={() => setTurn((count) => count + 1)}>Try again</button>}</p>}
@@ -226,6 +231,9 @@ function Editor({ siteId }) {
           </div>
         </div>
       </>}
+      <Modal open={details} onClose={() => setDetails(false)} title={`Site details · ${website.name}`}>
+        <WebsiteForm initial={{ ...website }} onSaved={() => { setDetails(false); setTurn((count) => count + 1) }} onDeleted={() => navigate('/websites')} />
+      </Modal>
       <Modal open={!!confirm} onClose={() => !busy && setConfirm('')} title={confirm === 'undo' ? 'Undo the last publish?' : `Publish to ${website.name}?`}>
         <p>{confirm === 'undo'
           ? 'This puts the live site back to how it was before the last change you published from HQ.'
