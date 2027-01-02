@@ -39,7 +39,7 @@ export function withPhone(data, phone) {
   ]
   const calls = fresh.map((c) => {
     const n = known[digits(c.tracking)]
-    return { ...c, site: n?.site || '', city: n?.city || line[digits(c.tracking)]?.city || '', outcome: '', job: false, numberId: n?.id, ...ownerAt({ id: n?.partnerId, from: n?.since }, c.date) }
+    return { ...c, site: n?.site || '', campaign: n?.campaign || '', city: n?.city || line[digits(c.tracking)]?.city || '', outcome: '', job: false, numberId: n?.id, ...ownerAt({ id: n?.partnerId, from: n?.since }, c.date) }
   })
   return { ...data, numbers, calls: [...data.calls, ...calls].sort((a, b) => b.date.localeCompare(a.date)) }
 }

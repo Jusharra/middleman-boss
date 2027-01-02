@@ -1,5 +1,5 @@
 import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
-import { CRITERIA } from '../../src/lib/niches.js'
+import { CRITERIA, statusOf } from '../../src/lib/niches.js'
 import { webAddress } from '../../src/lib/url.js'
 import { MODELS, NEW_DEAL } from '../../src/lib/billing.js'
 import { ownerAt } from '../../src/lib/phone.js'
@@ -78,6 +78,13 @@ export function shape(all, now = new Date()) {
     ticket: f['Avg Ticket'] || 0, typical: f['Typical Ticket'] || '', siteId: f.Site?.[0] || '', note: f.Notes || '', scores: Object.fromEntries(CRITERIA.map(([key, field]) => [key, f[field] || 0])),
   }))
 
+  // The campaign (niche) behind a number. Its area says it best, unless the number has since moved to a website for something else.
+  // A website with several niches shows them all, because nothing says which one the caller wanted.
+  const campaignOf = (t, siteId) => {
+    const names = niches.filter((n) => siteId && n.siteId === siteId && statusOf(n) !== 'Dropped').map((n) => n.name)
+    return t?.niche && (!names.length || names.includes(t.niche)) ? t.niche : names.join(' / ')
+  }
+
   const websites = raw.Sites.map(({ id, fields: f }) => {
     const mine = territories.filter((t) => t.siteId === id)
     return {
@@ -112,6 +119,7 @@ export function shape(all, now = new Date()) {
       date: f['Call Time'] || createdTime,
       caller: f['Caller Number'] || 'Unknown caller',
       site: t?.site || first(number?.Site)?.['Site Name'] || '',
+      campaign: t?.niche || campaignOf(terr[number?.Territory?.[0]], t?.siteId || number?.Site?.[0]),
       city: t?.place || '',
       status: f.Answered ? 'Answered' : 'Missed',
       outcome: f.Outcome || '',
@@ -197,6 +205,7 @@ export function shape(all, now = new Date()) {
       number: f['Tracking Number'] || '',
       siteId: f.Site?.[0] || t?.siteId || '',
       site: first(f.Site)?.['Site Name'] || t?.site || '',
+      campaign: campaignOf(t, f.Site?.[0] || t?.siteId),
       city: t?.place || '',
       partnerId: f.Partner?.[0] || '',
       since: f.Partner?.length ? since(f) : '',

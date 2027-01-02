@@ -30,6 +30,25 @@ test('links between tables are followed', () => {
   assert.equal(d.numbers[0].calls, 2)
 })
 
+test('each call shows its campaign', () => {
+  const campaigns = (edit) => {
+    const b = base()
+    edit(b)
+    const d = shape(b, now)
+    return [d.calls[0].campaign, d.numbers[0].campaign]
+  }
+  const site = 'rec00000000000099'
+  const linkTwo = (b) => b.Niches.push(...['Tire Repair', 'Roadside', 'Towing'].map((name, i) => ({ id: `n${i}`, fields: { Niche: name, Site: [site], ...(i === 2 && { Status: 'Dropped' }) } })))
+  const noArea = (b) => b.Calls.forEach((c) => delete c.fields.Territory)
+  assert.deepEqual(campaigns(() => {}), ['Water Heater', 'Water Heater'])
+  // The number moved to another website: new calls follow the website, calls saved with an area keep theirs.
+  const moved = (b) => { linkTwo(b); b['Phone Numbers'][0].fields.Site = [site] }
+  assert.deepEqual(campaigns(moved), ['Water Heater', 'Tire Repair / Roadside'])
+  assert.deepEqual(campaigns((b) => { moved(b); noArea(b) }), ['Tire Repair / Roadside', 'Tire Repair / Roadside'])
+  // Nothing linked: blank, not a guess.
+  assert.deepEqual(campaigns((b) => { noArea(b); delete b['Phone Numbers'][0].fields.Territory }), ['', ''])
+})
+
 test('money adds up', () => {
   const d = shape(base(), now)
   const [p] = d.partners

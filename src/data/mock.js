@@ -108,7 +108,7 @@ const paidCall = (id, d, caller, duration) => ({ id, date: `2026-12-${d}T18:00:0
 export const calls = [
   ...everyCall,
   ...[['02', '01', 312], ['04', '02', 188], ['05', '03', 21], ['07', '04', 405], ['09', '02', 96], ['11', '05', 0], ['12', '06', 241], ['15', '07', 133], ['17', '08', 520], ['20', '09', 174]].map(([d, n, secs], i) => paidCall(`b${i + 1}`, d, `(661) 555-01${n}`, secs)),
-].sort((a, b) => b.date.localeCompare(a.date))
+].map((c) => ({ ...c, campaign: niches.find((n) => websites.some((w) => w.id === n.siteId && w.name === c.site))?.name || '' })).sort((a, b) => b.date.localeCompare(a.date))
 
 export const numbers = [
   { id: 'nb1', number: '(559) 555-0110', site: 'Curbside Auto', city: 'Fresno CA', partnerId: 'p1', partner: 'Demo Roofing Co', forwardTo: '(559) 555-0199', status: 'Assigned - Paid', whisper: 'New lead from your website', calls: 98 },

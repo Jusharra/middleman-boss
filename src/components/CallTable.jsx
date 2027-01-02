@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Flag } from 'lucide-react'
 import { Badge, Modal } from './ui'
 
 const fmt = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '—')
@@ -10,7 +11,7 @@ export default function CallTable({ rows }) {
       {!!rows.length && <div className="card tablecard reveal">
         <table>
           <thead>
-            <tr><th>Date</th><th>Caller</th><th>Website</th><th>City</th><th>Status</th><th>Duration</th><th>Recording</th><th>Job</th><th>Number</th></tr>
+            <tr><th>Date</th><th>Caller</th><th>Website</th><th>City</th><th>Status</th><th>Duration</th><th>Recording</th><th>Job</th><th>Number</th><th>Campaign</th></tr>
           </thead>
           <tbody>
             {rows.map((c) => (
@@ -24,6 +25,7 @@ export default function CallTable({ rows }) {
                 <td>{c.recording ? <a href={c.recording} target="_blank" rel="noreferrer" aria-label="Play recording" onClick={(e) => e.stopPropagation()}>▶</a> : '—'}</td>
                 <td>{c.job ? <Badge tone="gold">Job</Badge> : '—'}</td>
                 <td>{c.tracking || '—'}</td>
+                <td>{c.campaign ? <span className="campaign"><i><Flag size={12} aria-hidden="true" /></i>{c.campaign}</span> : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -34,6 +36,7 @@ export default function CallTable({ rows }) {
           <div className="kv">
             <span>Caller</span><b>{sel.caller}</b>
             <span>Website</span><b>{sel.site || '—'}</b>
+            <span>Campaign</span><b>{sel.campaign || '—'}</b>
             <span>City</span><b>{sel.city || '—'}</b>
             <span>Tracking number</span><b>{sel.tracking || '—'}</b>
             <span>Status</span><b>{sel.status}</b>
