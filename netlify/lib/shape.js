@@ -2,6 +2,7 @@ import { EMAIL_STATUSES, FOLLOW_UP_DAYS, KINDS } from '../../src/lib/inbox.js'
 import { CRITERIA } from '../../src/lib/niches.js'
 import { webAddress } from '../../src/lib/url.js'
 import { MODELS, NEW_DEAL } from '../../src/lib/billing.js'
+import { ownerAt } from '../../src/lib/phone.js'
 import { toPitch, USED_UP } from '../../src/lib/outreach.js'
 
 // Turns raw Airtable records into the shapes the pages use. Pure, so it is easy to test.
@@ -21,7 +22,16 @@ const dealOf = (f) => {
   }
 }
 
-export function shape(raw, now = new Date()) {
+// A check-in sent twice at the same moment can save the same call twice. Only the first one counts.
+const onePerCall = (rows) => {
+  const first = {}
+  const key = ({ fields: f }) => f['Call ID'] && `${f.Partner?.[0]} ${f['Call ID']}`
+  for (const r of rows) if (key(r) && (!first[key(r)] || r.createdTime + r.id < first[key(r)].createdTime + first[key(r)].id)) first[key(r)] = r
+  return rows.filter((r) => !key(r) || first[key(r)] === r)
+}
+
+export function shape(all, now = new Date()) {
+  const raw = { ...all, Opportunities: onePerCall(all.Opportunities) }
   const today = day(now)
   const byId = Object.fromEntries(Object.values(raw).flat().map((r) => [r.id, r.fields]))
   const first = (ids) => byId[ids?.[0]]
@@ -88,9 +98,14 @@ export function shape(raw, now = new Date()) {
     id, name: f['Listing Name'] || '', url: webAddress(f['Listing URL']), account: f['Google Account'] || '', status: f.Verification || 'Not set', note: f.Notes || '',
   }))
 
+  // When the partner got the number. Calls before that were someone else's.
+  const since = (f) => f?.['Given At'] || raw.Territories.find((t) => f?.Territory?.includes(t.id) && t.fields['Current Partner']?.[0] === f.Partner?.[0])?.fields['Count Calls From'] || ''
+
   const calls = raw.Calls.map(({ id, createdTime, fields: f }) => {
     const t = terr[f.Territory?.[0]]
     const number = first(f['Tracking Number'])
+    const owner = number?.Partner?.length ? { id: number.Partner[0], from: since(number) } : { id: t?.partnerId, from: t?.started || '' }
+    const at = f['Call Time'] || createdTime
     return {
       id,
       callId: f['Call ID'] || '',
@@ -105,7 +120,7 @@ export function shape(raw, now = new Date()) {
       job: f.Outcome === 'Booked',
       tracking: number?.['Tracking Number'] || '',
       numberId: f['Tracking Number']?.[0],
-      partnerId: number?.Partner?.[0] || t?.partnerId,
+      ...ownerAt(owner, at),
     }
   }).sort((a, b) => b.date.localeCompare(a.date))
 
@@ -182,6 +197,7 @@ export function shape(raw, now = new Date()) {
       site: first(f.Site)?.['Site Name'] || t?.site || '',
       city: t?.place || '',
       partnerId: f.Partner?.[0] || '',
+      since: f.Partner?.length ? since(f) : '',
       partner: partnerName(f),
       forwardTo: f['Forwards To'] || '',
       status: f.Status || 'Available',

@@ -22,7 +22,9 @@ async function open(key) {
   const data = shape({ ...Object.fromEntries(EMPTY.map((t) => [t, []])), Partners: [partner], 'Phone Numbers': numbers, Territories: territories, Calls: calls, Opportunities: jobs, Agreements: deals })
   // Without CallFire the partner can still answer for the calls saved in Airtable.
   const live = callfire() ? await pages('/calls', { inbound: true, intervalBegin: Date.now() - ASK_DAYS * 86_400_000 }).then((r) => r.items.map(toCall), () => []) : []
-  return { partner, deal: activeDeal(deals, partner.id), waiting: waitingOn(withPhone(data, { numbers: [], calls: live }), { id: partner.id }) }
+  const known = withPhone(data, { numbers: [], calls: live })
+  // A number can move from one partner to another, so only calls that were surely this partner's are shown.
+  return { partner, deal: activeDeal(deals, partner.id), waiting: waitingOn({ ...known, calls: known.calls.filter((c) => c.sure) }, { id: partner.id }) }
 }
 
 export async function readCheckIn(key) {
@@ -52,7 +54,7 @@ export async function saveCheckIn(key, answers) {
       : total ? { Stage: 'Job Done', 'Job Status': 'Done', 'Final Job Value': total, 'Job Date': today, 'Commission %': jobShare(deal), 'Commission Payment': 'Unpaid' }
         : { Stage: 'Booked', 'Job Status': 'In Progress' }
     if (item.job) await update('Opportunities', item.id, fields)
-    else fresh.push({ Opportunity: `${item.who} - job from a call`, Pipeline: 'Customer Leads', 'Contact Name': item.who, 'Contact Phone': item.who, 'Job Description': `Job from a call on ${day(new Date(item.date))}`, Partner: [partner.id], ...fields })
+    else fresh.push({ Opportunity: `${item.who} - job from a call`, Pipeline: 'Customer Leads', 'Call ID': item.call, 'Contact Name': item.who, 'Contact Phone': item.who, 'Job Description': `Job from a call on ${day(new Date(item.date))}`, Partner: [partner.id], ...fields })
     saved++
   }
   if (fresh.length) await create('Opportunities', fresh)

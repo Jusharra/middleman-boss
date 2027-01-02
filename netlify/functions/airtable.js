@@ -31,9 +31,13 @@ const text = (v, max = 200) => String(v ?? '').trim().slice(0, max)
 
 const email = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(v)) ? text(v) : '')
 
+// Notes when a number goes to another partner, so the calls before that stay out of their list and their invoices.
+const givenAt = (fields, there) => (!fields.Partner || fields.Partner[0] === there?.fields.Partner?.[0] ? {} : { 'Given At': fields.Partner.length ? new Date().toISOString() : null })
+
 // Updates a number's Airtable record, or makes one for a number that only CallFire knows.
 async function saveNumber(phone, fields, numbers) {
   const there = (numbers || (await list('Phone Numbers'))).find((r) => e164(r.fields['Tracking Number']) === phone)
+  Object.assign(fields, givenAt(fields, there))
   await (there ? update('Phone Numbers', there.id, fields) : create('Phone Numbers', [{ 'Tracking Number': pretty(phone), Provider: 'CallFire', ...fields }]))
 }
 
@@ -400,7 +404,7 @@ const actions = {
       ...(forwardTo !== undefined && { 'Forwards To': text(forwardTo, 40) }),
       ...(whisper !== undefined && { 'Whisper Message': text(whisper, 500) }),
     }
-    if (id) return void (await update('Phone Numbers', id, fields))
+    if (id) return void (await update('Phone Numbers', id, { ...fields, ...givenAt(fields, (await list('Phone Numbers')).find((r) => r.id === id)) }))
     await saveNumber(phone, fields)
   },
 }

@@ -1,6 +1,12 @@
 // Joins what CallFire knows (numbers, call settings, calls) with what Airtable knows (site, city, partner).
 export const digits = (n) => String(n || '').replace(/\D/g, '').slice(-10)
 
+// Whose call it was. `sure` means HQ knows the partner already had the number then, which a page for partners needs.
+export function ownerAt({ id, from }, date) {
+  const before = from && Date.parse(date) < Date.parse(from)
+  return { partnerId: before ? '' : id, sure: Boolean(id && from && !before) }
+}
+
 export function withPhone(data, phone) {
   if (!phone?.numbers) return data
   // Calls already saved in Airtable (during a free trial) stay as the Airtable copy.
@@ -33,7 +39,7 @@ export function withPhone(data, phone) {
   ]
   const calls = fresh.map((c) => {
     const n = known[digits(c.tracking)]
-    return { ...c, site: n?.site || '', city: n?.city || line[digits(c.tracking)]?.city || '', outcome: '', job: false, numberId: n?.id, partnerId: n?.partnerId }
+    return { ...c, site: n?.site || '', city: n?.city || line[digits(c.tracking)]?.city || '', outcome: '', job: false, numberId: n?.id, ...ownerAt({ id: n?.partnerId, from: n?.since }, c.date) }
   })
   return { ...data, numbers, calls: [...data.calls, ...calls].sort((a, b) => b.date.localeCompare(a.date)) }
 }

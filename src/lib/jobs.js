@@ -22,7 +22,7 @@ export function leadsOf({ calls, jobs }, p) {
   for (const c of calls) {
     const phone = digits(c.caller)
     if (c.partnerId !== p.id || c.status !== 'Answered' || phone.length < 10) continue
-    if (!people[phone] || c.date > people[phone].date) people[phone] = { id: c.id, phone: c.caller, date: c.date }
+    if (!people[phone] || c.date > people[phone].date) people[phone] = { id: c.id, call: c.callId || c.id, phone: c.caller, date: c.date }
   }
   return Object.entries(people).map(([phone, l]) => ({ ...l, job: mine.find((j) => digits(j.phone) === phone) })).sort((a, b) => b.date.localeCompare(a.date))
 }
@@ -33,7 +33,7 @@ const going = (j) => !j.lost && !j.paid && j.status !== 'Done'
 export function waitingOn(data, p, now = Date.now()) {
   const from = new Date(now - ASK_DAYS * DAY).toISOString()
   const open = data.jobs.filter((j) => j.partnerId === p.id && going(j)).map((j) => ({ id: j.id, job: true, who: j.name || j.phone || 'Customer', about: j.desc, date: j.date }))
-  const callers = leadsOf(data, p).filter((l) => !l.job && l.date >= from).map((l) => ({ id: l.id, job: false, who: l.phone, about: 'Called you', date: l.date }))
+  const callers = leadsOf(data, p).filter((l) => !l.job && l.date >= from).map((l) => ({ id: l.id, call: l.call, job: false, who: l.phone, about: 'Called you', date: l.date }))
   return [...open, ...callers].slice(0, 50)
 }
 
