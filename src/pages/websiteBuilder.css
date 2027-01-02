@@ -20,6 +20,8 @@
 .builder-template-art { min-height: 174px; padding: 22px; border-radius: 8px; background: linear-gradient(135deg,var(--thumb-hero),var(--thumb-tint)); color: #f4fff8; display: flex; flex-direction: column; justify-content: center; gap: 8px }
 .builder-template-art span { color: #d6eade; font-size: 10px; letter-spacing: .08em }
 .builder-template-art b { font: 600 30px/1.03 Georgia,serif }
+.builder-template-art:has(img) { padding: 0; overflow: hidden }
+.builder-template-art img { display: block; width: 100%; height: 174px; object-fit: cover }
 .builder-template-art i { width: 55px; height: 7px; background: var(--thumb-accent); border-radius: 5px; margin-top: 4px }
 .builder-template-art.project { color: #38251d; align-items: center; text-align: center }
 .builder-template-art.project span { color: #60422f }
@@ -57,6 +59,14 @@
 .builder-drive-file small { color: var(--mut) }
 .builder-location-list { list-style: none; display: grid; gap: 7px; padding: 0; margin: 0 }
 .builder-location-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.builder-city, .builder-facts { grid-template-columns: minmax(0,1fr) }
+.builder-city > label > * { width: 100%; min-width: 0 }
+.builder-city .btn { white-space: normal; min-width: 0 }
+.builder-city-pages { list-style: none; display: grid; gap: 4px; padding: 0; margin: 0 }
+.builder-city-pages li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px }
+.builder-city-pages button { border: 0; background: none; color: var(--gold2); cursor: pointer; padding: 2px 0; text-align: left; text-decoration: underline; font: inherit }
+.builder-facts { min-width: 0; display: grid; gap: 7px; border: 0; border-top: 1px solid var(--line); padding: 8px 0 0; margin: 0 }
+.builder-facts .check { align-items: flex-start; font-size: 13px }
 .builder-remove-location { border: 0; background: none; color: var(--mut); cursor: pointer; font-size: 12px }
 .builder-fields .builder-form { max-height: min(650px, 72vh); overflow-y: auto; padding: 0 3px 2px }
 .builder-canvas { min-width: 0; overflow: hidden; border-radius: 11px; border: 1px solid var(--line); background: var(--panel) }
@@ -75,3 +85,87 @@
 .builder pre { white-space: pre-wrap; overflow-wrap: anywhere }
 @media(max-width:950px){.builder-workspace{grid-template-columns:minmax(0,1fr)}.builder-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.builder-fields .builder-form{max-height:none}}
 @media(max-width:560px){.builder-gallery,.builder-form{grid-template-columns:minmax(0,1fr)}.builder-frame-wrap iframe{height:620px}}
+.builder-notice { padding: 10px 14px; margin-bottom: 12px }
+.builder-text, .builder-change { display: grid; gap: 4px; min-width: 0; grid-template-columns: minmax(0,1fr) }
+.builder-text label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px }
+.builder-text textarea, .builder-city details textarea { width: 100%; min-width: 0; resize: vertical }
+.builder-text small { font-size: 12px; overflow-wrap: anywhere }
+.builder-city details { min-width: 0 }
+.builder-city details summary { cursor: pointer; padding: 4px 0 }
+.builder-city details label { display: grid; gap: 3px; margin-top: 8px }
+.builder-change { border-bottom: 1px solid var(--line); padding-bottom: 10px; overflow-wrap: anywhere; font-size: 13px }
+.builder-change p { margin: 0 }
+.builder-change del { color: var(--mut) }
+.builder-change .btn, .builder-change .link { justify-self: start }
+.builder-change .link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--gold2); text-decoration: underline }
+.builder-jump { border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit; font-size: 13px; color: var(--gold2); text-align: left; text-decoration: underline }
+.builder-block { display: grid; gap: 6px; justify-items: start; border-bottom: 1px solid var(--line); padding-bottom: 8px }
+.builder-block label { width: 100% }
+.builder-draft-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between }
+.builder-towns { display: grid; gap: 8px; justify-items: start }
+.builder-towns p { margin: 0 }
+.builder-color { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 10px; align-items: center }
+.builder-color input { width: 44px; height: 34px; padding: 2px; cursor: pointer }
+.builder-color small { display: block }
+.builder-photo { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px }
+.builder-photo.on { border-color: var(--gold) }
+.builder-photo img { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; background: #fff }
+.builder-photo > div { display: grid; gap: 6px; justify-items: start; min-width: 0; overflow-wrap: anywhere }
+.builder-photo input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.builder-photo label:focus-within { outline: 2px solid var(--gold) }
+.builder-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 4px; vertical-align: -2px }
+.builder-form fieldset.builder-service { min-width: 0; grid-template-columns: minmax(0,1fr) }
+.builder-form .builder-service > label > * { width: 100%; min-width: 0 }
+.builder-form .builder-service > label > input[type=checkbox] { width: auto }
+.builder-photo label.btn { padding: 6px 9px; font-size: 12px; white-space: nowrap; display: inline-block }
+.builder-names ul, .builder-seo-checks, .builder-guides { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.builder-names { display: grid; gap: 10px; justify-items: start }
+.builder-names li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
+.builder-seo-checks li { font-size: 13px; padding-left: 10px; border-left: 3px solid var(--gold) }
+.builder-seo-checks li.ok { border-color: #3fbf7f; color: var(--mut) }
+.builder-outline p { margin: 5px 0; font-size: 12px; overflow-wrap: anywhere }
+.builder-outline b { color: var(--gold) }
+.builder-guides li { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.builder-guides li > button:first-child { white-space: normal; text-align: left }
+.request-site { display: grid; gap: 8px; padding: 6px 0 12px; border-bottom: 1px solid var(--line) }
+.builder-guides li, .builder-guides { min-width: 0; grid-template-columns: minmax(0,1fr) }
+.builder-guides :is(button, label, select) { max-width: 100%; min-width: 0 }
+
+.launch-tracker { padding: 14px; margin-bottom: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
+.launch-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between }
+.launch-head > div:first-child { flex: 1 1 260px; min-width: 0 }
+.launch-head h3, .launch-head p { margin: 0 }
+.launch-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.launch-bar { height: 6px; border-radius: 6px; background: var(--panel2); overflow: hidden }
+.launch-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg,var(--gold),var(--green)); transition: width .4s }
+.launch-phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px }
+.launch-phases button { width: 100%; height: 100%; display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 0 9px; align-items: center; text-align: left; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer }
+.launch-phases button > span { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; font-size: 12px; font-weight: 700; color: var(--mut) }
+.launch-phases b { font-size: 13px; line-height: 1.25 }
+.launch-phases small { color: var(--mut); font-size: 11.5px }
+.launch-phases .now > span { background: var(--gold); border-color: var(--gold); color: #17120a; box-shadow: 0 0 0 4px #d6b36a24 }
+.launch-phases .done > span { border-color: var(--green); color: var(--green) }
+.launch-phases .open { border-color: #d6b36a80; background: #d6b36a12 }
+.launch-detail { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) }
+.launch-detail > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)) }
+.launch-detail > ul > li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px }
+.launch-detail > ul > li > span { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border: 1px solid var(--mut); border-radius: 5px }
+.launch-detail > ul > .done > span { border-color: var(--green); color: var(--green) }
+.launch-detail > ul > li > div, .launch-publish { display: grid; gap: 6px; justify-items: start; align-content: start; min-width: 0 }
+.launch-detail p { margin: 0; font-size: 13px; overflow-wrap: anywhere }
+.launch-detail small { color: var(--mut) }
+.launch-detail .launch-must { color: var(--gold2) }
+.launch-publish ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
+@media(max-width:800px){.launch-phases{grid-template-columns:minmax(0,1fr);gap:6px}.launch-phases button{grid-template-columns:26px minmax(0,1fr) auto}.launch-phases button>span{grid-row:auto}}
+.launch-tracker .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.builder-workspace { scroll-margin-top: 12px }
+.builder-thumb { width: 120px; height: 80px; object-fit: cover; border: 1px solid var(--line); border-radius: 8px }
+.builder-place { display: grid; gap: 2px; text-align: left; white-space: normal }
+.builder-form label.builder-review { display: flex; align-items: flex-start; gap: 8px; font-weight: 400 }
+.builder-form label.builder-review input { flex: none; width: auto; margin-top: 3px }
+.builder-where summary { cursor: pointer; overflow-wrap: anywhere }
+.builder-where[open] { max-height: 260px; overflow: auto }
+.builder-form .builder-block, .builder-form .builder-upload { min-width: 0; grid-template-columns: minmax(0, 1fr) }
+.builder-form .builder-block > label > :not([type=checkbox]), .builder-form .builder-upload input { width: 100%; min-width: 0 }
+.builder-add { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 10px }
+.builder-add .form { min-width: 0; grid-template-columns: minmax(0,1fr) }

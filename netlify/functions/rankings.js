@@ -4,8 +4,9 @@
 // The SerpApi key goes in once, is encrypted, and is never sent back.
 import { getUser } from '../lib/session.js'
 import { AirtableError, configured, create, list, remove, removeAll } from '../lib/airtable.js'
-import { checkKeyword, load, readKey, saveKey, shapeRankings } from '../lib/rankings.js'
+import { checkKeyword, keepSeen, load, readKey, saveKey, shapeRankings } from '../lib/rankings.js'
 import { SerpError, account } from '../lib/serp.js'
+import { readSeen } from '../lib/siteStore.js'
 import { MAX_ADD, cityOf, keywordLines } from '../../src/lib/rankings.js'
 
 export const config = { path: '/api/rankings' }
@@ -52,7 +53,7 @@ const actions = {
     const k = shapeRankings(base).find((x) => x.id === id)
     if (!k) return 'That keyword is no longer on the list'
     if (!k.siteId) return 'Pick a website for this keyword first'
-    await checkKeyword(key, k, base)
+    await keepSeen([[k.id, await checkKeyword(key, k, base)]], base.keywords.map((row) => row.id))
   },
 }
 
@@ -61,9 +62,9 @@ export default async (req) => {
   if (!configured()) return json({ error: 'Airtable is not connected yet' }, 501)
   try {
     if (req.method === 'GET') {
-      const [base, key] = await Promise.all([load(), readKey()])
+      const [base, key, seen] = await Promise.all([load(), readKey(), readSeen().catch(() => ({}))])
       const plan = key ? await account(key).catch((e) => ({ problem: e.message })) : {}
-      return json({ keywords: shapeRankings(base), connected: Boolean(key), ...plan })
+      return json({ keywords: shapeRankings(base).map((k) => ({ ...k, seen: seen[k.id] || null })), connected: Boolean(key), ...plan })
     }
     if (req.method !== 'POST') return json({ error: 'Use GET or POST' }, 405)
     if (!req.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Send JSON' }, 415)

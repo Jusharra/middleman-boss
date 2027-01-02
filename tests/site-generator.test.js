@@ -10,10 +10,10 @@ const draft = newDraft({
 test('the template generates homepage, city, service and contact routes and a matching sitemap', () => {
   const files = generatedSiteFiles(draft)
   assert.deepEqual(Object.keys(files), [
-    'index.html', 'columbia-sc/index.html', 'columbia-sc/water-heater-repair/index.html',
-    'columbia-sc/water-heater-replacement/index.html', 'contact/index.html', 'sitemap.xml', 'robots.txt',
+    'index.html', 'columbia-sc/index.html', 'services/water-heater-repair/index.html',
+    'services/water-heater-replacement/index.html', 'contact/index.html', 'sitemap.xml', 'robots.txt',
   ])
-  assert.match(files['sitemap.xml'], /<loc>https:\/\/columbia-water-heater\.example\/columbia-sc\/water-heater-repair\/<\/loc>/)
+  assert.match(files['sitemap.xml'], /<loc>https:\/\/columbia-water-heater\.example\/services\/water-heater-repair\/<\/loc>/)
   assert.match(files['index.html'], /href="tel:\+18035550142"/)
   assert.doesNotMatch(files['index.html'], /data-call|postMessage/)
 })
@@ -23,9 +23,9 @@ test('business address is private by default and optional on the public site', (
   const privateFiles = generatedSiteFiles(withAddress)
   assert(Object.values(privateFiles).every((file) => !file.includes('42 Sample Avenue')))
   const publicFiles = generatedSiteFiles({ ...withAddress, showAddress: true })
-  assert.match(publicFiles['contact/index.html'], /<address>42 Sample Avenue/)
+  assert.match(publicFiles['contact/index.html'], /data-hq-nap="contact"><strong[^>]*>[^<]+<\/strong><br \/><span data-nap="address">42 Sample Avenue<br \/>Columbia, SC<\/span><br \/><a data-nap="phone"/)
   assert.match(publicFiles['contact/index.html'], /<form id="quote">/)
-  assert.match(publicFiles['index.html'], /<footer>[\s\S]*<address>42 Sample Avenue/)
+  assert.match(publicFiles['index.html'], /<footer>[\s\S]*data-hq-nap="footer">[\s\S]*42 Sample Avenue/)
 })
 
 test('page tracking overrides render and attribute independently of the default phone', () => {
@@ -95,9 +95,9 @@ test('the site templates keep the menu, homepage quote, and uploaded photo in th
     const site = { ...newDraft(draft, id, `draft-${id}`), photo }
     const files = generatedSiteFiles(site)
     const markup = files['index.html']
-    const menu = /<nav class="site-menu" aria-label="Main menu">(.*?)<\/nav>/.exec(markup)[1]
-    for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.slice(1)}index.html`], href)
-    assert.match(menu, /<summary>Services<\/summary>.*<summary>Locations<\/summary>/)
+    const menu = /<nav class="hq-menu[^>]*>(.*?)<\/nav>/.exec(markup)[1]
+    for (const [, href] of menu.matchAll(/href="([^"]+)"/g)) assert.ok(files[`${href.split('#')[0].slice(1)}index.html`], href)
+    assert.match(menu, /<\/a>/)
     assert.match(markup, /href="tel:\+18035550142"/)
     assert.match(markup, /<form id="quote">/)
     assert.ok(markup.includes(`src="${photo}"`))
@@ -111,7 +111,7 @@ test('a water-heater design can start a cabinet draft without unrelated niche te
   const site = generatedSiteFiles(cabinets)
   assert.match(site['index.html'], /<h1>Kitchen cabinets in Dayton, OH<\/h1>/)
   assert.doesNotMatch(site['index.html'], /water heater/i)
-  assert.ok(site['dayton-oh/kitchen-cabinets/index.html'])
+  assert.ok(site['services/kitchen-cabinets/index.html'])
 })
 
 test('a draft without a domain does not generate canonical URLs or indexable output', () => {

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { DataProvider } from './lib/data'
+import { ResearchProvider } from './lib/researchRunner'
 import Layout from './components/Layout'
 import { GoogleDriveConnectionProvider } from './components/GoogleDriveConnection'
 import Login from './pages/Login'
@@ -27,6 +28,8 @@ import Assistants from './pages/Assistants'
 import Settings from './pages/Settings'
 
 const WebsiteBuilder = lazy(() => import('./pages/WebsiteBuilder'))
+const CampaignResearch = lazy(() => import('./pages/CampaignResearch'))
+const SiteEditor = lazy(() => import('./pages/SiteEditor'))
 
 function Gate() {
   const { user, ready } = useAuth()
@@ -34,6 +37,7 @@ function Gate() {
   if (!user) return <Login />
   return (
     <DataProvider>
+      <ResearchProvider>
       <GoogleDriveConnectionProvider>
       <BillingProvider>
       <Routes>
@@ -43,6 +47,7 @@ function Gate() {
           <Route path="leads" element={<Leads />} />
           <Route path="websites" element={<Websites />} />
           <Route path="websites/new" element={<Suspense fallback={<p className="muted">Opening Website Builder…</p>}><WebsiteBuilder /></Suspense>} />
+          <Route path="websites/:siteId/edit" element={<Suspense fallback={<p className="muted">Opening your website…</p>}><SiteEditor /></Suspense>} />
           <Route path="websites/:siteId" element={<WebsiteDashboard />} />
           <Route path="listings" element={<Listings />} />
           <Route path="rankings" element={<Rankings />} />
@@ -51,6 +56,7 @@ function Gate() {
           <Route path="buy" element={<BuyNumber />} />
           <Route path="calculator" element={<Calculator />} />
           <Route path="campaigns" element={<Campaigns />} />
+          <Route path="campaigns/:nicheId" element={<Suspense fallback={<p className="muted">Opening research…</p>}><CampaignResearch /></Suspense>} />
           <Route path="clients" element={<Clients />} />
           <Route path="outreach" element={<Outreach />} />
           <Route path="billing" element={<Billing />} />
@@ -63,6 +69,7 @@ function Gate() {
       </Routes>
       </BillingProvider>
       </GoogleDriveConnectionProvider>
+      </ResearchProvider>
     </DataProvider>
   )
 }

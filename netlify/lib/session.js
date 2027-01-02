@@ -1,5 +1,6 @@
 // Signed login cookie. No database: the cookie itself proves who signed in.
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { seal, unseal } from './secret.js'
 
 const NAME = '__Host-hq_session'
 const DAYS = 30
@@ -24,6 +25,22 @@ export const readCookie = (req, name) =>
 export const sessionCookie = ({ id, login }) => {
   const body = Buffer.from(JSON.stringify({ id, login, exp: Date.now() + DAYS * 864e5 })).toString('base64url')
   return cookie(NAME, `${body}.${sign(body)}`, DAYS * 86400)
+}
+
+// Permission to publish website edits to GitHub. It is encrypted, tied to one account, and lives only in that person's browser.
+const PUBLISH = '__Host-hq_publish'
+const PUBLISH_DAYS = 7
+const owner = (id) => `github publish ${id}`
+
+export const publishCookie = (token, { id }) => cookie(PUBLISH, seal(JSON.stringify({ token, exp: Date.now() + PUBLISH_DAYS * 864e5 }), owner(id)), PUBLISH_DAYS * 86400)
+export const clearPublish = () => cookie(PUBLISH, '', 0)
+
+export const publishToken = (req) => {
+  const user = getUser(req)
+  const saved = user && unseal(readCookie(req, PUBLISH) || '', owner(user.id))
+  if (!saved) return ''
+  const { token, exp } = JSON.parse(saved)
+  return exp > Date.now() ? token : ''
 }
 
 export const clearSession = () => cookie(NAME, '', 0)

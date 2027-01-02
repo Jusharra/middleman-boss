@@ -1,3 +1,5 @@
+import { pack } from './draftSync.js'
+
 const database = 'hq-website-builder'
 const store = 'drafts'
 
@@ -32,6 +34,13 @@ export const readBuilderDrafts = async () => {
   return [...new Map(items.filter((item) => item?.id).map((item) => [item.id, item])).values()]
 }
 export const writeBuilderDraft = (draft) => draftTransaction('readwrite', (drafts) => {
-  drafts.put(draft, `draft:${draft.id}`)
-  return drafts.put(draft, 'current')
+  const copy = pack(draft)
+  drafts.put(copy, `draft:${draft.id}`)
+  return drafts.put(copy, 'current')
+})
+
+export const deleteBuilderDraft = (id) => draftTransaction('readwrite', (drafts) => {
+  const current = drafts.get('current')
+  current.onsuccess = () => { if (current.result?.id === id) drafts.delete('current') }
+  return drafts.delete(`draft:${id}`)
 })

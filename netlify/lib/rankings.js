@@ -3,6 +3,7 @@ import { create, list, update } from './airtable.js'
 import { seal, unseal } from './secret.js'
 import { SerpError, account, findRank } from './serp.js'
 import { day } from './shape.js'
+import { readSeen, writeSeen } from './siteStore.js'
 import { PER_KEYWORD, isDue } from '../../src/lib/rankings.js'
 
 const NAME = 'SerpApi'
@@ -50,6 +51,17 @@ export async function checkKeyword(key, k, { history, sites }, today = day(new D
   const same = history.find((r) => r.fields.Date === today && r.fields.Keyword?.includes(k.id))
   await (same ? update('Rank History', same.id, ranks) : create('Rank History', [{ Date: today, Keyword: [k.id], ...ranks }]))
   await update('Keywords', k.id, { ...ranks, 'SERP Features': found.features.join(', '), 'Ranking Page': found.page || null, 'Last Checked': today, 'Check Problem': '' })
+  return found.seen
+}
+
+// Keeps what page one looked like at the newest check. Losing it never spoils a saved position.
+export async function keepSeen(entries, known = []) {
+  const fresh = entries.filter(([, seen]) => seen)
+  if (!fresh.length) return
+  try {
+    const all = { ...await readSeen(), ...Object.fromEntries(fresh) }
+    await writeSeen(known.length ? Object.fromEntries(Object.entries(all).filter(([id]) => known.includes(id))) : all)
+  } catch (error) { console.error('keeping page one failed', error.message) }
 }
 
 // The oldest checks go first, so when searches run short every keyword still gets its turn.
@@ -63,5 +75,6 @@ export async function checkDue(today = day(new Date())) {
   const now = due.slice(0, Math.min(AT_ONCE, Math.floor(left / PER_KEYWORD)))
   const done = await Promise.allSettled(now.map((k) => checkKeyword(key, k, base, today)))
   for (const d of done) if (d.status === 'rejected' && !(d.reason instanceof SerpError)) throw d.reason
+  await keepSeen(done.flatMap((d, i) => d.status === 'fulfilled' ? [[now[i].id, d.value]] : []), base.keywords.map((k) => k.id))
   return done.filter((d) => d.status === 'fulfilled').length
 }

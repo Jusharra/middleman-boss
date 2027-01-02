@@ -65,6 +65,7 @@ export default function WebsiteDashboard() {
       <Link className="website-back" to="/websites"><ArrowLeft size={16} /> Website Collection</Link>
       <PageHead title={site.name} sub={`Website Dashboard${site.repo?.toLowerCase().endsWith('/curbside-auto') ? ' · Curbside Auto' : ''}`}>
         <WebsiteStatus status={site.status} />
+        <Link className="btn website-icon-button" to={`/websites/${site.id}/edit`}>Quick Edit</Link>
         {site.url && <a className="btn ghost website-icon-button" href={site.url} target="_blank" rel="noreferrer"><Globe size={15} /> Open website</a>}
       </PageHead>
       <section className="card website-dashboard-profile">

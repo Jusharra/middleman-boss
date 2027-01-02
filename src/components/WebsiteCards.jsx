@@ -33,7 +33,7 @@ export function RankChange({ keyword }) {
 export function WebsiteDetails({ site }) {
   return (
     <dl className="website-details">
-      <div><dt>Repo</dt><dd>{site.repo ? <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">{site.repo}</a> : 'Not added'}</dd></div>
+      <div><dt>Repo</dt><dd>{site.repo ? <a href={`https://github.com/${site.repo}`} target="_blank" rel="noreferrer">{site.repo}</a> : site.hosted ? 'HTML on Netlify' : 'Not added'}</dd></div>
       <div><dt>Cities</dt><dd>{site.cities}</dd></div>
       <div><dt>Territories</dt><dd>{site.territories}</dd></div>
       <div><dt>One of the 10</dt><dd>{site.counts ? 'Yes' : 'No'}</dd></div>
@@ -41,7 +41,7 @@ export function WebsiteDetails({ site }) {
   )
 }
 
-export function WebsiteCard({ site, keyword, rankStatus, months, hasCalls, callStatus, inTransfer, onEdit, onPreview, onClone }) {
+export function WebsiteCard({ site, keyword, rankStatus, months, hasCalls, callStatus, inTransfer, onPreview, onClone }) {
   const path = `/websites/${site.id}`
   return (
     <article className="card website-card" aria-label={site.name}>
@@ -50,7 +50,7 @@ export function WebsiteCard({ site, keyword, rankStatus, months, hasCalls, callS
         <div className="website-title"><h3><Link to={path}>{site.name}</Link></h3><WebsiteStatus status={site.status} />{inTransfer && <Badge tone="gold">In transfer</Badge>}</div>
         {site.url ? <a className="website-domain" href={site.url} target="_blank" rel="noreferrer">{siteDomain(site)}</a> : <span className="muted">Domain not added</span>}
         <div className="website-actions">
-          <Link to={path}>Dashboard</Link><button onClick={onEdit}>Quick Edit</button><button onClick={onPreview}>Preview</button><button onClick={onClone}>Clone</button>
+          <Link to={path}>Dashboard</Link><Link to={`${path}/edit`}>Quick Edit</Link><button onClick={onPreview}>Preview</button><button onClick={onClone}>Clone</button>
         </div>
         {site.note && <p className="website-note muted">{site.note}</p>}
         <WebsiteDetails site={site} />

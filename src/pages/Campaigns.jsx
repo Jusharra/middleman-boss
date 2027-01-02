@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { CRITERIA, NICHE_STATUSES, SORTS, URGENCIES, lineup, risky, scoreOf, scored, sortNiches, statusOf } from '../lib/niches'
+import { hqRequest } from '../lib/draftSync'
+import { bestOf, RESEARCH_CITIES, RESEARCH_SEARCHES, roomLabel } from '../lib/research'
+import { useResearch } from '../lib/researchRunner'
 import { industriesOf } from '../lib/services'
 import { SITE_GOAL } from '../lib/stages'
 import { NewService } from '../components/Services'
@@ -37,6 +40,29 @@ export default function Campaigns() {
   const [doomed, setDoomed] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [best, setBest] = useState({})
+  const [checked, setChecked] = useState({})
+  const [added, setAdded] = useState('')
+  const [ready, setReady] = useState(false)
+  const [batch, setBatch] = useState(null)
+  const { now, jobs, fresh, read, start } = useResearch()
+  // A new niche is researched by itself. Waits until Airtable has given the niche its id.
+  useEffect(() => {
+    const made = added && niches.find((n) => n.name.trim().toLowerCase() === added.toLowerCase())
+    if (!made || (live && made.id.startsWith('new-'))) return
+    setAdded('')
+    start(made)
+  }, [added, niches, live, start])
+  useEffect(() => { if (live) hqRequest('/api/campaign-research').then((data) => { setBest(data.best); setChecked(data.checked || {}); setReady(true) }, () => {}) }, [live, jobs])
+  const citiesFound = (n) => live ? best[n.id] || [] : fresh[n.id] ? bestOf(fresh[n.id]).slice(0, 3) : []
+  const howMany = (n) => live ? checked[n.id] || 0 : fresh[n.id] ? bestOf(fresh[n.id]).length : 0
+  const unchecked = !live || ready ? sortNiches(niches.filter((n) => statusOf(n) !== 'Dropped' && !howMany(n) && !now[n.id] && !n.id.startsWith('new-')), 'score') : []
+  // Shows what it costs first. As many niches as the month's searches allow are ticked, best score first.
+  const openBatch = () => {
+    setErr('')
+    setBatch({ ids: unchecked.map((n) => n.id) })
+    read(unchecked[0].id).then((saved) => setBatch({ ids: unchecked.slice(0, saved.left === undefined ? undefined : Math.floor(saved.left / RESEARCH_SEARCHES)).map((n) => n.id), left: saved.left, problem: saved.connected ? '' : 'Connect SerpApi on the Rankings page first.' }), (failure) => setBatch((old) => old && { ...old, problem: failure.message }))
+  }
 
   const plan = lineup(niches, websites, SITE_GOAL)
   const inIndustry = niches.filter((n) => !industry || n.industry === industry)
@@ -71,10 +97,13 @@ export default function Campaigns() {
     const row = { ...form, id: id || `new-${Date.now()}`, name: form.name.trim(), industry: form.industry.trim(), category: form.category.trim(), ticket: Number(form.ticket) || 0 }
     const same = (n) => n.id !== id && n.name.trim().toLowerCase() === row.name.toLowerCase()
     if (niches.some(same)) return setErr('That niche is already on the list.')
-    run('Not saved.', () => change(
-      (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
-      { action: 'saveNiche', ...row, id },
-    ))
+    run('Not saved.', async () => {
+      await change(
+        (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
+        { action: 'saveNiche', ...row, id },
+      )
+      if (!id && row.status !== 'Dropped') setAdded(row.name)
+    })
   }
 
   const move = (n, status) => run('Not moved.', () => change((d) => ({ niches: d.niches.map((x) => (x.id === n.id ? { ...x, status } : x)) }), { action: 'moveNiche', id: n.id, status }))
@@ -119,6 +148,7 @@ export default function Campaigns() {
       <div className="filters">
         <select aria-label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)}><option value="">All industries</option>{industriesOf(niches).map((i) => <option key={i}>{i}</option>)}</select>
         <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>Sort: {label}</option>)}</select>
+        {unchecked.length > 0 && <button className="btn ghost" onClick={openBatch}>Research {unchecked.length} {unchecked.length === 1 ? 'niche' : 'niches'} not checked yet</button>}
       </div>
       {err && !form && !doomed && <div className="err" role="alert">{err}</div>}
       {!shown.length && <div className="card"><p className="muted">Nothing here yet.</p></div>}
@@ -142,6 +172,13 @@ export default function Campaigns() {
                 {risky(n) && <p><Badge tone="red">Check the rules first</Badge></p>}
                 {n.note && <p className="muted">{n.note}</p>}
                 {!!cities.length && <div className="chips">{cities.map((t) => <span key={t.id} className="chip">{t.place || t.city}</span>)}</div>}
+                {howMany(n) > 0 && <p className="muted">Best of {howMany(n)} {howMany(n) === 1 ? 'city' : 'cities'} checked, by room on page one</p>}
+                {citiesFound(n).map((item) => <div className="rowline" key={`${item.city}, ${item.state}`}><span>{item.city}, {item.state}<small>{item.keyword}</small></span><Badge tone={roomLabel(item.room)[1]}>{roomLabel(item.room)[0]} · {item.room}</Badge></div>)}
+                {now[n.id] && <p className="muted" role="status">Researching: {now[n.id]}</p>}
+                <div className="row after"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities and keywords</Link>
+                  {(!live || ready) && !now[n.id] && (howMany(n) ? <button className="btn ghost" title={`Uses ${RESEARCH_CITIES} searches`} aria-label={`New cities for ${n.name}`} onClick={() => start(n, '', true)}>New cities</button>
+                    : <button className="btn" title={`Uses ${RESEARCH_SEARCHES} searches`} aria-label={`Research ${n.name}`} onClick={() => start(n)}>Research</button>)}</div>
+                <div className="after">{siteOf(n) ? <Link className="btn ghost" to={`/websites/${n.siteId}/edit`}>Edit its website</Link> : <Link className="btn" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</div>
                 <div className="row after"><Move n={n} /><Buttons n={n} /></div>
               </div>
             )
@@ -159,9 +196,9 @@ export default function Campaigns() {
                   {CRITERIA.map(([k]) => <td key={k}>{n.scores[k] || '—'}</td>)}
                   <td>{n.ticket ? money(n.ticket) : '—'}</td>
                   <td>{URGENCIES[n.urgency] || n.urgency || '—'}</td>
-                  <td>{siteOf(n)?.name || '—'}</td>
+                  <td>{siteOf(n)?.name || <Link className="textlink" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</td>
                   <td><Move n={n} /></td>
-                  <td><div className="row"><Buttons n={n} /></div></td>
+                  <td><div className="row"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities</Link><Buttons n={n} /></div></td>
                 </tr>
               ))}
             </tbody>
@@ -199,9 +236,22 @@ export default function Campaigns() {
               <div><b>Score it (optional)</b><p className="muted">5 is best. Calls, need and SBA loan count double. A 1 or 2 on rules holds the total down to 2.</p></div>
               {CRITERIA.map(([k, , label, help]) => <Rate key={k} label={label} help={help} value={form.scores[k]} onChange={(v) => setForm({ ...form, scores: { ...form.scores, [k]: v } })} />)}
             </fieldset>
-            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}</p>
+            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}{!form.id && form.status !== 'Dropped' && ` HQ then looks up keywords and cities for it by itself, with up to ${RESEARCH_SEARCHES} searches, and the bell tells you when it is done.`}</p>
             {err && <div className="err" role="alert">{err}</div>}
             <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save niche'}</button>
+          </form>
+        )}
+      </Modal>
+
+      <Modal open={!!batch} onClose={() => setBatch(null)} title="Research your niches">
+        {batch && (
+          <form className="form" onSubmit={(e) => { e.preventDefault(); unchecked.filter((n) => batch.ids.includes(n.id)).forEach((n) => start(n)); setBatch(null) }}>
+            <p>HQ looks up keywords and the {RESEARCH_CITIES} best cities for each niche you tick. That is up to {RESEARCH_SEARCHES} searches a niche.</p>
+            {unchecked.map((n) => <label className="check" key={n.id}><input type="checkbox" checked={batch.ids.includes(n.id)} onChange={(e) => { const on = e.target.checked; setBatch((old) => ({ ...old, ids: on ? [...old.ids, n.id] : old.ids.filter((id) => id !== n.id) })) }} /> {n.name}</label>)}
+            <p className="muted">Up to {batch.ids.length * RESEARCH_SEARCHES} searches.{batch.left !== undefined ? ` ${batch.left} left this month, shared with Rankings.` : ''} Keep HQ open until the bell says they are done.</p>
+            {batch.problem && <div className="err" role="alert">{batch.problem}</div>}
+            {batch.left !== undefined && batch.ids.length * RESEARCH_SEARCHES > batch.left && <div className="err" role="alert">That is more than you have left. Untick some.</div>}
+            <button className="btn" disabled={!batch.ids.length || !!batch.problem || (batch.left !== undefined && batch.ids.length * RESEARCH_SEARCHES > batch.left)}>Research {batch.ids.length} {batch.ids.length === 1 ? 'niche' : 'niches'}</button>
           </form>
         )}
       </Modal>
