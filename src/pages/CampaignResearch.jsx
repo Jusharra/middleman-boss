@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge, Drawer, PageHead } from '../components/ui'
 import { loadCities, nearby } from '../lib/cities'
 import { useData } from '../lib/data'
-import { PLANS, RESEARCH_CITIES as TOP, RESEARCH_SEARCHES, citiesToCheck, nicheRules, rankCities, roomLabel } from '../lib/research'
+import { PLANS, RESEARCH_CITIES as TOP, RESEARCH_SEARCHES, citiesToCheck, newCities, nicheRules, rankCities, roomLabel } from '../lib/research'
 import { blankResearch, useResearch } from '../lib/researchRunner'
 
 const near = (n) => n.toLocaleString()
@@ -63,6 +63,7 @@ export default function CampaignResearch() {
   const [state, setState] = useState('')
   const [find, setFind] = useState('')
   const [count, setCount] = useState(20)
+  const [drawn, setDrawn] = useState([])
   const [openAt, setOpenAt] = useState('')
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -105,6 +106,12 @@ export default function CampaignResearch() {
     } catch (failure) { setErr(failure.message) } finally { setBusy('') }
   }
 
+  function draw() {
+    const homes = newCities(shown)
+    setDrawn(homes.map(({ city, state: code }) => `${city}, ${code}`))
+    check(homes)
+  }
+
   // One city after another. The first problem stops the rest, so searches are not wasted.
   async function check(homes, words = keyword) {
     setErr('')
@@ -143,7 +150,10 @@ export default function CampaignResearch() {
       <select aria-label="State" value={state} onChange={(event) => setState(event.target.value)}><option value="">All states</option>{Object.keys(all || {}).map((code) => <option key={code}>{code}</option>)}</select>
       <input aria-label="Find a city" placeholder="Find a city" value={find} onChange={(event) => setFind(event.target.value)} />
       {next.length > 0 && <button className="btn" disabled={!canCheck || !!busy} onClick={() => check(next)}>{busy && busy !== 'look' ? busy : `Check page one for ${next.length === 1 ? 'this city' : `the top ${next.length}`} (${next.length} ${next.length === 1 ? 'search' : 'searches'})`}</button>}
+      {next.length > 1 && <button className="btn ghost" disabled={!canCheck || !!busy} onClick={draw}>Find {next.length} new cities ({next.length} searches)</button>}
     </div>
+    {drawn.length > 0 && <div className="card"><h3>New cities</h3><p className="muted">Drawn by chance from the best cities you haven’t checked. They all fit “{PLANS[plan].label}”.</p>
+      {drawn.map((name) => { const row = rows.find(({ home }) => `${home.city}, ${home.state}` === name); return row && <div className="rowline" key={name}><button className="textlink" onClick={() => { setErr(''); setOpenAt(name) }}>{name}</button><Room room={row.room} /></div> })}</div>}
     <p className="muted">{PLANS[plan].help}. Cities you checked come first. Open one to see its towns, keywords and page one.</p>
     <div className="card tablecard"><table>
       <thead><tr><th>City</th><th>Score</th><th>Room on page one</th><th>People</th><th>Nearby market</th><th>State interest</th></tr></thead>

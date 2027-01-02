@@ -1,12 +1,12 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import research, { bestOf } from '../netlify/functions/campaign-research.js'
+import research from '../netlify/functions/campaign-research.js'
 import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore } from '../netlify/lib/siteStore.js'
 import { areaOf, findCity, loadCities, miles, nearby } from '../src/lib/cities.js'
-import { citiesToCheck, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
+import { bestOf, citiesToCheck, newCities, firstCities, nextSteps, nicheRules, rankCities, researchNotice, opportunity, readPageOne, ruleFor, scoreCity } from '../src/lib/research.js'
 import { fakeAirtable, ids } from './fixtures.js'
 
 const hq = 'https://hq.example'
@@ -137,7 +137,21 @@ test('a niche researched by itself is remembered, and the bell shows it until it
   assert.deepEqual((await call(research, '/api/campaign-research?jobs=1')).data.jobs, {})
 })
 
+test('new cities follow the same rules, and are never ones already checked', () => {
+  const checks = { a: { city: 'Columbia', state: 'SC', keyword: 'x', room: 50 } }
+  const rows = rankCities(all, { research: { states: {}, checks }, name: 'Pest control' })
+  let seed = 7
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  const draws = Array.from({ length: 30 }, () => newCities(rows, 5, random))
+  for (const homes of draws) {
+    assert.equal(new Set(homes.map((home) => home.state)).size, 5)
+    assert.ok(homes.every((home) => home.people >= 50_000 && home.people <= 500_000 && home.state !== 'LA' && home.city !== 'Columbia'))
+  }
+  assert.ok(new Set(draws.map((homes) => homes.map((home) => home.city).join())).size > 20)
+  assert.equal(newCities(rows.filter((row) => row.home.state === 'SC'), 50).some((home) => home.city === 'Columbia'), false)
+})
+
 test('a city is ranked by its best keyword, not its worst', () => {
   const check = (city, room) => ({ city, state: 'OH', keyword: `k${room}`, room })
-  assert.deepEqual(bestOf({ checks: [check('A', 10), check('A', 100), check('B', 50), check('C', 60), check('D', 70)] }).map((item) => [item.city, item.room]), [['A', 100], ['D', 70], ['C', 60]])
+  assert.deepEqual(bestOf({ checks: [check('A', 10), check('A', 100), check('B', 50), check('C', 60), check('D', 70)] }).map((item) => [item.city, item.room]), [['A', 100], ['D', 70], ['C', 60], ['B', 50]])
 })

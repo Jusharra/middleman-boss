@@ -93,6 +93,20 @@ export const citiesToCheck = (rows, count = RESEARCH_CITIES) => openRows(rows).s
 // The best city of each state, so a first look covers more of the country than one metro area.
 export const firstCities = (rows, count = RESEARCH_CITIES) => citiesToCheck([...new Map(openRows(rows).reverse().map((row) => [row.home.state, row])).values()].sort((a, b) => b.score - a.score || b.home.people - a.home.people), count)
 
+// Other cities that fit the rules and have not been checked, drawn by chance from the best ones. Each draw covers different states,
+// and states with no checked city come first.
+export function newCities(rows, count = RESEARCH_CITIES, random = Math.random) {
+  const seen = new Set(rows.filter((row) => row.room !== undefined).map((row) => row.home.state))
+  const pool = openRows(rows).slice(0, 60).map((row) => ({ row, at: random() })).sort((a, b) => a.at - b.at).map(({ row }) => row)
+  const used = new Set()
+  const first = pool.filter(({ home }) => !used.has(home.state) && used.add(home.state)).sort((a, b) => Number(seen.has(a.home.state)) - Number(seen.has(b.home.state)))
+  return [...first, ...pool.filter((row) => !first.includes(row))].slice(0, count).map(({ home }) => home)
+}
+
+// Each city once, by its best keyword.
+export const bestOf = ({ checks = {} }) => [...new Map(Object.values(checks).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
+  .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].sort((a, b) => b.room - a.room)
+
 // What the bell says once a niche's research ends. It stays until the niche is opened.
 export function researchNotice(niche, job) {
   if (!niche || !['done', 'stopped'].includes(job.state)) return null

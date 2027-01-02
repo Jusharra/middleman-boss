@@ -1,10 +1,11 @@
 // What Google shows for a niche, so a campaign and its cities are picked from real results. Saved, so looking again costs nothing.
-//   GET  /api/campaign-research                    -> the best checked cities of every niche, for the Campaigns page
+//   GET  /api/campaign-research                    -> the best checked cities of every niche, and how many were checked, for the Campaigns page
 //   GET  /api/campaign-research?niche=<record id>  -> what is saved, and the searches left this month
 //   POST /api/campaign-research { action: 'look', niche, keyword }               -> 2 searches: interest by state, and keyword ideas
 //   POST /api/campaign-research { action: 'check', niche, keyword, city, state } -> 1 search: who is on page one there
 //   GET  /api/campaign-research?jobs=1            -> niches being researched, and results not opened yet
 //   POST /api/campaign-research { action: 'job', niche, state, problem } -> running, done, stopped, or seen
+import { bestOf } from '../../src/lib/research.js'
 import { AirtableError, configured, list } from '../lib/airtable.js'
 import { readKey } from '../lib/rankings.js'
 import { SerpError, account, pageOne, stateInterest, suggestions } from '../lib/serp.js'
@@ -17,9 +18,6 @@ const isId = (id) => /^rec[A-Za-z0-9]{14}$/.test(id || '')
 const clean = (value, max) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 const empty = { keyword: '', looked: '', states: {}, ideas: [], checks: {} }
 const KEEP = 60
-// Each city once, by its best keyword.
-export const bestOf = ({ checks = {} }) => [...new Map(Object.values(checks).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
-  .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].sort((a, b) => b.room - a.room).slice(0, 3)
 
 export default async (req) => {
   if (!getUser(req)) return json({ error: 'Sign in to HQ first.' }, 401)
@@ -31,7 +29,8 @@ export default async (req) => {
       const id = url.searchParams.get('niche')
       if (id === null) {
         const saved = await Promise.all((await list('Niches')).map(async (row) => [row.id, await readResearch(row.id)]))
-        return json({ best: Object.fromEntries(saved.filter(([, found]) => found).map(([niche, found]) => [niche, bestOf(found)])) })
+        const known = saved.filter(([, found]) => found).map(([niche, found]) => [niche, bestOf(found)])
+        return json({ best: Object.fromEntries(known.map(([niche, cities]) => [niche, cities.slice(0, 3)])), checked: Object.fromEntries(known.map(([niche, cities]) => [niche, cities.length])) })
       }
       if (!isId(id)) return json({ error: 'Choose a niche.' }, 400)
       const [research, key] = await Promise.all([readResearch(id), readKey()])
