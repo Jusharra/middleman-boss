@@ -50,6 +50,7 @@ export default function Campaigns() {
   const [notice, setNotice] = useState('')
   const file = useRef(null)
   const { credits, now, jobs, fresh, read, start } = useResearch()
+  // Keywords looked up before are not paid for again, so the cities are the least it can cost. The research itself checks the exact number.
   const short = (searches) => credits.connected === false ? 'Connect SerpApi first' : credits.left < searches ? `Needs ${searches} searches, and you have ${credits.left} left` : ''
   // A new niche is researched by itself. Waits until Airtable has given the niche its id.
   useEffect(() => {
@@ -210,7 +211,7 @@ export default function Campaigns() {
                 {now[n.id] && <p className="muted" role="status">Researching: {now[n.id]}</p>}
                 <div className="row after"><Link className="btn ghost" to={`/campaigns/${n.id}`}>Cities and keywords</Link>
                   {(!live || ready) && !now[n.id] && (howMany(n) ? <button className="btn ghost" disabled={!!short(RESEARCH_CITIES)} title={short(RESEARCH_CITIES) || `Uses ${RESEARCH_CITIES} searches`} aria-label={`New cities for ${n.name}`} onClick={() => start(n, '', true)}>New cities</button>
-                    : <button className="btn" disabled={!!short(RESEARCH_SEARCHES)} title={short(RESEARCH_SEARCHES) || `Uses ${RESEARCH_SEARCHES} searches`} aria-label={`Research ${n.name}`} onClick={() => start(n)}>Research</button>)}</div>
+                    : <button className="btn" disabled={!!short(RESEARCH_CITIES)} title={short(RESEARCH_CITIES) || `Uses ${RESEARCH_SEARCHES} searches`} aria-label={`Research ${n.name}`} onClick={() => start(n)}>Research</button>)}</div>
                 <div className="after">{siteOf(n) ? <Link className="btn ghost" to={`/websites/${n.siteId}/edit`}>Edit its website</Link> : <Link className="btn" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</div>
                 <div className="row after"><Move n={n} /><Buttons n={n} /></div>
               </div>
