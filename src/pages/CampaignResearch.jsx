@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge, Drawer, PageHead } from '../components/ui'
 import { loadCities, nearby } from '../lib/cities'
 import { useData } from '../lib/data'
+import { searchWords } from '../lib/niches'
 import { PLANS, RESEARCH_CITIES as TOP, RESEARCH_SEARCHES, citiesToCheck, newCities, nicheRules, rankCities, roomLabel } from '../lib/research'
 import { blankResearch, useResearch } from '../lib/researchRunner'
 
@@ -70,7 +71,7 @@ export default function CampaignResearch() {
   const running = now[nicheId]
   const ended = jobs[nicheId]?.state
   const { research } = data
-  const keyword = (typed ?? (research.keyword || niche?.name || '')).trim()
+  const keyword = (typed ?? (research.keyword || searchWords(niche?.name || ''))).trim()
 
   useEffect(() => { loadCities().then(setAll, () => setErr('HQ could not load the list of cities. Reload the page.')) }, [])
   // Reads again when research ends, for the searches left this month.
@@ -135,7 +136,7 @@ export default function CampaignResearch() {
         {nicheRules(niche).map(([label, answer, why]) => <div className="rowline" key={label}><span>{label}<small>{answer === 'unknown' && label === 'They come to the customer' ? 'HQ can\'t tell from the name. It fits if the provider goes to the customer' : answer === 'unknown' ? 'Not scored yet. Score it under Edit on Campaigns' : why}</small></span>{marks[answer]}</div>)}
       </div>
       <form className="card form" onSubmit={look}><h3>What customers search for</h3>
-        <label>Main keyword<input required maxLength={80} value={typed ?? (research.keyword || niche.name)} onChange={(event) => setTyped(event.target.value)} /></label>
+        <label>Main keyword<input required maxLength={80} value={typed ?? (research.keyword || searchWords(niche.name))} onChange={(event) => setTyped(event.target.value)} /></label>
         <button className="btn" disabled={!canCheck || !all || !!busy}>{busy === 'look' ? 'Asking Google…' : research.looked && research.keyword === keyword ? 'Look again' : 'Get interest and keyword ideas'}</button>
         {live && !data.connected && <p className="muted">Connect SerpApi on the <Link className="link" to="/rankings">Rankings page</Link> to look things up. City sizes work without it.</p>}
         <p className="muted">Uses 2 searches.{data.left !== undefined ? ` ${data.left} of ${data.perMonth} left this month, shared with Rankings.` : ''}</p>

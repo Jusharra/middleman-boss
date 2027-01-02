@@ -63,11 +63,19 @@ Quick Edit has the builder's sections for websites that are already live. It rea
 
 "Cities and keywords" on a niche ranks US cities for it. City populations come from GeoNames (CC BY 4.0) in `src/lib/usCities.json`, made from the `all-the-cities` package. The rest comes from the SerpApi key on the Rankings page: interest by state (Google Trends) and keyword ideas use 2 searches, and each page one check uses 1. Results are saved per niche in Netlify Blobs, so opening them again is free. Adding a niche starts this by itself with up to 7 searches: keywords and states first, then page one in the best five cities (`src/lib/researchRunner.jsx`). It runs while HQ is open on any page, carries on next time if HQ was closed, and the bell shows when it is ready or why it stopped. `src/lib/research.js` holds the score and the rules. It does not know monthly search counts or how strong a competing site is.
 
+Import on Campaigns reads a CSV with the columns Niche, Industry, Trade / Category, Typical Ticket and Note (`nichesFromCsv` in `src/lib/niches.js`; only Niche is required). Imported niches are drafts: still being considered, with no searches used. Adding one by hand still researches it, unless it is saved as a draft.
+
 Niches that were on the list before research existed have a Research button, and Campaigns has one button for all of them, which shows the searches it needs first. "New cities" checks 5 more (5 searches), drawn by chance from the 60 best cities that fit the rules and were never checked, in different states where it can.
 
 ## Keyword rankings
 
 Rankings shows where each website stands in Google for its keywords. HQ reads Google through [SerpApi](https://serpapi.com): paste its key on the page, and HQ encrypts it with a key made from `SESSION_SECRET` before saving it in the Airtable Connections table. The `check-rankings` function runs every 4 hours and checks each keyword once a week, searching as if from the keyword's city. It reads up to 3 pages of Google (30 results) and stops as soon as the website turns up, so one keyword uses 1 to 3 searches. The newest result is on the Keywords row, and every check is a row in Rank History. Keywords without a Site are not checked. Each check also keeps what page one looked like, which gives the next steps, the questions to answer and the places to post.
+
+Under each keyword is a plan made from real pages. `netlify/lib/siteRead.js` reads the website's own public pages (up to 60, free, when Rankings opens and the last reading is over 12 hours old, or with "Read it again") and, once a month per keyword, the businesses on page one. `src/lib/seoPlan.js` turns both into a page strength score, what page one covers and the page does not, places to post, whole-site checks, and keywords to add next from Campaigns research. HQ notes what changed between two readings and shows the position before and after. Readings are kept in Netlify Blobs (`google-research`), not in Airtable.
+
+Each website also gets a percent: `siteView` in `src/lib/seoPlan.js` grades it on the owner's build list (web address, titles, headings, questions and related searches, 15 service and 15 location pages, guides, links between pages, described pictures, calls and quote forms, schema and social links), and each line has a weight. It says how well the site is built, not where it ranks. X, LinkedIn, Instagram, Facebook and Yelp always lead the list of places to post.
+
+Social links live in `src/lib/social.js`. They are typed under Business details in the builder and Quick Edit, and go into the same footer and Contact block as the name, address and phone, and into the page's business details for Google.
 
 ## Billing
 

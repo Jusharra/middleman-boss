@@ -1,5 +1,6 @@
 import { MENU_STYLE, menuOf, renderMenu } from './menus.js'
 import { draftProof, factsBlock, pageWork, PROOF_STYLE, reviewBlock, workBlock } from './proof.js'
+import { socialList } from './social.js'
 import { webAddress } from './url.js'
 import { publishablePages } from './cityPages.js'
 import { generatedSiteDesigns } from './generatedSiteDesigns.js'
@@ -120,6 +121,7 @@ export function newDraft(brief, templateId, id, planned) {
     quoteText: 'Request a quote',
     palette: template.palette,
     businessAddress: '',
+    social: {},
     showAddress: false,
     pagePhones: {},
     logo: '',
@@ -341,6 +343,7 @@ function structuredData(draft, page, pages, { base, phone, description }) {
     '@type': 'LocalBusiness', '@id': `${base}/#business`, name: draft.name, url: `${base}/`,
     ...(phone.length >= 10 && { telephone: `+${phone.length === 10 ? '1' : ''}${phone}` }),
     ...(draft.showAddress && draft.businessAddress?.trim() && { address: draft.businessAddress.trim() }),
+    ...(socialList(draft.social).length && { sameAs: socialList(draft.social).map((item) => item.url) }),
     areaServed: pages.filter((item) => item.group === 'location').map((item) => `${item.city}, ${item.state}`),
     knowsAbout: [draft.keyword, ...pages.filter((item) => item.group === 'service').map((item) => item.label)],
   }
@@ -375,13 +378,14 @@ export function renderGeneratedPage(draft, page, { preview = false, pages = gene
   const publicAddress = draft.showAddress && draft.businessAddress?.trim() ? `<span data-nap="address">${draft.businessAddress.trim().split(/\s*\n\s*/).map(escape).join('<br />')}</span>` : ''
   // Shown only when the owner typed it in for customers. The address that gets the requests is never in the page.
   const publicEmail = draft.publicEmail?.trim() ? `<a data-nap="email" href="mailto:${escape(draft.publicEmail.trim())}">${escape(draft.publicEmail.trim())}</a>` : ''
+  const social = socialList(draft.social).map((item) => `<a href="${escape(item.url)}" target="_blank" rel="me noopener">${item.name}</a>`).join(' · ')
   const base = webAddress(draft.domain)
   const edit = (key, label) => preview ? `<button type="button" class="edit" data-edit="${key}">Edit ${label}</button>` : ''
   const link = (target, text, extra = '') => `<a href="${target.path}" ${preview ? `data-page="${escape(target.id)}"` : ''} ${extra}>${text}</a>`
   const callLink = (text, style = '') => callable ? `<a ${style} href="tel:+${phone.length === 10 ? '1' : ''}${phone}" ${preview ? 'data-call' : ''}>${escape(text)}</a>` : ''
   const call = callLink(draft.callText || 'Call for help', 'class="call"')
   // NAP: the same name, address, phone and email in every footer and on Contact. Quick Edit finds them by these labels.
-  const nap = (spot) => `<address data-hq-nap="${spot}">${[`<strong data-nap="name">${escape(draft.name)}</strong>`, publicAddress, callLink(displayPhone, 'data-nap="phone"'), publicEmail].filter(Boolean).join('<br />')}</address>`
+  const nap = (spot) => `<address data-hq-nap="${spot}">${[`<strong data-nap="name">${escape(draft.name)}</strong>`, publicAddress, callLink(displayPhone, 'data-nap="phone"'), publicEmail, social && `<span data-nap="social">${social}</span>`].filter(Boolean).join('<br />')}</address>`
   const live = forms && !preview
   const services = pages.filter((item) => item.group === 'service')
   const articles = pages.filter((item) => item.group === 'article')

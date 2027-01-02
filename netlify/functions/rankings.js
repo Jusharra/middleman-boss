@@ -1,18 +1,33 @@
 // The Rankings page. Refuses every request unless it carries a valid GitHub sign-in.
 //   GET  /api/rankings  -> keywords, their positions over time, and the searches left
-//   POST /api/rankings  { action: connect | disconnect | add | remove | check, ... }
+//   POST /api/rankings  { action: connect | disconnect | add | remove | check | readSite | compare | posted, ... }
 // The SerpApi key goes in once, is encrypted, and is never sent back.
 import { getUser } from '../lib/session.js'
 import { AirtableError, configured, create, list, remove, removeAll } from '../lib/airtable.js'
 import { checkKeyword, keepSeen, load, readKey, saveKey, shapeRankings } from '../lib/rankings.js'
 import { SerpError, account } from '../lib/serp.js'
-import { readSeen } from '../lib/siteStore.js'
+import { readRivals, readSite } from '../lib/siteRead.js'
+import { dropNotes, readNotes, readResearch, readSeen, readSitePages, writeNotes, writeSitePages } from '../lib/siteStore.js'
+import { day } from '../lib/shape.js'
 import { MAX_ADD, cityOf, keywordLines } from '../../src/lib/rankings.js'
+import { PLACES, withPlans } from '../../src/lib/seoPlan.js'
+import { host } from '../../src/lib/research.js'
 
 export const config = { path: '/api/rankings' }
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 const isId = (v) => /^rec[A-Za-z0-9]{14}$/.test(v)
+
+const addressesOf = (site) => [site?.fields['Custom Domain'], site?.fields['Netlify URL']].filter((address) => /^https:\/\//i.test(address || '') && host(address))
+
+// Everything the plans are made from. A part that can't be read is left out, so the positions always show.
+async function gather(keywords, sites) {
+  const ids = [...new Set(keywords.map((k) => k.siteId).filter(Boolean))]
+  const all = async (list, read) => Object.fromEntries((await Promise.all(list.map(async (id) => [id, await read(id).catch(() => null)]))).filter(([, value]) => value))
+  const niches = (id) => sites.find((site) => site.id === id)?.fields.Niches || []
+  const [pages, notes, found] = await Promise.all([all(ids, readSitePages), all(keywords.filter((k) => k.siteId).map((k) => k.id), readNotes), all([...new Set(ids.flatMap(niches))], readResearch)])
+  return { sites: pages, notes, research: Object.fromEntries(ids.map((id) => [id, niches(id).map((niche) => found[niche]).filter(Boolean)])) }
+}
 
 const actions = {
   async connect({ key }) {
@@ -44,6 +59,39 @@ const actions = {
     const old = (await list('Rank History')).filter((r) => r.fields.Keyword?.includes(id)).map((r) => r.id)
     await remove('Keywords', id)
     await removeAll('Rank History', old)
+    await dropNotes(id).catch(() => {})
+  },
+
+  // Free: reads the owner's own pages again and notes what changed.
+  async readSite({ siteId }) {
+    if (!isId(siteId)) return 'Pick the website'
+    const site = (await list('Sites')).find((s) => s.id === siteId)
+    const addresses = addressesOf(site)
+    if (!addresses.length) return 'This website has no web address in HQ yet'
+    await writeSitePages(siteId, await readSite(addresses, await readSitePages(siteId), day(new Date())))
+  },
+
+  // Free: reads the business pages that were on page one at the last check.
+  async compare({ id }) {
+    if (!isId(id)) return 'Unknown keyword'
+    const [base, seen] = await Promise.all([load(), readSeen()])
+    const k = shapeRankings(base).find((x) => x.id === id)
+    if (!k?.siteId || !seen[id]?.results) return 'HQ compares pages after this keyword\'s next check'
+    const where = cityOf(k.city)?.city || ''
+    const rivals = await readRivals(seen[id], addressesOf(base.sites.find((s) => s.id === k.siteId)).map(host), { keyword: k.keyword, city: where.slice(0, -4), state: where.slice(-2) })
+    await writeNotes(id, { ...await readNotes(id), rivals })
+  },
+
+  async posted({ id, place, url }) {
+    if (!isId(id) || !PLACES.includes(place)) return 'Unknown post'
+    if (!(await list('Keywords')).some((row) => row.id === id)) return 'That keyword is no longer on the list'
+    const notes = await readNotes(id) || {}
+    const { [place]: old, ...others } = notes.posts || {}
+    if (url === null) return void await writeNotes(id, { ...notes, posts: others })
+    let link
+    try { link = new URL(String(url ?? '').trim()) } catch { return 'Paste the link to your post' }
+    if (link.protocol !== 'https:' || link.href.length > 500) return 'Paste the link to your post. It starts with https'
+    await writeNotes(id, { ...notes, posts: { ...others, [place]: { url: link.href, date: old?.date || day(new Date()) } } })
   },
 
   async check({ id }) {
@@ -64,7 +112,8 @@ export default async (req) => {
     if (req.method === 'GET') {
       const [base, key, seen] = await Promise.all([load(), readKey(), readSeen().catch(() => ({}))])
       const plan = key ? await account(key).catch((e) => ({ problem: e.message })) : {}
-      return json({ keywords: shapeRankings(base).map((k) => ({ ...k, seen: seen[k.id] || null })), connected: Boolean(key), ...plan })
+      const keywords = shapeRankings(base).map((k) => ({ ...k, seen: seen[k.id] || null }))
+      return json({ ...withPlans(keywords, await gather(keywords, base.sites)), connected: Boolean(key), ...plan })
     }
     if (req.method !== 'POST') return json({ error: 'Use GET or POST' }, 405)
     if (!req.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'Send JSON' }, 415)

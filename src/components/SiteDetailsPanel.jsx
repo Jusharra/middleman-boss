@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import { useData } from '../lib/data'
 import { inboxFor } from '../lib/inbox'
 import { goodPhone } from '../lib/siteEditor'
+import SocialLinks from './SocialLinks'
 
 // Phone numbers, and names or any other words that a website repeats in many places.
 export function SitePhones({ page, phones, setPhone }) {
@@ -39,6 +40,7 @@ export function SiteNap({ website, page, value, problem, setNap, phones, setPhon
       : <label>Main phone<input type="tel" maxLength={24} value={value.phone} onChange={(event) => setNap({ phone: event.target.value })} /></label>}
     <label>Email customers see<input type="email" maxLength={200} value={value.email} onChange={(event) => setNap({ email: event.target.value })} /></label>
     {inbox && inbox !== value.email && <button type="button" className="btn ghost" onClick={() => setNap({ email: inbox })}>Use {inbox}</button>}
+    <SocialLinks value={value} onChange={(key, text) => setNap({ [key]: text })} />
     {problem && <small className="err">{problem}</small>}
     {!page.nap.address && <p className="muted">If this site already shows an address, click it on the page to change it instead.</p>}
     {!page.nap.contact && <p className="muted">HQ found no separate Contact page on this site, so the address goes in the footer.</p>}

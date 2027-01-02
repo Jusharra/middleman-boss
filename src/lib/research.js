@@ -1,19 +1,26 @@
 // Turns what Google shows into a plain answer: is there room on page one for a new site, and where else could it show up?
 import { areaOf } from './cities.js'
+import { stateName } from './rankings.js'
 import { slugify } from './siteGenerator.js'
 
 const DIRECTORIES = /(?:^|\.)(?:yelp|angi|angieslist|homeadvisor|thumbtack|bbb|yellowpages|mapquest|houzz|porch|homeguide|networx|expertise|threebestrated|birdeye|manta|superpages|chamberofcommerce|forbes|bobvila|thisoldhouse|consumeraffairs|trustpilot|indeed|ziprecruiter|nextdoor|groupon|buildzoom|fixr|homedepot|lowes|todayshomeowner|usnews)\.[a-z.]+$/i
 // Sites where anyone can post, so an article or a video there can rank before a new website does.
-const POSTING = { youtube: 'YouTube', reddit: 'Reddit', quora: 'Quora', medium: 'Medium', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', pinterest: 'Pinterest' }
+const POSTING = { youtube: 'YouTube', reddit: 'Reddit', quora: 'Quora', medium: 'Medium', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', pinterest: 'Pinterest', x: 'X', twitter: 'X' }
 const filler = new Set(['in', 'near', 'me', 'the', 'and', 'for', 'of', 'a', 'best', 'service', 'services', 'company', 'companies'])
-const words = (text) => slugify(text).split('-').filter((word) => word && !filler.has(word)).map((word) => word.replace(/s$/, ''))
-const host = (link) => { try { return new URL(link).hostname.replace(/^www\./, '').toLowerCase() } catch { return '' } }
+export const words = (text) => slugify(text).split('-').filter((word) => word && !filler.has(word)).map((word) => word.replace(/s$/, ''))
+export const host = (link) => { try { return new URL(link).hostname.replace(/^www\./, '').toLowerCase() } catch { return '' } }
 
-export function readResult({ title = '', link = '' }, { keyword, city }) {
+// What a keyword asks for without its place: "drywall repair Dallas TX" is about drywall and repair.
+export const serviceWords = (keyword, city = '', state = '') => {
+  const place = [city, state, stateName(state)].flatMap(words)
+  return words(keyword).filter((word) => !place.includes(word))
+}
+
+export function readResult({ title = '', link = '' }, { keyword, city, state = '' }) {
   const site = host(link)
   const post = Object.keys(POSTING).find((name) => new RegExp(`(?:^|\\.)${name}\\.com$`).test(site))
   const have = new Set(words(title))
-  const service = words(keyword).filter((word) => !words(city).includes(word))
+  const service = serviceWords(keyword, city, state)
   const covers = service.length > 0 && service.every((word) => have.has(word))
   const local = words(city).every((word) => have.has(word))
   const kind = post ? 'post' : DIRECTORIES.test(site) || /\.(?:gov|edu)$/.test(site) ? 'directory' : 'business'
@@ -26,7 +33,7 @@ const weight = (item) => item.kind === 'post' ? 0.15 : item.kind === 'directory'
 
 // `page` is one page of Google from SerpApi.
 export function readPageOne(page, { keyword, city, state = '' }) {
-  const results = (page.organic_results || []).slice(0, 10).map((item) => readResult(item, { keyword, city }))
+  const results = (page.organic_results || []).slice(0, 10).map((item) => readResult(item, { keyword, city, state }))
   const maps = (page.local_results?.places || []).map((item) => Number(item.reviews) || 0)
   const reviews = median(maps)
   const hard = results.length ? results.reduce((sum, item) => sum + weight(item), 0) / results.length : 1

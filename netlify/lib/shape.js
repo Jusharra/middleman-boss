@@ -75,7 +75,7 @@ export function shape(all, now = new Date()) {
 
   const niches = raw.Niches.map(({ id, fields: f }) => ({
     id, name: f.Niche || '', category: f.Category || '', industry: f.Industry || '', urgency: f.Urgency || '', season: f['Peak Season'] || '', status: f.Status || 'Not set',
-    ticket: f['Avg Ticket'] || 0, siteId: f.Site?.[0] || '', note: f.Notes || '', scores: Object.fromEntries(CRITERIA.map(([key, field]) => [key, f[field] || 0])),
+    ticket: f['Avg Ticket'] || 0, typical: f['Typical Ticket'] || '', siteId: f.Site?.[0] || '', note: f.Notes || '', scores: Object.fromEntries(CRITERIA.map(([key, field]) => [key, f[field] || 0])),
   }))
 
   const websites = raw.Sites.map(({ id, fields: f }) => {

@@ -1,17 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/data'
-import { CRITERIA, NICHE_STATUSES, SORTS, URGENCIES, lineup, risky, scoreOf, scored, sortNiches, statusOf } from '../lib/niches'
+import { CRITERIA, MAX_NICHES, NICHE_STATUSES, SORTS, URGENCIES, lineup, nichesFromCsv, risky, scoreOf, scored, searchWords, sortNiches, statusOf } from '../lib/niches'
 import { hqRequest } from '../lib/draftSync'
 import { bestOf, RESEARCH_CITIES, RESEARCH_SEARCHES, roomLabel } from '../lib/research'
 import { useResearch } from '../lib/researchRunner'
 import { industriesOf } from '../lib/services'
 import { SITE_GOAL } from '../lib/stages'
 import { NewService } from '../components/Services'
-import { Badge, Modal, PageHead, Tabs, ViewToggle, money } from '../components/ui'
+import { Badge, Modal, PageHead, Tabs, ViewToggle, csvText, money, parseCsv } from '../components/ui'
 
 const tone = { Active: 'green', Researching: 'gold', Dropped: 'red' }
-const blank = { name: '', industry: '', category: '', status: 'Researching', urgency: '', ticket: '', season: '', siteId: '', note: '', scores: {} }
+const blank = { name: '', industry: '', category: '', status: 'Researching', urgency: '', ticket: '', typical: '', season: '', siteId: '', note: '', scores: {} }
 
 function Score({ n }) {
   const score = scoreOf(n)
@@ -45,6 +45,9 @@ export default function Campaigns() {
   const [added, setAdded] = useState('')
   const [ready, setReady] = useState(false)
   const [batch, setBatch] = useState(null)
+  const [sheet, setSheet] = useState(null)
+  const [notice, setNotice] = useState('')
+  const file = useRef(null)
   const { now, jobs, fresh, read, start } = useResearch()
   // A new niche is researched by itself. Waits until Airtable has given the niche its id.
   useEffect(() => {
@@ -56,26 +59,28 @@ export default function Campaigns() {
   useEffect(() => { if (live) hqRequest('/api/campaign-research').then((data) => { setBest(data.best); setChecked(data.checked || {}); setReady(true) }, () => {}) }, [live, jobs])
   const citiesFound = (n) => live ? best[n.id] || [] : fresh[n.id] ? bestOf(fresh[n.id]).slice(0, 3) : []
   const howMany = (n) => live ? checked[n.id] || 0 : fresh[n.id] ? bestOf(fresh[n.id]).length : 0
+  // A draft is still being considered and has used no searches yet.
+  const isDraft = (n) => (!live || ready) && statusOf(n) === 'Researching' && !howMany(n) && !now[n.id]
   const unchecked = !live || ready ? sortNiches(niches.filter((n) => statusOf(n) !== 'Dropped' && !howMany(n) && !now[n.id] && !n.id.startsWith('new-')), 'score') : []
-  // Shows what it costs first. As many niches as the month's searches allow are ticked, best score first.
+  // Shows what it costs first. Nothing is ticked, so searches are only spent on the niches picked here.
   const openBatch = () => {
     setErr('')
-    setBatch({ ids: unchecked.map((n) => n.id) })
-    read(unchecked[0].id).then((saved) => setBatch({ ids: unchecked.slice(0, saved.left === undefined ? undefined : Math.floor(saved.left / RESEARCH_SEARCHES)).map((n) => n.id), left: saved.left, problem: saved.connected ? '' : 'Connect SerpApi on the Rankings page first.' }), (failure) => setBatch((old) => old && { ...old, problem: failure.message }))
+    setBatch({ ids: [] })
+    read(unchecked[0].id).then((saved) => setBatch((old) => old && { ...old, left: saved.left, problem: saved.connected ? '' : 'Connect SerpApi on the Rankings page first.' }), (failure) => setBatch((old) => old && { ...old, problem: failure.message }))
   }
 
   const plan = lineup(niches, websites, SITE_GOAL)
   const inIndustry = niches.filter((n) => !industry || n.industry === industry)
-  const shown = sortNiches(inIndustry.filter((n) => tab === 'all' || statusOf(n) === tab), sort)
+  const shown = sortNiches(inIndustry.filter((n) => tab === 'all' || (tab === 'draft' ? isDraft(n) : statusOf(n) === tab)), sort)
   const count = (s) => inIndustry.filter((n) => statusOf(n) === s).length
-  const tabs = [['all', `All ${inIndustry.length}`], ...Object.entries(NICHE_STATUSES).map(([s, label]) => [s, `${label} ${count(s)}`])]
+  const tabs = [['all', `All ${inIndustry.length}`], ['draft', `Drafts ${inIndustry.filter(isDraft).length}`], ...Object.entries(NICHE_STATUSES).map(([s, label]) => [s, `${label} ${count(s)}`])]
   const citiesOf = (n) => territories.filter((t) => t.nicheId === n.id)
   const siteOf = (n) => websites.find((w) => w.id === n.siteId)
   const usedBy = (n) => citiesOf(n).length + partners.filter((p) => p.serviceIds.includes(n.id)).length
 
   const open = (show, what) => { setErr(''); show(what) }
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
-  const edit = (n) => open(setForm, { ...n, status: statusOf(n), ticket: n.ticket || '' })
+  const edit = (n) => open(setForm, { ...n, status: statusOf(n), ticket: n.ticket || '', typical: n.typical || '', search: searchWords(n.name), named: n.name })
 
   const run = async (failed, job) => {
     setBusy(true)
@@ -93,8 +98,9 @@ export default function Campaigns() {
 
   const save = (e) => {
     e.preventDefault()
-    const { id } = form
-    const row = { ...form, id: id || `new-${Date.now()}`, name: form.name.trim(), industry: form.industry.trim(), category: form.category.trim(), ticket: Number(form.ticket) || 0 }
+    const { id, search, named, ...rest } = form
+    const then = e.nativeEvent.submitter?.value
+    const row = { ...rest, id: id || `new-${Date.now()}`, name: form.name.trim(), industry: form.industry.trim(), category: form.category.trim(), ticket: Number(form.ticket) || 0 }
     const same = (n) => n.id !== id && n.name.trim().toLowerCase() === row.name.toLowerCase()
     if (niches.some(same)) return setErr('That niche is already on the list.')
     run('Not saved.', async () => {
@@ -102,9 +108,29 @@ export default function Campaigns() {
         (d) => ({ niches: id ? d.niches.map((n) => (n.id === id ? row : n)) : [...d.niches, row] }),
         { action: 'saveNiche', ...row, id },
       )
-      if (!id && row.status !== 'Dropped') setAdded(row.name)
+      if (!id && row.status !== 'Dropped' && then !== 'draft') setAdded(row.name)
+      if (id && then === 'research') start(row, search.trim() && search !== searchWords(named) ? search.trim() : searchWords(row.name))
     })
   }
+
+  const choose = async (e) => {
+    const chosen = e.target.files[0]
+    e.target.value = ''
+    if (!chosen) return
+    setErr('')
+    setNotice('')
+    if (!/\.csv$/i.test(chosen.name)) return setErr('Save the file as CSV first. In Excel or Google Sheets, choose Save as or Download, then CSV.')
+    const read = nichesFromCsv(parseCsv(await csvText(chosen)), niches)
+    if (!read.rows.length) return setErr(read.skipped.length ? 'Every niche in that file is already on your list.' : 'HQ found no niches in that file. It needs a column named Niche.')
+    setSheet({ ...read, file: chosen.name })
+  }
+  const bringIn = () => run('Not all were imported.', async () => {
+    const { rows } = sheet
+    await change((d) => ({ niches: [...d.niches, ...rows.map((row, i) => ({ ...blank, ...row, id: `new-${Date.now()}-${i}` }))] }), { action: 'importNiches', rows })
+    setSheet(null)
+    setTab('draft')
+    setNotice(`${rows.length} ${rows.length === 1 ? 'niche is' : 'niches are'} in Drafts. No searches were used.`)
+  })
 
   const move = (n, status) => run('Not moved.', () => change((d) => ({ niches: d.niches.map((x) => (x.id === n.id ? { ...x, status } : x)) }), { action: 'moveNiche', id: n.id, status }))
   const remove = () => run('Not deleted.', () => change((d) => ({ niches: d.niches.filter((n) => n.id !== doomed.id) }), { action: 'deleteNiche', id: doomed.id }))
@@ -125,6 +151,8 @@ export default function Campaigns() {
     <>
       <PageHead title="Campaigns" sub="Collect niches, compare them, and pick the ones that become your websites.">
         <ViewToggle value={view} onChange={setView} options={['cards', 'compare']} />
+        <button className="btn ghost" onClick={() => file.current.click()}>Import</button>
+        <input ref={file} type="file" accept=".csv" hidden aria-label="Import niches from a CSV file" onChange={choose} />
         <button className="btn" onClick={() => open(setForm, { ...blank, industry })}>Add niche</button>
       </PageHead>
 
@@ -150,7 +178,8 @@ export default function Campaigns() {
         <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>Sort: {label}</option>)}</select>
         {unchecked.length > 0 && <button className="btn ghost" onClick={openBatch}>Research {unchecked.length} {unchecked.length === 1 ? 'niche' : 'niches'} not checked yet</button>}
       </div>
-      {err && !form && !doomed && <div className="err" role="alert">{err}</div>}
+      {err && !form && !doomed && !sheet && <div className="err" role="alert">{err}</div>}
+      {notice && <p className="builder-success" role="status">{notice}</p>}
       {!shown.length && <div className="card"><p className="muted">Nothing here yet.</p></div>}
 
       {!!shown.length && (view === 'cards' ? (
@@ -161,12 +190,12 @@ export default function Campaigns() {
               ['Score', <Score key="s" n={n} />],
               ['Website', siteOf(n)?.name || 'None yet'],
               n.urgency && ['They need it', URGENCIES[n.urgency] || n.urgency],
-              n.ticket > 0 && ['Usual job price', money(n.ticket)],
+              n.typical ? ['Typical ticket', n.typical] : n.ticket > 0 && ['Usual job price', money(n.ticket)],
               n.season && ['Busy season', n.season],
             ].filter(Boolean)
             return (
               <div key={n.id} className="card site">
-                <div className="rowline"><h3>{n.name}</h3><Badge tone={tone[statusOf(n)]}>{NICHE_STATUSES[statusOf(n)]}</Badge></div>
+                <div className="rowline"><h3>{n.name}</h3><Badge tone={isDraft(n) ? 'gray' : tone[statusOf(n)]}>{isDraft(n) ? 'Draft' : NICHE_STATUSES[statusOf(n)]}</Badge></div>
                 <p className="muted">{[n.industry, n.category].filter(Boolean).join(' › ')}</p>
                 <div className="kv">{facts.map(([k, v]) => [<span key={k}>{k}</span>, <b key={`${k}-v`}>{v}</b>])}</div>
                 {risky(n) && <p><Badge tone="red">Check the rules first</Badge></p>}
@@ -187,14 +216,14 @@ export default function Campaigns() {
       ) : (
         <div className="card tablecard">
           <table>
-            <thead><tr><th>Niche</th><th>Score</th>{CRITERIA.map(([k, , label]) => <th key={k}>{label}</th>)}<th>Job price</th><th>They need it</th><th>Website</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Niche</th><th>Score</th>{CRITERIA.map(([k, , label]) => <th key={k}>{label}</th>)}<th>Typical ticket</th><th>They need it</th><th>Website</th><th>Status</th><th /></tr></thead>
             <tbody>
               {shown.map((n) => (
                 <tr key={n.id}>
                   <td><button className="textlink" onClick={() => edit(n)}>{n.name}</button><div className="muted">{[n.industry, n.category].filter(Boolean).join(' › ')}</div></td>
                   <td><Score n={n} /></td>
                   {CRITERIA.map(([k]) => <td key={k}>{n.scores[k] || '—'}</td>)}
-                  <td>{n.ticket ? money(n.ticket) : '—'}</td>
+                  <td>{n.typical || (n.ticket ? money(n.ticket) : '—')}</td>
                   <td>{URGENCIES[n.urgency] || n.urgency || '—'}</td>
                   <td>{siteOf(n)?.name || <Link className="textlink" to={`/websites/new?niche=${n.id}`}>Build this site</Link>}</td>
                   <td><Move n={n} /></td>
@@ -225,6 +254,9 @@ export default function Campaigns() {
               <label>Usual job price
                 <input type="number" min="0" step="1" value={form.ticket} onChange={set('ticket')} placeholder="$" />
               </label>
+              <label>Typical ticket
+                <input maxLength={60} value={form.typical} onChange={set('typical')} placeholder="$1,500 – $6,000" />
+              </label>
               <label>Busy season
                 <input maxLength={100} value={form.season} onChange={set('season')} placeholder="Year round" />
               </label>
@@ -232,14 +264,38 @@ export default function Campaigns() {
                 <select value={form.siteId} onChange={set('siteId')}><option value="">None yet</option>{websites.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
               </label>
             </div>
+            {form.id && isDraft(form) && <label>Words to look up when you research it
+              <input maxLength={80} value={form.search} onChange={set('search')} />
+              <small className="muted">What a customer would type into Google, without the city.</small>
+            </label>}
             <fieldset className="labels">
               <div><b>Score it (optional)</b><p className="muted">5 is best. Calls, need and SBA loan count double. A 1 or 2 on rules holds the total down to 2.</p></div>
               {CRITERIA.map(([k, , label, help]) => <Rate key={k} label={label} help={help} value={form.scores[k]} onChange={(v) => setForm({ ...form, scores: { ...form.scores, [k]: v } })} />)}
             </fieldset>
-            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}{!form.id && form.status !== 'Dropped' && ` HQ then looks up keywords and cities for it by itself, with up to ${RESEARCH_SEARCHES} searches, and the bell tells you when it is done.`}</p>
+            <p className="muted">{live ? 'Saves to Airtable.' : 'Sample data, so nothing is saved.'}{!form.id && form.status !== 'Dropped' && ` HQ then looks up keywords and cities for it by itself, with up to ${RESEARCH_SEARCHES} searches, and the bell tells you when it is done. Save it as a draft to use none.`}{form.id && isDraft(form) && ` This is a draft. Research uses up to ${RESEARCH_SEARCHES} searches.`}</p>
             {err && <div className="err" role="alert">{err}</div>}
-            <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save niche'}</button>
+            <div className="row">
+              <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save niche'}</button>
+              {!form.id && <button className="btn ghost" value="draft" disabled={busy}>Save as draft</button>}
+              {form.id && isDraft(form) && <button className="btn ghost" value="research" disabled={busy}>Save and research</button>}
+            </div>
           </form>
+        )}
+      </Modal>
+
+      <Modal open={!!sheet} onClose={() => setSheet(null)} title="Import niches as drafts" wide>
+        {sheet && (
+          <div className="form">
+            <p>{sheet.rows.length} new {sheet.rows.length === 1 ? 'niche' : 'niches'} in {sheet.file}. They go to Drafts, and no searches are used until you research one.</p>
+            {sheet.skipped.length > 0 && <p className="muted">Already on your list, so left out: {sheet.skipped.join(', ')}.</p>}
+            <div className="tablecard importlist"><table>
+              <thead><tr><th>Niche</th><th>Industry</th><th>Trade</th><th>Typical ticket</th><th>Note</th></tr></thead>
+              <tbody>{sheet.rows.map((row) => <tr key={row.name}><td><b>{row.name}</b></td><td>{row.industry || '—'}</td><td>{row.category || '—'}</td><td>{row.typical || '—'}</td><td>{row.note || '—'}</td></tr>)}</tbody>
+            </table></div>
+            {sheet.rows.length > MAX_NICHES && <div className="err" role="alert">Import up to {MAX_NICHES} at a time. Split the file first.</div>}
+            {err && <div className="err" role="alert">{err}</div>}
+            <button className="btn" disabled={busy || sheet.rows.length > MAX_NICHES} onClick={bringIn}>{busy ? 'Importing…' : `Import ${sheet.rows.length} as drafts`}</button>
+          </div>
         )}
       </Modal>
 

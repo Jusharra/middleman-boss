@@ -8,7 +8,7 @@ import { day, shape } from '../lib/shape.js'
 import { LEAD_STAGES, SITE_STATUSES } from '../../src/lib/stages.js'
 import { DEAL_STAGES, SOURCES, WON } from '../../src/lib/partners.js'
 import { USED_UP } from '../../src/lib/outreach.js'
-import { CRITERIA, NICHE_STATUSES, URGENCIES } from '../../src/lib/niches.js'
+import { CRITERIA, MAX_NICHES, NICHE_STATUSES, URGENCIES } from '../../src/lib/niches.js'
 import { LISTING_STATUSES } from '../../src/lib/listings.js'
 import { randomBytes } from 'node:crypto'
 import { activeDeal, jobShare } from '../lib/jobs.js'
@@ -343,7 +343,7 @@ const actions = {
   },
 
   // Adds a niche, or edits the one with this id. The Partners menus use the same list.
-  async saveNiche({ id, name, industry, category, status, urgency, ticket, season, siteId, note, scores }) {
+  async saveNiche({ id, name, industry, category, status, urgency, ticket, typical, season, siteId, note, scores }) {
     const [service, i, t] = [text(name, 80), text(industry, 60), text(category, 60)]
     if (id && !isId(id)) return 'Unknown niche'
     if (siteId && !isId(siteId)) return 'Unknown website'
@@ -356,10 +356,30 @@ const actions = {
     const known = (field, v) => all.find((r) => r.id !== id && alike(r.fields[field], v))?.fields[field] || v
     const fields = {
       Niche: service, Industry: known('Industry', i), Category: known('Category', t), Status: status, Urgency: urgency || null,
-      'Avg Ticket': Math.max(0, Number(ticket) || 0) || null, 'Peak Season': text(season, 100), Site: siteId ? [siteId] : [], Notes: text(note, 5000),
+      'Avg Ticket': Math.max(0, Number(ticket) || 0) || null, 'Typical Ticket': text(typical, 60), 'Peak Season': text(season, 100), Site: siteId ? [siteId] : [], Notes: text(note, 5000),
       ...Object.fromEntries(CRITERIA.map(([key, field]) => [field, [1, 2, 3, 4, 5].includes(scores?.[key]) ? scores[key] : null])),
     }
     await (id ? update('Niches', id, fields, true) : create('Niches', [fields], true))
+  },
+
+  // Adds niches from a spreadsheet as drafts to consider. Names on the list already are left out. Research never starts from here.
+  async importNiches({ rows }) {
+    if (!Array.isArray(rows) || !rows.length) return 'There are no new niches in that file'
+    if (rows.length > MAX_NICHES) return `Import up to ${MAX_NICHES} niches at a time`
+    const all = await list('Niches')
+    const seen = new Map()
+    const known = (field, v) => {
+      const key = `${field}|${v.toLowerCase()}`
+      if (!seen.has(key)) seen.set(key, all.find((r) => alike(r.fields[field], v))?.fields[field] || v)
+      return seen.get(key)
+    }
+    const names = new Set(all.map((r) => text(r.fields.Niche).toLowerCase()))
+    const fresh = rows.map((row) => ({ ...row, name: text(row?.name, 80) })).filter(({ name }) => name && !names.has(name.toLowerCase()) && names.add(name.toLowerCase()))
+    if (!fresh.length) return 'Those niches are already on the list'
+    await create('Niches', fresh.map(({ name, industry, category, typical, ticket, note }) => ({
+      Niche: name, Status: 'Researching', ...(text(industry, 60) && { Industry: known('Industry', text(industry, 60)) }), ...(text(category, 60) && { Category: known('Category', text(category, 60)) }),
+      ...(text(typical, 60) && { 'Typical Ticket': text(typical, 60) }), ...(Number(ticket) > 0 && { 'Avg Ticket': Number(ticket) }), ...(text(note, 5000) && { Notes: text(note, 5000) }),
+    })), true)
   },
 
   async moveNiche({ id, status }) {

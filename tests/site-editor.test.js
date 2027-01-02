@@ -389,13 +389,31 @@ test('the business address goes in every kind of footer and on the Contact page,
   assert.match(next['src/layout.js'], /12 Main St/)
   assert.ok(!/Bob's|"A"/.test(Object.values(next).join('')))
   const live = { ...pages, ...next }
-  assert.deepEqual(findNap(live, ''), { address: nap.address, email: nap.email, phone: nap.phone, contact: true })
+  assert.deepEqual(findNap(live, ''), { address: nap.address, email: nap.email, phone: nap.phone, contact: true, ownSocial: [], facebook: '', instagram: '', x: '', linkedin: '', yelp: '' })
   const moved = buildChanges(live, { nap: { ...nap, address: '9 Oak Ave', email: 'new@bob.example' } })
   const text = Object.values({ ...live, ...moved }).join('')
   assert.equal(text.match(/9 Oak Ave/g).length, 5)
   assert.ok(!/12 Main|team@bob/.test(text))
   assert.ok(!Object.values({ ...live, ...buildChanges(live, { nap: { ...nap, address: '' } }) }).join('').includes('12 Main'))
   assert.throws(() => buildChanges(pages, { nap: { ...nap, email: 'nope' } }), /full email/)
+})
+
+test('social pages go in the same block, and a link the design has already is changed in place', () => {
+  const nap = { name: 'Bob', x: 'x.com/bob', facebook: 'https://www.facebook.com/bob/?ref=share' }
+  const site = { 'index.html': '<html><body><footer><a href="https://facebook.com/old">f</a></footer></body></html>', 'src/Foot.jsx': "const links = { fb: 'https://facebook.com/old' }\nexport default () => <footer>{links.fb}</footer>" }
+  assert.deepEqual([findNap(site, '').facebook, findNap(site, '').ownSocial], ['https://facebook.com/old', ['facebook']])
+  const next = buildChanges(site, { nap })
+  assert.match(next['index.html'], /href="https:\/\/www\.facebook\.com\/bob">f<.*data-nap="social"><a href="https:\/\/x\.com\/bob"[^>]*>X<\/a><\/span><\/address>/)
+  assert.match(next['src/Foot.jsx'], /fb: 'https:\/\/www\.facebook\.com\/bob'/)
+  assert.equal(findNap(next, '').x, 'https://x.com/bob')
+  assert.ok(!buildChanges(next, { nap: { ...nap, x: '' } })['index.html'].includes('x.com'))
+  assert.deepEqual(buildChanges(next, { nap }), {})
+  for (const bad of ['https://x.com/intent/tweet?text=a', 'https://evil.example/x.com/bob', 'javascript:alert(1)', 'https://x.com/"onload="a', 'x.com']) assert.throws(() => buildChanges(site, { nap: { ...nap, x: bad } }), /own X page/, bad)
+  const made = Object.fromEntries(Object.entries(generatedSiteFiles({ ...newDraft({ name: 'Dayton Movers', city: 'Dayton', state: 'OH', keyword: 'Moving', phone: '(937) 555-0142', domain: 'https://movers.example' }, 'haul', 'd'), social: { yelp: 'yelp.com/biz/movers', x: 'nonsense' } })).filter(([file]) => file.endsWith('.html')))
+  assert.match(made['index.html'], /"sameAs":\["https:\/\/yelp\.com\/biz\/movers"\].*data-nap="social"><a href="https:\/\/yelp/s)
+  const moved = buildChanges(made, { nap: { name: 'Dayton Movers', yelp: '', linkedin: 'linkedin.com/company/movers' } })
+  assert.match(moved['index.html'], /"sameAs":\["https:\/\/linkedin\.com\/company\/movers"\]/)
+  assert.ok(!moved['index.html'].includes('yelp.com'))
 })
 
 test('the contact page of a React site gets the address, and a contact form does not', () => {
