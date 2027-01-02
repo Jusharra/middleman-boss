@@ -88,5 +88,6 @@ test('a number in both places is one number, with its site on its calls', async 
   assert.deepEqual(d.numbers.map((n) => [n.number, n.status, n.calls]), [['(701) 555-0199', 'Assigned - Trial', 127], ['(559) 555-0110', 'In CallFire', 125]])
   assert.equal(d.calls.length, 252)
   assert.equal(d.calls.find((c) => c.id === 'cf1001').site, 'Appliance Heros')
+  assert.deepEqual(['cf1001', 'cf1000'].map((id) => d.calls.find((c) => c.id === id).campaign), ['Water Heater', ''])
   assert.equal(d.calls.find((c) => c.id === 'cf1000').city, 'Fresno CA')
 })

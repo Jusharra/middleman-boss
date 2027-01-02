@@ -4,7 +4,7 @@ Private admin dashboard for the digital twin business. React + Vite + GSAP, depl
 It shows **sample data** until Airtable is connected.
 
 ## Pages
-Dashboard, Calls, Leads (potential partners: board / cards / list, drag between stages, CSV import; totals on top for customers who called or sent a form, by date and website, in `src/lib/leadTotals.js`), Websites,
+Dashboard, Calls (each with its campaign: the niche of the number's area, or of its website), Leads (potential partners: board / cards / list, drag between stages, CSV import; totals on top for customers who called or sent a form, by date and website, in `src/lib/leadTotals.js`), Websites,
 Google Listings (a list you keep by hand, grouped by Google account; saved in the Airtable Google Listings table),
 Rankings,
 Active Numbers, Buy a Number, Campaigns (the list of niches: add, score, compare, and pick the ones that become websites), Clients (every customer whose job came through a site: job stage, follow-ups and repeat codes), Partners (opportunities board, forecast, pipelines, bulk actions, and a profile for each partner with jobs and a printable statement), Assistants, Settings.

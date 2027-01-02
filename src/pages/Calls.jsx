@@ -9,12 +9,14 @@ export default function Calls() {
   const { calls } = useData()
   const [status, setStatus] = useState('All')
   const [site, setSite] = useState('All')
+  const [campaign, setCampaign] = useState('All')
   const [q, setQ] = useState(useSearchParams()[0].get('q') || '')
   const sites = ['All', ...new Set(calls.map((c) => c.site).filter(Boolean))]
+  const campaigns = ['All', ...new Set(calls.map((c) => c.campaign).filter(Boolean))]
 
   const rows = useMemo(
-    () => calls.filter((c) => (status === 'All' || c.status === status) && (site === 'All' || c.site === site) && (c.caller + c.city).toLowerCase().includes(q.toLowerCase())),
-    [calls, status, site, q],
+    () => calls.filter((c) => (status === 'All' || c.status === status) && (site === 'All' || c.site === site) && (campaign === 'All' || c.campaign === campaign) && (c.caller + c.city).toLowerCase().includes(q.toLowerCase())),
+    [calls, status, site, campaign, q],
   )
 
   return (
@@ -30,6 +32,9 @@ export default function Calls() {
         </select>
         <select aria-label="Website" value={site} onChange={(e) => setSite(e.target.value)}>
           {sites.map((s) => <option key={s} value={s}>{s === 'All' ? 'All websites' : s}</option>)}
+        </select>
+        <select aria-label="Campaign" value={campaign} onChange={(e) => setCampaign(e.target.value)}>
+          {campaigns.map((c) => <option key={c} value={c}>{c === 'All' ? 'All campaigns' : c}</option>)}
         </select>
       </div>
       {!rows.length && <div className="card muted">{calls.length ? 'No calls match.' : 'No calls yet. Calls to your CallFire numbers show up here.'}</div>}
