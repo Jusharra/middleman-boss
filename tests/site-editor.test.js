@@ -10,7 +10,7 @@ import { addCityPages, findPageCities } from '../netlify/lib/siteCityPages.js'
 import { countWords, findPhones, replacePhone, replaceWords } from '../netlify/lib/siteDetails.js'
 import { findPhoto } from '../netlify/lib/siteImages.js'
 import { useStore } from '../netlify/lib/siteStore.js'
-import { findColors } from '../netlify/lib/siteStyle.js'
+import { findColors, replaceColors } from '../netlify/lib/siteStyle.js'
 import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
 import { applyEdits, readPage, readSources } from '../netlify/lib/siteSource.js'
 import { cityProblems, citySwaps, editProblem, framePage, inSection, servicePages, shown, unwritten } from '../src/lib/siteEditor.js'
@@ -361,4 +361,10 @@ test('a new color and photo go live in the same commit', async () => {
     assert.deepEqual(blob[1], { content: png.split(',')[1], encoding: 'base64' })
     assert.deepEqual(tree[1].tree.map((item) => [item.path, item.content || item.sha]), [['src/index.css', ':root{--brand:#445566}'], ['public/logo.png', 'new']])
   } finally { delete files['public/logo.png']; delete files['src/index.css'] }
+})
+
+test('a new color leaves parts of the page that are named like a color alone', () => {
+  const css = '#abcdef, a:hover #fff { color: #abcdef; background: #fff }\n@media (max-width:9px){#abcdef{color:#abcdef}}'
+  const { 'a.css': next } = replaceColors({ 'a.css': css }, [{ from: '#abcdef', to: '#112233' }, { from: '#ffffff', to: '#445566' }])
+  assert.equal(next, '#abcdef, a:hover #fff { color: #112233; background: #445566 }\n@media (max-width:9px){#abcdef{color:#112233}}')
 })

@@ -28,13 +28,16 @@ const HSL = new RegExp(`(\\bhsla?\\()${N}(?:deg)?(\\s*[,\\s]\\s*)([\\d.]+)%(\\s*
 // Some sites save a color as bare numbers: --primary: 222 47% 11%
 const BARE = new RegExp(`(--[\\w-]+\\s*:)${N}(\\s+)([\\d.]+)%(\\s+)([\\d.]+)%(?=\\s*[;}])`, 'gi')
 
+// In a style sheet, #abcdef before a { is the name of a part of the page, not a color.
+const isSelector = (text, end) => /^[^{};]*\{/.test(text.slice(end, end + 500))
+
 // Calls `swap` with each color as #rrggbb, and writes its answer back in the form the color had.
 function recolor(source, css, swap) {
   const hsl = (all, lead, h, a, s, b, l) => { const to = swap(fromHsl(+h, +s, +l)); if (!to) return all; const [x, y, z] = toHsl(to); return `${lead}${/:$/.test(lead) ? ' ' : ''}${x}${a}${y}%${b}${z}%` }
-  let out = source.replace(HEX, (all, digits, at) => (/(?:href|to|id|xlink:href)=["']$/i.test(source.slice(Math.max(0, at - 14), at)) ? all : swap(`#${digits.toLowerCase()}`) || all))
+  let out = source.replace(HEX, (all, digits, at) => (/(?:href|to|id|xlink:href)=["']$/i.test(source.slice(Math.max(0, at - 14), at)) || (css && isSelector(source, at + all.length)) ? all : swap(`#${digits.toLowerCase()}`) || all))
     .replace(RGB, (all, lead, r, a, g, b, blue) => { const to = swap(toHex(+r, +g, +blue)); return to ? `${lead}${parseInt(to.slice(1, 3), 16)}${a}${parseInt(to.slice(3, 5), 16)}${b}${parseInt(to.slice(5, 7), 16)}` : all })
     .replace(HSL, hsl)
-  if (css) out = out.replace(SHORT, (all, digits) => swap(`#${[...digits.toLowerCase()].map((d) => d + d).join('')}`) || all).replace(BARE, hsl)
+  if (css) out = out.replace(SHORT, (all, digits, at, text) => isSelector(text, at + all.length) ? all : swap(`#${[...digits.toLowerCase()].map((d) => d + d).join('')}`) || all).replace(BARE, hsl)
   return out
 }
 const each = (file, source, swap) => isCss(file) ? recolor(source, true, swap)

@@ -1,7 +1,7 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import research from '../netlify/functions/campaign-research.js'
+import research, { bestOf } from '../netlify/functions/campaign-research.js'
 import rankings from '../netlify/functions/rankings.js'
 import { sessionCookie } from '../netlify/lib/session.js'
 import { useStore } from '../netlify/lib/siteStore.js'
@@ -135,4 +135,9 @@ test('a niche researched by itself is remembered, and the bell shows it until it
   assert.equal(researchNotice(niche, { state: 'running' }), null)
   assert.deepEqual((await job('seen')).data.jobs, {})
   assert.deepEqual((await call(research, '/api/campaign-research?jobs=1')).data.jobs, {})
+})
+
+test('a city is ranked by its best keyword, not its worst', () => {
+  const check = (city, room) => ({ city, state: 'OH', keyword: `k${room}`, room })
+  assert.deepEqual(bestOf({ checks: [check('A', 10), check('A', 100), check('B', 50), check('C', 60), check('D', 70)] }).map((item) => [item.city, item.room]), [['A', 100], ['D', 70], ['C', 60]])
 })

@@ -18,8 +18,8 @@ const clean = (value, max) => typeof value === 'string' ? value.replace(/\s+/g, 
 const empty = { keyword: '', looked: '', states: {}, ideas: [], checks: {} }
 const KEEP = 60
 // Each city once, by its best keyword.
-const bestOf = ({ checks = {} }) => [...new Map(Object.values(checks).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
-  .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].reverse().slice(0, 3)
+export const bestOf = ({ checks = {} }) => [...new Map(Object.values(checks).filter((item) => item.room !== null).sort((a, b) => a.room - b.room)
+  .map(({ city, state, keyword, room }) => [`${city}, ${state}`, { city, state, keyword, room }])).values()].sort((a, b) => b.room - a.room).slice(0, 3)
 
 export default async (req) => {
   if (!getUser(req)) return json({ error: 'Sign in to HQ first.' }, 401)
