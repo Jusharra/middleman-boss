@@ -25,7 +25,15 @@ export function editProblem(edit) {
 }
 
 const readable = (part) => part.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase()
-export function fieldLabel(id) {
+export const pageName = (path) => path === '/' ? 'Home' : decodeURI(path).replace(/^\/|\/$/g, '').replace(/\.html$/, '').split('/').map((part) => part.replace(/-/g, ' ')).join(' / ')
+// A city's own page is the shortest address with its name in it.
+export const cityPage = (pages, slug) => pages.filter((path) => path.split('/').includes(slug)).sort((a, b) => a.length - b.length)[0] || `/${slug}/`
+export const samePhone = (value) => value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
+export const goodPhone = (value) => /^[2-9]\d{9}$/.test(samePhone(value))
+export const prettyPhone = (value) => samePhone(value).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')
+
+export function fieldLabel({ id, label: given, file }) {
+  if (given) return `${pageName(`/${file}`.replace(/index\.html$/, ''))} · ${given}`
   const label = id.split('.').map((part) => /^\d+$/.test(part) ? String(Number(part) + 1) : { q: 'question', a: 'answer', lat: 'latitude', lng: 'longitude' }[part] || readable(part)).join(' ')
   return label[0].toUpperCase() + label.slice(1)
 }
@@ -39,7 +47,7 @@ export function cityProblems(cities, city) {
   const empty = unwritten(cities, city).length
   const facts = city.facts.filter((fact) => !fact.ok).length
   return [
-    !/^\d{10}$/.test(city.phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')) && 'add its phone number',
+    cities.model.phone && !goodPhone(city.phone) && 'add its phone number',
     empty && `fill in ${empty} empty ${empty === 1 ? 'box' : 'boxes'}`,
     facts && `check ${facts} ${facts === 1 ? 'fact' : 'facts'}`,
   ].filter(Boolean)
@@ -49,8 +57,29 @@ export function cityProblems(cities, city) {
 export function citySwaps(cities, city) {
   const { model } = cities
   const short = writeFields(cities).filter((field) => field.type === 'text' && /[a-z]{3}/i.test(field.value) && field.value.length < 60 && city.values[field.id])
-    .map((field) => [field.value, city.values[field.id]]).sort((a, b) => b[0].length - a[0].length)
-  return [...short, [model.name, city.name], [`, ${model.state}`, `, ${city.state}`], [model.name.toUpperCase(), city.name.toUpperCase()], [city.phone && model.phone, city.phone]].filter(([from]) => from)
+    .filter((field) => !field.file).map((field) => [field.value, city.values[field.id]]).sort((a, b) => b[0].length - a[0].length)
+  const phone = [city.phone && model.phone, prettyPhone(city.phone)]
+  if (cities.mode === 'pages') {
+    // The first town stands for the whole list in the preview. Publishing writes the list out properly.
+    const [first, ...others] = cities.towns
+    return [...cities.areas.filter((area) => !cities.towns.includes(area)).map((area) => [area, city.name]), ...(first ? [[first, city.areas || city.name]] : []), ...others.map((town) => [town, cities.areas.includes(town) ? city.name : '']), phone].filter(([from]) => from)
+  }
+  return [...short, [model.name, city.name], [model.state && `, ${model.state}`, `, ${city.state}`], [model.name.toUpperCase(), city.name.toUpperCase()], phone].filter(([from]) => from)
+}
+
+// For showing changed numbers and words on the page being edited.
+export const detailSwaps = (page, details) => {
+  const here = page.path.split('/')[1]
+  const mine = page.phones.filter((phone) => phone.city && phone.city === here)
+  return [
+    ...page.phones.filter((phone) => details.phones[phone.key] && (phone.city ? phone.city === here : !mine.some((item) => item.digits === phone.digits)))
+      .filter((phone) => goodPhone(details.phones[phone.key].to))
+      .flatMap((phone) => phone.forms.map((form) => {
+        const next = [...(/^\+?1/.test(form) ? '1' : ''), ...samePhone(details.phones[phone.key].to)]
+        return [form, form.replace(/\d/g, () => next.shift())]
+      })),
+    ...details.words.map(({ from, to }) => [from, to]),
+  ]
 }
 
 export const writeRequest = (site, cities, city, fields) => ({
@@ -87,7 +116,7 @@ function frameScript() {
     event.preventDefault()
     event.stopPropagation()
     const text = event.target.closest('hq-text') || (event.target.querySelectorAll('hq-text').length === 1 && event.target.querySelector('hq-text'))
-    tell(text ? { kind: 'pick', id: text.dataset.id } : { kind: 'locked', text: event.target.textContent.trim().slice(0, 80) })
+    tell(text ? { kind: 'pick', id: text.dataset.id } : { kind: 'locked', text: event.target.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) })
   }, true)
   tell({ kind: 'ready' })
 }

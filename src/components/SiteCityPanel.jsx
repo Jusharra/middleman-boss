@@ -17,7 +17,7 @@ export default function SiteCityPanel({ site, cities, city, setCity, ask, openCi
     const name = form.name.trim()
     const state = form.state.trim().toUpperCase()
     if (!/[a-z]/i.test(name) || !/^[A-Z]{2}$/.test(state)) return setError('Enter a city and two-letter state.')
-    if (cities.cities.some((item) => item.name.toLowerCase() === name.toLowerCase())) return setError(`${name} is already on this site.`)
+    if (cities.cities.some((item) => [name, `${name}, ${state}`].some((same) => item.name.toLowerCase() === same.toLowerCase()))) return setError(`${name} is already on this site.`)
     setError('')
     setForm(blank)
     setCity({ ...form, name, state, values: {}, facts: [], confirmed: [], approved: false })
@@ -31,17 +31,23 @@ export default function SiteCityPanel({ site, cities, city, setCity, ask, openCi
     let working = city
     const todo = unwritten(cities, city)
     try {
-      for (let done = 0; done < todo.length && alive.current; done += WRITE_BATCH) {
+      for (let done = 0; done < todo.length && alive.current; done += done ? WRITE_BATCH * 3 : WRITE_BATCH) {
         setProgress(`Writing ${done + 1} of ${todo.length}…`)
-        const copy = await ask(writeRequest(site, cities, working, todo.slice(done, done + WRITE_BATCH)))
+        // The first batch settles names and areas; after that, three run side by side.
+        const batches = Array.from({ length: done ? 3 : 1 }, (_, index) => todo.slice(done + index * WRITE_BATCH, done + (index + 1) * WRITE_BATCH)).filter((batch) => batch.length)
+        const settled = await Promise.allSettled(batches.map((batch) => ask(writeRequest(site, cities, working, batch))))
+        const copies = settled.filter((item) => item.status === 'fulfilled').map((item) => item.value)
+        const copy = { items: copies.flatMap((item) => item.items), facts: copies.flatMap((item) => item.facts) }
         const add = (old) => ({
           ...old, approved: false,
           // Keeps anything typed by hand while the writer was working.
           values: { ...Object.fromEntries(copy.items.map((item) => [item.id, item.text])), ...Object.fromEntries(Object.entries(old.values).filter(([, text]) => text.trim())) },
-          facts: [...old.facts, ...copy.facts.map((text) => ({ text, ok: false }))],
+          facts: [...old.facts, ...[...new Set(copy.facts)].filter((text) => !old.facts.some((fact) => fact.text === text)).map((text) => ({ text, ok: false }))],
         })
         working = add(working)
         setCity((old) => old && old.name === working.name ? add(old) : old)
+        const failed = settled.find((item) => item.status === 'rejected')
+        if (failed) throw failed.reason
       }
     } catch (failure) { if (alive.current) setError(failure.message) }
     finally { if (alive.current) setProgress('') }
@@ -62,16 +68,16 @@ export default function SiteCityPanel({ site, cities, city, setCity, ask, openCi
         <label>City<input value={form.name} onChange={type('name')} maxLength={80} required /></label>
         <label>State<input value={form.state} onChange={type('state')} maxLength={2} required /></label>
       </div>
-      <label>Phone number for this city<input value={form.phone} onChange={type('phone')} type="tel" maxLength={24} /></label>
+      {cities.model.phone && <label>Phone number for this city<input value={form.phone} onChange={type('phone')} type="tel" maxLength={24} /></label>}
       <label>Areas you serve there (optional)<input value={form.areas} onChange={type('areas')} maxLength={600} placeholder="Neighborhoods and nearby towns" /></label>
       <label>What you know about this city (optional)<textarea rows={2} value={form.notes} onChange={type('notes')} maxLength={2000} placeholder="Older homes, hard water, which highways you cover" /></label>
-      <p className="muted">The new city gets the same pages as {cities.model.name}, in this site’s own design.</p>
+      <p className="muted">{cities.mode === 'pages' || !cities.cities.length ? 'The new city gets its own pages, in this site’s own design.' : `The new city gets the same pages as ${cities.model.name}, in this site’s own design.`}</p>
       {error && <p className="err" role="alert">{error}</p>}
       <button className="btn">Add city</button>
     </form>}
     {city && <section className="builder-service builder-city" aria-label={`${city.name} pages`}>
       <h4>{city.name}, {city.state}</h4>
-      <label>Phone number<input value={city.phone} type="tel" maxLength={24} onChange={(event) => change({ phone: event.target.value })} /></label>
+      {cities.model.phone && <label>Phone number<input value={city.phone} type="tel" maxLength={24} onChange={(event) => change({ phone: event.target.value })} /></label>}
       <label>Areas you serve there<input value={city.areas} maxLength={600} onChange={(event) => change({ areas: event.target.value })} /></label>
       <label>What you know about this city<textarea rows={2} value={city.notes} maxLength={2000} onChange={(event) => change({ notes: event.target.value })} /></label>
       {todo > 0 && <button className="btn" disabled={!!progress} onClick={write}>{progress || `Write the local copy for ${city.name}`}</button>}
@@ -79,7 +85,7 @@ export default function SiteCityPanel({ site, cities, city, setCity, ask, openCi
       <button className="btn ghost" aria-pressed={previewing} onClick={onPreview}>Preview {city.name}</button>
       {thinCopy(cities) && <p className="muted">This site has only a little local copy per city, so its city pages read almost the same. Google can skip pages like that. Real local details in these boxes help.</p>}
       <details open={todo < writeFields(cities).length}><summary>Local copy ({writeFields(cities).length - todo} of {writeFields(cities).length} filled in)</summary>
-        {writeFields(cities).map((field) => <label key={field.id}>{fieldLabel(field.id)}<textarea rows={Math.min(6, Math.ceil(String(field.value).length / 32) || 1)} value={city.values[field.id] || ''} placeholder={`${cities.model.name}: ${field.value}`} maxLength={2500}
+        {writeFields(cities).map((field) => <label key={field.id}>{fieldLabel(field)}<textarea rows={Math.min(6, Math.ceil(String(field.value).length / 32) || 1)} value={city.values[field.id] || ''} placeholder={`${cities.model.name}: ${field.value}`} maxLength={2500}
           onChange={(event) => { const text = event.target.value; setCity((old) => ({ ...old, approved: false, values: { ...old.values, [field.id]: text } })) }} /></label>)}
       </details>
       {city.facts.length > 0 && <fieldset className="builder-facts"><legend>Check these facts</legend>
@@ -92,7 +98,7 @@ export default function SiteCityPanel({ site, cities, city, setCity, ask, openCi
       {confirms.length > 0 && <fieldset className="builder-facts"><legend>Ready in {city.name}</legend>
         {confirms.map((field) => <label className="check" key={field.id}><input type="checkbox" checked={city.confirmed.includes(field.id)} onChange={(event) => change({
           confirmed: event.target.checked ? [...city.confirmed, field.id] : city.confirmed.filter((id) => id !== field.id),
-        })} /> {fieldLabel(field.id)}</label>)}
+        })} /> {fieldLabel(field)}</label>)}
         {hidden && <p className="muted">This site can keep a city hidden until all of these are ticked.</p>}
       </fieldset>}
       {city.approved

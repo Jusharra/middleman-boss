@@ -6,7 +6,9 @@ import auth from '../netlify/functions/auth.js'
 import { readFieldRequest, writeCityFields } from '../netlify/lib/cityCopy.js'
 import { publishCookie, publishToken, sessionCookie } from '../netlify/lib/session.js'
 import { addCity, findCities } from '../netlify/lib/siteCities.js'
-import { unpack } from '../netlify/lib/siteRepo.js'
+import { addCityPages, findPageCities } from '../netlify/lib/siteCityPages.js'
+import { countWords, findPhones, replacePhone, replaceWords } from '../netlify/lib/siteDetails.js'
+import { buildChanges, unpack } from '../netlify/lib/siteRepo.js'
 import { applyEdits, readPage, readSources } from '../netlify/lib/siteSource.js'
 import { cityProblems, citySwaps, editProblem, framePage, shown, unwritten } from '../src/lib/siteEditor.js'
 
@@ -235,4 +237,58 @@ test('the writer must return every item it was asked for', async () => {
   await assert.rejects(writeCityFields(request, { client: reply([]) }), /unfinished/)
   assert.throws(() => readFieldRequest({ ...request, items: [] }))
   assert.equal((await post({ action: 'write', ...request })).status, 503)
+})
+
+const plainSite = {
+  'index.html': `<!doctype html><html><head><title>Drywall in Dallas-Fort Worth</title><meta name="description" content="Drywall help across Dallas-Fort Worth."><link rel="canonical" href="https://walls.example/"><link rel="stylesheet" href="css/a.css"></head><body><h1>Walls fixed in Dallas-Fort Worth</h1><p>Serving Dallas-Fort Worth</p><a href="services/repair.html">Repair</a><a href="contact.html">Contact</a><a href="tel:+18175550100">(817) 555-0100</a><div><h3>Dallas-Fort Worth</h3><ul><li>Dallas</li><li>Plano</li><li>Frisco</li></ul></div><footer><p>Wall Co</p></footer></body></html>`,
+  'services/repair.html': '<!doctype html><html><head><title>Repair in Dallas-Fort Worth</title></head><body><h1>Repair</h1><img src="../images/a.png" alt="Wall Co crew"><a href="../index.html#top">Home</a></body></html>',
+  'contact.html': '<!doctype html><html><head><title>Contact</title></head><body><h1>Contact Wall Co</h1></body></html>',
+  'js/main.js': "import a from './Wall Co/a.js'\nconst name = 'Wall Co'\n",
+}
+
+test('a business name changes everywhere people read it, and nowhere in the code', () => {
+  const next = replaceWords(plainSite, { from: 'Wall Co', to: "Joe's <b>Walls".replace('<b>', '') })
+  assert.match(next['js/main.js'], /'\.\/Wall Co\/a\.js'\nconst name = 'Joe’s Walls'/)
+  assert.match(next['services/repair.html'], /alt="Joe’s Walls crew"/)
+  assert.equal(countWords(plainSite, 'Wall Co'), 4)
+  for (const change of [{ from: 'a', to: 'Name' }, { from: 'main', to: 'Name' }, { from: 'Wall Co', to: '${x}' }, { from: 'Not here', to: 'Name' }]) assert.throws(() => replaceWords(plainSite, change))
+})
+
+test('a phone number changes in every format, and only for its own city', () => {
+  assert.deepEqual(findPhones(plainSite).map((phone) => phone.shown), ['(817) 555-0100'])
+  const page = replacePhone(plainSite, { from: '8175550100', to: '212-555-0123' })['index.html']
+  assert.match(page, /tel:\+12125550123">\(212\) 555-0123/)
+  const list = replacePhone(files, { from: '5595550100', to: '2125550123', city: 'visalia-ca' })[cityFile]
+  assert.match(list, /'\(212\) 555-0123', tel: '\+12125550123'/)
+  assert.match(list, /\(559\) 555-0101/)
+  assert.throws(() => replacePhone(files, { from: '5595550101', to: '2125550123', city: 'visalia-ca' }), /could not find/)
+  assert.throws(() => replacePhone(files, { from: '5595550100', to: '123', city: 'visalia-ca' }), /10-digit/)
+})
+
+test('a plain HTML site gets a city by copying its own pages', () => {
+  const found = findPageCities(plainSite)
+  assert.deepEqual(found.pages, ['index.html', 'services/repair.html'])
+  const values = Object.fromEntries(found.fields.map((field) => [field.id, `${field.label} for Waco`]))
+  const city = { name: 'Waco', state: 'tx', phone: '254-555-0123', areas: 'Hewitt, Robinson', values }
+  const made = addCityPages(plainSite, city)
+  const page = made['waco-tx/index.html']
+  for (const part of ['<title>Title for Waco', 'href="https://walls.example/waco-tx/"', 'href="/css/a.css"', 'href="/waco-tx/services/repair.html"', 'href="/contact.html"', 'tel:+12545550123', '<h3>Waco</h3><ul><li>Hewitt</li><li>Robinson</li></ul>']) assert.ok(page.includes(part), part)
+  assert.doesNotMatch(page, /Dallas|Plano|817/)
+  assert.match(made['waco-tx/services/repair.html'], /src="\/images\/a\.png"[\s\S]*href="\/waco-tx\/index\.html#top"/)
+  assert.match(made['index.html'], /Cities we serve: <a href="\/waco-tx\/"/)
+  const after = { ...plainSite, ...made }
+  assert.deepEqual(findPageCities(after).cities, [{ slug: 'waco-tx', name: 'Waco, TX' }])
+  assert.throws(() => addCityPages(after, city), /already/)
+  assert.throws(() => addCityPages(plainSite, { ...city, values: {} }), /empty/)
+  // The city copies follow a rename made in the same publish.
+  assert.match(buildChanges(plainSite, { city, words: [{ from: 'Wall Co', to: 'New Walls' }] })['waco-tx/services/repair.html'], /New Walls crew/)
+})
+
+test('a site with only a template city offers it as the starting point', () => {
+  const file = 'src/data/cities.json'
+  const source = JSON.stringify({ preview: '/locations/sample-st/', cities: [{ slug: 'sample-st', name: 'Sample', state: 'ST', template: true, intro: 'Words about Sample and its streets.' }] }, null, 2)
+  const found = findCities({ [file]: source })
+  assert.deepEqual([found.cities, found.preview], [[], '/locations/sample-st/'])
+  const [, city] = JSON.parse(addCity(source, file, { name: 'Boise', state: 'ID', phone: '', values: { intro: 'Boise words.' } })).cities
+  assert.deepEqual([city.slug, city.template, city.intro], ['boise-id', false, 'Boise words.'])
 })

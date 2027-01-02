@@ -44,11 +44,14 @@ function roleOf({ id, type, value }) {
   if (key === 'stateCode') return 'stateCode'
   if (/phone/i.test(key) || /^\+1\d{10}$/.test(value)) return /^\+/.test(value) ? 'tel' : 'phone'
   if (key === 'live') return 'live'
+  if (key === 'template') return 'template'
   if (type === 'yes') return 'confirm'
   if (/^(?:lat|lng|lon|latitude|longitude)$/i.test(key)) return 'write'
   if (type === 'number' || !value || /^[a-z\d]+(?:-[a-z\d]+)+$|^(?:https?:|\/)/.test(value)) return 'keep'
   return 'write'
 }
+
+const isTemplate = (city) => city.leaves.some((leaf) => leaf.id === 'template' && leaf.value === true)
 
 export function findCities(files) {
   for (const file of Object.keys(files).filter((name) => LIST.test(name))) {
@@ -59,7 +62,9 @@ export function findCities(files) {
     const model = list.reduce((best, city) => size(city) > size(best) ? city : best)
     return {
       file,
-      cities: list.map(({ slug, name }) => ({ slug, name })),
+      preview: /"preview"\s*:\s*"(\/[\w/-]+)"/.exec(files[file])?.[1] || '',
+      // A site with no city yet keeps one template, which visitors never see linked.
+      cities: list.filter((city) => !isTemplate(city)).map(({ slug, name, start, end }) => ({ slug, name, start, end })),
       model: { slug: model.slug, name: model.name, phone: model.leaves.find((leaf) => roleOf(leaf) === 'phone')?.value || '', state: model.leaves.find((leaf) => roleOf(leaf) === 'state')?.value || '' },
       // `start` matches the editable text of the same words on the model city's pages.
       fields: model.leaves.map((leaf) => ({ id: leaf.id, type: leaf.type, value: leaf.value, start: leaf.start + 1, role: roleOf(leaf) })),
@@ -68,7 +73,7 @@ export function findCities(files) {
   return null
 }
 
-const slugOf = (name) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^-|-$/g, '')
+export const slugOf = (name) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\d]+/g, '-').replace(/^-|-$/g, '')
 
 // city: { name, state, phone, values: { [field id]: text }, confirmed: [field ids] }
 export function addCity(source, file, city) {
@@ -79,7 +84,7 @@ export function addCity(source, file, city) {
   const state = String(city.state || '').trim().toUpperCase()
   const digits = String(city.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
   if (!slugOf(name) || !/^[A-Z]{2}$/.test(state)) throw new Error('Enter a city and two-letter state.')
-  if (!/^\d{10}$/.test(digits)) throw new Error(`Enter a 10-digit phone number for ${name}.`)
+  if (found.model.phone && !/^\d{10}$/.test(digits)) throw new Error(`Enter a 10-digit phone number for ${name}.`)
   const model = list.find((item) => item.slug === found.model.slug)
   const slug = /-[a-z]{2}$/.test(model.slug) ? `${slugOf(name)}-${state.toLowerCase()}` : slugOf(name)
   if (list.some((item) => item.slug === slug)) throw new Error(`${name} is already on this site.`)
@@ -93,6 +98,7 @@ export function addCity(source, file, city) {
     if (role === 'keep') continue
     let next
     if (role === 'live') next = 'true'
+    else if (role === 'template') next = 'false'
     else if (role === 'confirm') next = String((city.confirmed || []).includes(leaf.id))
     else if (leaf.type === 'number') {
       next = String(city.values?.[leaf.id] ?? '').trim()

@@ -129,6 +129,8 @@ function readCode(file, source) {
 
 const HIDDEN = new Set(['script', 'style', 'noscript', 'svg', 'option', 'template', 'textarea', 'iframe'])
 
+export const attribute = (node, name) => node.attrs?.find((item) => item.name === name)?.value
+
 export function walkHtml(html, onText, onElement) {
   const visit = (node, parent) => {
     if (node.nodeName === '#text') return onText?.(node, parent)
@@ -138,8 +140,6 @@ export function walkHtml(html, onText, onElement) {
   }
   visit(parseHtml(html, { sourceCodeLocationInfo: true }), null)
 }
-
-const attribute = (node, name) => node.attrs?.find((item) => item.name === name)?.value
 
 function readHtml(file, source) {
   const found = []
@@ -192,8 +192,8 @@ function onThisPage(options, path) {
   return own.length ? own : fits.length ? fits : shared
 }
 
-// Words used in several places are changed together, unless they are so short that they may be a label or a setting.
-const together = (items, text) => items.length === 1 || (items.length <= 6 && text.split(' ').length >= 3)
+// Words used in several places are changed together, unless they look like a setting in the site's code.
+const together = (items, text) => items.length === 1 || (items.length <= 30 && (text.includes(' ') || /^[A-Z]/.test(text)))
 
 // `nth` counts earlier uses of the same words on a page that is its own source file.
 export function findSource(index, text, path, { file = '', nth = 0, kind = 'text' } = {}) {
@@ -203,7 +203,9 @@ export function findSource(index, text, path, { file = '', nth = 0, kind = 'text
   const allowed = (item) => kind !== 'title' || item.wrap !== 'jsx'
   const exact = (index.plain.get(shown) || []).filter(allowed)
   const here = exact.filter((item) => file && item.file === file && item.wrap.startsWith('attr') === (kind === 'description'))
-  if (here.length) return here[nth] ? { items: [here[nth]], fills: [] } : null
+  // Some pages repeat their words in a script that fills them in again, so that copy changes too.
+  const scripts = exact.filter((item) => !isHtml(item.file) && shown.includes(' '))
+  if (here.length) return here[nth] ? { items: [here[nth], ...scripts.slice(0, 5)], fills: [] } : null
   const items = onThisPage(exact, path)
   if (items.length) return together(items, shown) ? { items, fills: [] } : null
   const close = []

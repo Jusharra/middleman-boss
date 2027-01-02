@@ -4,15 +4,15 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Modal, PageHead } from '../components/ui'
 import WebsiteForm from '../components/WebsiteForm'
 import SiteCityPanel from '../components/SiteCityPanel'
+import SiteDetailsPanel from '../components/SiteDetailsPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
-import { cityProblems, citySwaps, editKey, editProblem, framePage, holesIn, sectionOf, shown } from '../lib/siteEditor'
+import { cityPage, cityProblems, citySwaps, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, pageName, prettyPhone, samePhone, sectionOf, shown } from '../lib/siteEditor'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
 
-const sections = [['text', 'Page text'], ['search', 'Title & description'], ['locations', 'Locations'], ['changes', 'Changes']]
-const empty = { edits: {}, city: null }
-const pageName = (path) => path === '/' ? 'Home' : decodeURI(path).replace(/^\/|\/$/g, '').replace(/\.html$/, '').split('/').map((part) => part.replace(/-/g, ' ')).join(' / ')
+const sections = [['text', 'Page text'], ['search', 'Title & description'], ['details', 'Business details'], ['locations', 'Locations'], ['changes', 'Changes']]
+const empty = { edits: {}, city: null, phones: {}, words: [] }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -59,7 +59,8 @@ function Editor({ siteId }) {
   const frame = useRef(null)
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
-  const { edits, city } = work
+  const [words, setWords] = useState('')
+  const { edits, city, phones, words: swaps } = work
 
   useEffect(() => { local.set(storageKey, JSON.stringify(work)) }, [storageKey, work])
   useEffect(() => { if (params.get('github')) setParams({}, { replace: true }) }, [params, setParams])
@@ -77,7 +78,8 @@ function Editor({ siteId }) {
   }, [siteId, path, turn, demoMode, !website])
 
   const html = useMemo(() => page ? framePage(page.html) : '', [page])
-  const onModelPage = !!page?.cities && page.path.split('/').includes(page.cities.model.slug)
+  const byPages = page?.cities?.mode === 'pages'
+  const onModelPage = !!page?.cities && (byPages ? page.cities.pages.includes(page.file) : page.path.split('/').includes(page.cities.model.slug))
   const showCity = asCity && !!city && onModelPage
 
   useEffect(() => {
@@ -89,7 +91,12 @@ function Editor({ siteId }) {
         setNotice('')
         setSection('text')
       }
-      if (event.data.kind === 'locked' && event.data.text) setNotice(`“${event.data.text}” can’t be changed here. It is a short label, a phone number or a city detail the site uses in several places.`)
+      // Words the site fills in by itself, such as a number or a city, are changed for the whole site.
+      if (event.data.kind === 'locked' && event.data.text) {
+        setNotice('')
+        setWords(/\d{3}\D{0,3}\d{4}/.test(event.data.text) ? '' : event.data.text)
+        setSection('details')
+      }
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
@@ -98,16 +105,16 @@ function Editor({ siteId }) {
   useEffect(() => {
     if (!page || !frameReady) return
     const texts = {}
-    const copied = showCity ? Object.fromEntries(page.cities.fields.map((field) => [`${page.cities.file}:${field.start}`, field])) : {}
+    const copied = showCity ? Object.fromEntries(page.cities.fields.map((field) => [`${field.file || page.cities.file}:${field.start}`, field])) : {}
     for (const field of page.fields) {
       const fromCity = field.places.map(({ file, start }) => copied[`${file}:${start}`]).find(Boolean)
       if (fromCity && city.values[fromCity.id]) texts[field.id] = city.values[fromCity.id]
       else if (edits[editKey(field)]) texts[field.id] = shown(edits[editKey(field)].value, field)
     }
-    const swaps = showCity ? citySwaps(page.cities, city) : []
-    frame.current?.contentWindow?.postMessage({ texts, swaps, selected: picked, jump: jump.current }, '*')
+    const all = [...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, picked, showCity])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity])
 
   useEffect(() => { if (picked) document.getElementById(`field-${picked}`)?.focus() }, [picked, section])
 
@@ -115,8 +122,15 @@ function Editor({ siteId }) {
 
   const fields = page?.fields.filter((field) => sectionOf(field) === section) || []
   const changed = Object.entries(edits)
-  const problems = [...changed.map(([, edit]) => editProblem(edit)).filter(Boolean)]
-  const total = changed.length + (city?.approved ? 1 : 0)
+  const numbers = Object.entries(phones)
+  const problems = [...changed.map(([, edit]) => editProblem(edit)).filter(Boolean), ...numbers.filter(([, item]) => !goodPhone(item.to))]
+  const count = changed.length + numbers.length + swaps.length
+  const total = count + (city?.approved ? 1 : 0)
+  const setPhone = (phone, to) => setWork((old) => {
+    const { [phone.key]: gone, ...rest } = old.phones
+    return { ...old, phones: to === null || samePhone(to) === phone.digits ? rest : { ...rest, [phone.key]: { from: phone.digits, city: phone.city, label: phone.label, shown: phone.shown, to } } }
+  })
+  const setSwaps = (list) => setWork((old) => ({ ...old, words: list }))
   const setCity = (update) => setWork((old) => ({ ...old, city: typeof update === 'function' ? update(old.city) : update }))
   const edit = (field, value) => setWork((old) => {
     const key = editKey(field)
@@ -132,10 +146,11 @@ function Editor({ siteId }) {
     try {
       await ask('/api/site-editor', action === 'undo' ? { action, site: siteId } : {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
-        city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, values: city.values, confirmed: city.confirmed } : null,
+        phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
+        city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, areas: city.areas, values: city.values, confirmed: city.confirmed } : null,
       })
       if (action === 'publish') {
-        setWork((old) => ({ edits: {}, city: old.city?.approved ? null : old.city }))
+        setWork((old) => ({ ...empty, city: old.city?.approved ? null : old.city }))
         setAsCity(false)
       }
       setNotice(action === 'undo' ? 'Undone. Your site is rebuilding, which usually takes a minute or two.' : 'Published. Your site is rebuilding, which usually takes a minute or two. Reload this page after that to keep editing.')
@@ -194,21 +209,32 @@ function Editor({ siteId }) {
                 </div>
               })}
             </>}
+            {section === 'details' && <SiteDetailsPanel page={page} phones={phones} setPhone={setPhone} words={swaps} setWords={setSwaps} picked={words}
+              check={(from, to) => ask('/api/site-editor', { action: 'count', site: siteId, from, to })} />}
             {section === 'locations' && (page.cities
-              ? <SiteCityPanel site={website.name} cities={page.cities} city={city} setCity={setCity} ask={(body) => ask('/api/site-editor', body)} openCity={page.path.split('/')[1]}
-                onOpen={(slug) => { setAsCity(false); setPath(page.pages.find((item) => item.split('/')[1] === slug && item.split('/').filter(Boolean).length === 1) || `/${slug}/`) }}
+              ? <SiteCityPanel site={website.name} cities={page.cities} city={city} setCity={setCity} ask={(body) => ask('/api/site-editor', body)} openCity={showCity ? '' : page.cities.cities.find((item) => page.path.split('/').includes(item.slug))?.slug}
+                onOpen={(slug) => { setAsCity(false); setPath(cityPage(page.pages, slug)) }}
                 previewing={showCity} onPreview={() => {
                   setAsCity(true)
-                  if (!onModelPage) setPath(page.pages.find((item) => item.split('/')[1] === page.cities.model.slug) || `/${page.cities.model.slug}/`)
+                  if (!onModelPage) setPath(byPages ? '/' : page.cities.preview || cityPage(page.pages, page.cities.model.slug))
                 }} />
               : <p className="muted">This site has no list of cities that HQ can add to. You can still edit the words on every page.</p>)}
             {section === 'changes' && <>
-              {!changed.length && !city && <p className="muted">Nothing to publish yet. Click words on the page to change them.</p>}
+              {!count && !city && <p className="muted">Nothing to publish yet. Click words on the page to change them.</p>}
               {changed.map(([key, item]) => <div className="builder-change" key={key}>
                 <button className="link" onClick={() => { setAsCity(false); setPath(item.page) }}>{pageName(item.page)}</button>
                 <p><del>{item.was}</del></p><p>{item.value}</p>
                 {editProblem(item) && <small className="err">{editProblem(item)}</small>}
                 <button className="btn ghost" aria-label={`Discard change to ${item.was.slice(0, 40)}`} onClick={() => undoEdit(key)}>Discard</button>
+              </div>)}
+              {numbers.map(([key, item]) => <div className="builder-change" key={key}>
+                <strong>{item.label} phone</strong><p><del>{item.shown}</del></p><p>{prettyPhone(item.to)}</p>
+                {!goodPhone(item.to) && <small className="err">Enter a 10-digit phone number.</small>}
+                <button className="btn ghost" onClick={() => setPhone({ key }, null)}>Discard</button>
+              </div>)}
+              {swaps.map((item) => <div className="builder-change" key={item.from}>
+                <strong>Everywhere, {item.count} {item.count === 1 ? 'place' : 'places'}</strong><p><del>{item.from}</del></p><p>{item.to}</p>
+                <button className="btn ghost" onClick={() => setSwaps(swaps.filter((other) => other !== item))}>Discard</button>
               </div>)}
               {city && <div className="builder-change">
                 <p><strong>{city.approved ? `New city: ${city.name}, ${city.state}` : `${city.name}, ${city.state} is not approved yet`}</strong></p>
@@ -225,8 +251,8 @@ function Editor({ siteId }) {
             </>}
           </div></aside>
           <div className="builder-canvas">
-            <div className="builder-browser-bar"><span /><span /><span /><code>{showCity ? `Preview of ${city.name}, using the ${page.cities.model.name} page` : `${page.url.replace(/^https?:\/\//, '')}${page.path}`}</code>
-              {showCity && <button className="btn ghost" onClick={() => setAsCity(false)}>Show {page.cities.model.name}</button>}</div>
+            <div className="builder-browser-bar"><span /><span /><span /><code>{showCity ? `Preview of ${city.name}${byPages ? '' : `, using the ${page.cities.model.name} page`}` : `${page.url.replace(/^https?:\/\//, '')}${page.path}`}</code>
+              {showCity && <button className="btn ghost" onClick={() => setAsCity(false)}>Close preview</button>}</div>
             <div className={`builder-frame-wrap ${device}`}><iframe ref={frame} title={`${website.name} preview`} sandbox="allow-scripts" srcDoc={html} /></div>
           </div>
         </div>
@@ -237,7 +263,7 @@ function Editor({ siteId }) {
       <Modal open={!!confirm} onClose={() => !busy && setConfirm('')} title={confirm === 'undo' ? 'Undo the last publish?' : `Publish to ${website.name}?`}>
         <p>{confirm === 'undo'
           ? 'This puts the live site back to how it was before the last change you published from HQ.'
-          : `${[changed.length && `${changed.length} text ${changed.length === 1 ? 'change' : 'changes'}`, city?.approved && `new pages for ${city.name}`].filter(Boolean).join(' and ')} will go on your live site.`}</p>
+          : `${[count && `${count} ${count === 1 ? 'change' : 'changes'}`, city?.approved && `new pages for ${city.name}`].filter(Boolean).join(' and ')} will go on your live site.`}</p>
         <div className="row"><button className="btn" disabled={busy} onClick={() => send(confirm)}>{busy ? 'Working…' : confirm === 'undo' ? 'Undo it' : 'Publish now'}</button><button className="btn ghost" disabled={busy} onClick={() => setConfirm('')}>Cancel</button></div>
       </Modal>
     </div>
