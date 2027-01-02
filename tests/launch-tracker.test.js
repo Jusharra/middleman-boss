@@ -35,7 +35,7 @@ test('a live website gets the same five phases, counted from its own pages', () 
   const { phases } = sitePhases(page, { business, home, forms: { on: true, email: '' }, changes: 2 })
   assert.deepEqual(phases.map(({ id, label }) => [id, label]), draftPhases(draft).phases.map(({ id, label }) => [id, label]))
   assert.deepEqual(['services', 'locations', 'guides'].map((id) => step(phases, id).have), [2, 1, 1])
-  assert.deepEqual(['phone', 'address', 'email', 'requests', 'faq', 'photos', 'proof', 'online', 'publish'].map((id) => step(phases, id).done), [false, false, true, false, true, false, false, true, false])
+  assert.deepEqual(['phone', 'address', 'email', 'requests', 'faq', 'photos', 'jobs', 'reviews', 'online', 'publish'].map((id) => step(phases, id).done), [false, false, true, false, true, false, false, false, true, false])
   assert.equal(step(phases, 'publish').text, 'Publish 2 changes')
   // Before the home page is read, its steps are left out instead of shown as missing.
   const early = sitePhases(page, { business }).phases

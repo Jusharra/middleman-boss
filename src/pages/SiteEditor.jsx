@@ -11,6 +11,9 @@ import { SiteColors, SitePhotos } from '../components/SiteLookPanel'
 import { useAuth } from '../lib/auth'
 import { useData } from '../lib/data'
 import { cityPage, cityProblems, citySwaps, colorPairs, detailSwaps, editKey, editProblem, framePage, goodPhone, holesIn, inSection, napOf, napProblem, pageName, prettyPhone, samePhone, servicePages, shown } from '../lib/siteEditor'
+import { ProjectsPanel, ReviewsPanel } from '../components/ProofPanel'
+import { WebsiteDriveProvider } from '../components/WebsiteDrive'
+import { PROOF_STYLE, proofProblem, reviewBlock, workBlock, workOn } from '../lib/proof'
 import { sitePhases } from '../lib/launchTracker'
 import { local } from '../lib/store'
 import './websiteBuilder.css'
@@ -20,7 +23,7 @@ const sections = [['homepage', 'Homepage'], ['style', 'Site style'], ['details',
 const withText = ['homepage', 'content', 'faq', 'proof', 'calls', 'search']
 const hints = { search: 'The title and description Google can show for this page.', faq: 'Questions and answers on this page.', proof: 'Reviews and projects on this page.', calls: 'Buttons and form words on this page.' }
 const none = { search: 'This page’s title and description are made by the site’s code, so they can’t be changed here.', faq: 'HQ found no questions on this page. Pick another page above.', proof: 'HQ found no reviews or projects on this page.', calls: 'HQ found no button or form words on this page that can be changed.' }
-const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null }
+const empty = { edits: {}, city: null, phones: {}, words: [], colors: {}, photos: {}, nap: null, proof: null, drive: {} }
 
 async function ask(url, body) {
   const response = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -68,7 +71,7 @@ function Editor({ siteId }) {
   const [frameReady, setFrameReady] = useState(0)
   const jump = useRef(false)
   const [words, setWords] = useState('')
-  const { edits, city, phones, words: swaps, colors, photos, nap } = work
+  const { edits, city, phones, words: swaps, colors, photos, nap, proof, drive } = work
   // The new photos themselves are kept by HQ. This tab only holds copies to show.
   const [shots, setShots] = useState({})
   const [pickedPhoto, setPickedPhoto] = useState('')
@@ -81,7 +84,9 @@ function Editor({ siteId }) {
   useEffect(() => { if (params.get('github')) setParams({}, { replace: true }) }, [params, setParams])
 
   useEffect(() => {
-    for (const [id, { ref }] of Object.entries(readWork(storageKey).photos)) ask(`/api/site-drafts?photo=${encodeURIComponent(ref)}`).then(({ data }) => setShots((old) => ({ [id]: data, ...old })), () => {})
+    const kept = readWork(storageKey)
+    const jobs = (kept.proof?.projects || []).flatMap((item) => [item.before, item.after]).filter((src) => src.startsWith('hq-photo:')).map((ref) => [ref, { ref }])
+    for (const [id, { ref }] of [...Object.entries(kept.photos), ...jobs]) ask(`/api/site-drafts?photo=${encodeURIComponent(ref)}`).then(({ data }) => setShots((old) => ({ [id]: data, ...old })), () => {})
   }, [storageKey])
 
   useEffect(() => {
@@ -136,6 +141,21 @@ function Editor({ siteId }) {
     return () => window.removeEventListener('message', receive)
   }, [])
 
+  const facts = page && napOf(page, work, website.name)
+  const site = page?.proof.site || siteId
+  // A logo that the site's build gives a new name each time can't be used in a block. The name is used instead.
+  const logo = useMemo(() => {
+    const top = page?.images.find((image) => image.top && image.file)
+    return top ? `/${top.file.replace(/^(?:public|static)\//, '')}`.replace(/^\/src\/.*/, '') : ''
+  }, [page])
+  const proofHtml = useMemo(() => {
+    if (!page || !proof) return null
+    const at = page.path.replace(/index\.html?$/i, '').replace(/\.html?$/i, '').replace(/\/$/, '') || '/'
+    const jobs = workOn(proof.projects, at)
+    const blocks = (jobs.length ? workBlock(jobs, { brand: facts.name, site, logo, home: at === '/', photo: (src) => shots[src] || src }) : '') + (at === '/' ? reviewBlock(proof.reviews, proof.place, { brand: facts.name }) : '')
+    return blocks && `<style>${PROOF_STYLE}</style>${blocks}`
+  }, [page, proof, shots, facts?.name, site, logo])
+
   useEffect(() => {
     if (!page || !frameReady) return
     const texts = {}
@@ -147,9 +167,9 @@ function Editor({ siteId }) {
     }
     const now = napOf(page, { nap, phones, words: swaps }, '')
     const all = [...(nap?.email && page.nap.email ? [[page.nap.email, nap.email]] : []), ...(showCity ? citySwaps(page.cities, city) : []), ...detailSwaps(page, { phones, words: swaps })]
-    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
+    frame.current?.contentWindow?.postMessage({ texts, swaps: all, selected: picked, jump: jump.current, colors: colorPairs(colors), photos: shots, proof: proofHtml, nap: nap && { ...now, path: page.path, contact: page.nap.contact, newEmail: !page.nap.email, newPhone: !page.phones.length } }, '*')
     jump.current = false
-  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap])
+  }, [page, frameReady, edits, city, phones, swaps, picked, showCity, colors, shots, nap, proofHtml])
 
   useEffect(() => {
     if (!picked || !page) return
@@ -167,10 +187,11 @@ function Editor({ siteId }) {
   const numbers = Object.entries(phones)
   const business = page && napOf(page, work, website.name)
   const napWrong = nap && business ? napProblem(business, page) : ''
-  const problems = [napWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
+  const proofWrong = proof ? proofProblem(proof) : ''
+  const problems = [napWrong, proofWrong, ...swaps.filter((item) => !item.to.trim()), ...changed.map(([, edit]) => editProblem(edit)), ...numbers.filter(([, item]) => !goodPhone(item.to))].filter(Boolean)
   const paints = Object.entries(colors)
   const pictures = Object.entries(photos)
-  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0)
+  const count = changed.length + numbers.length + swaps.length + paints.length + pictures.length + (nap ? 1 : 0) + (proof ? 1 : 0)
   const total = count + (city?.approved ? 1 : 0)
   const setPhone = (phone, to) => setWork((old) => {
     const { [phone.key]: gone, ...rest } = old.phones
@@ -181,6 +202,20 @@ function Editor({ siteId }) {
     setWork((old) => { const { [id]: gone, ...rest } = old.photos; return { ...old, photos: next ? { ...rest, [id]: { file, link, ...next } } : rest } })
     setShots((old) => { const { [id]: gone, ...rest } = old; return data ? { ...rest, [id]: data } : rest })
   }
+  const proofNow = proof || (page && { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects })
+  const setProof = (key) => (update) => setWork((old) => {
+    const now = old.proof || { reviews: page.proof.reviews, place: page.proof.place, projects: page.proof.projects }
+    return { ...old, proof: { ...now, [key]: update(now[key]) } }
+  })
+  const keepPhoto = async (data) => {
+    const { ref } = await ask('/api/site-drafts', { action: 'photo', data })
+    setShots((old) => ({ ...old, [ref]: data }))
+    return ref
+  }
+  const places = page ? page.proof.spots.map((at) => ({ id: at, label: pageName(at) })) : []
+  // Google Drive keeps one folder per website, as in the Website Builder.
+  const folder = { id: siteId, name: website.name, driveAssets: drive }
+  const setFolder = (update) => setWork((old) => ({ ...old, drive: update({ id: siteId, name: website.name, driveAssets: old.drive }).driveAssets }))
   // Typing the old words back is no change at all.
   const setNap = (part) => setWork((old) => {
     const next = { ...old.nap, ...part }
@@ -209,6 +244,7 @@ function Editor({ siteId }) {
         action, site: siteId, edits: changed.map(([, { places, was, value }]) => ({ places, was, value })),
         phones: numbers.map(([, item]) => ({ from: item.from, to: item.to, city: item.city })), words: swaps,
         colors: paints.map(([from, to]) => ({ from, to })), photos: pictures.map(([, { file, link, ref }]) => ({ file, link, ref })), nap: nap ? business : null,
+        proof: proof && { ...proof, brand: business.name, site, logo, sitePages: page.pages },
         city: city?.approved ? { name: city.name, state: city.state, phone: city.phone, areas: city.areas, values: city.values, confirmed: city.confirmed } : null,
       })
       if (action === 'publish') {
@@ -240,6 +276,7 @@ function Editor({ siteId }) {
       {!page && loading && <p className="muted">Opening {website.name}…</p>}
       {page && <>
         <LaunchTracker phases={phases} go={openStep} status={total ? `This website is live. ${total} ${total === 1 ? 'change is' : 'changes are'} waiting to be published.` : 'This website is live. Keep adding what is missing, one step at a time.'} />
+        <WebsiteDriveProvider draft={folder} setDraft={setFolder}>
         <div className="builder-toolbar card">
           <div><h3>{pageName(page.path)}</h3><p className="muted">{loading ? 'Opening page…' : `${page.fields.length} texts you can edit on this page`}</p></div>
           <label className="builder-page-select"><FileText size={15} /><select aria-label="Page to edit" value={path} onChange={(event) => { const next = event.target.value; setPath(next); if (section === 'homepage' && next !== '/') setSection('content') }}>
@@ -265,6 +302,11 @@ function Editor({ siteId }) {
               {!servicePages(page.pages, page.cities).length && <p className="muted">This site has no separate service pages. Its services are in the words on the Homepage.</p>}
             </>}
             {section === 'proof' && <>
+              {places.length > 0 ? <>
+                <ProjectsPanel projects={proofNow.projects} pages={places} site={site} setProjects={setProof('projects')} shown={shots} keepPhoto={keepPhoto} />
+                <ReviewsPanel reviews={proofNow.reviews} place={proofNow.place} brand={business.name} setReviews={setProof('reviews')} setPlace={(next) => setProof('place')(() => next)} />
+                {proofWrong && <p className="err" role="alert">{proofWrong}</p>}
+              </> : <p className="muted">HQ could not find where this website’s pages end, so it can’t add reviews or jobs to it yet.</p>}
               <p className="muted">Photos on this page. A new photo replaces the old one everywhere the site uses it.</p>
               <SitePhotos images={page.images.filter((image) => !image.top)} photos={photos} shown={shots} setPhoto={setPhoto} picked={pickedPhoto} empty="HQ found no photo on this page that can be replaced." />
             </>}
@@ -324,6 +366,11 @@ function Editor({ siteId }) {
                 {napWrong && <small className="err">{napWrong}</small>}
                 <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, nap: null }))}>Discard</button>
               </div>}
+              {proof && <div className="builder-change">
+                <strong>Reviews and before and after jobs</strong><p>{proof.reviews.length} {proof.reviews.length === 1 ? 'review' : 'reviews'}, {proof.projects.length} {proof.projects.length === 1 ? 'job' : 'jobs'}</p>
+                {proofWrong && <small className="err">{proofWrong}</small>}
+                <button className="btn ghost" onClick={() => setWork((old) => ({ ...old, proof: null }))}>Discard</button>
+              </div>}
               {paints.map(([from, to]) => <div className="builder-change" key={from}>
                 <strong>Color</strong><p><span className="builder-swatch" style={{ background: from }} /> {from} to <span className="builder-swatch" style={{ background: to }} /> {to}</p>
                 <button className="btn ghost" onClick={() => setColor(from, from)}>Discard</button>
@@ -352,6 +399,7 @@ function Editor({ siteId }) {
             <div className={`builder-frame-wrap ${device}`}><iframe ref={frame} title={`${website.name} preview`} sandbox="allow-scripts" srcDoc={html} /></div>
           </div>
         </div>
+        </WebsiteDriveProvider>
       </>}
       <Modal open={details} onClose={() => setDetails(false)} title={`Site details · ${website.name}`}>
         <WebsiteForm initial={{ ...website }} onSaved={() => { setDetails(false); setTurn((count) => count + 1) }} onDeleted={() => navigate('/websites')} />

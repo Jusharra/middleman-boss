@@ -98,3 +98,19 @@ export async function findRank(key, { keyword, city, sites }) {
   }
   return out
 }
+
+// One search: businesses on Google Maps with this name.
+export async function findPlaces(key, name) {
+  const found = await ask('/search.json', { engine: 'google_maps', type: 'search', q: name, gl: 'us', hl: 'en', api_key: key }, 20_000)
+  const places = found.place_results && !Array.isArray(found.place_results) ? [found.place_results] : found.local_results || []
+  return places.filter((item) => item.data_id && item.title).slice(0, 8).map((item) => ({ id: item.data_id, placeId: item.place_id || '', title: item.title, address: item.address || '', rating: Number(item.rating) || 0, count: Number(item.reviews) || 0 }))
+}
+
+// One search: the reviews Google shows first for a business.
+export async function placeReviews(key, id) {
+  const found = await ask('/search.json', { engine: 'google_maps_reviews', data_id: id, hl: 'en', api_key: key }, 20_000)
+  return {
+    place: { title: found.place_info?.title || '', rating: Number(found.place_info?.rating) || 0, count: Number(found.place_info?.reviews) || 0 },
+    reviews: (found.reviews || []).filter((item) => item.review_id && item.user?.name && (item.extracted_snippet?.original || item.snippet)).map((item) => ({ id: item.review_id.replace(/[^\w-]/g, '').slice(0, 80), name: item.user.name, stars: Number(item.rating) || 0, date: item.date || '', text: String(item.extracted_snippet?.original || item.snippet), link: item.link || '' })),
+  }
+}

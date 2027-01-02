@@ -1,3 +1,4 @@
+import { pageWork } from './proof.js'
 import { brandFacts, generatedPages, homeIntro, renderGeneratedPage, slugify, templates } from './siteGenerator.js'
 
 // Small batches keep each writing request well inside Netlify's 60 second limit.
@@ -189,7 +190,7 @@ const proofOf = (content = {}) => ({
   project: clean(content.project?.title) && (content.project.before || content.project.after || clean(content.project.caption)) ? `${clean(content.project.title)} ${clean(content.project.caption)}` : '',
 })
 export const proofGaps = (draft) => generatedPages(draft).filter((page) => ['service', 'location', 'city-service'].includes(page.group))
-  .map((page) => ({ page, missing: Object.entries(proofOf(draft.pageContent?.[page.id])).filter(([, text]) => !text).map(([kind]) => kind) }))
+  .map((page) => ({ page, missing: Object.entries(proofOf(draft.pageContent?.[page.id])).filter(([kind, text]) => !text && !(kind === 'project' && pageWork(draft, page).length)).map(([kind]) => kind) }))
 function proofTwins(draft, pages) {
   const twins = []
   for (const kind of ['stat', 'case study', 'project']) {
